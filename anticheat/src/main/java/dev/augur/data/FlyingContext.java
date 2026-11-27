@@ -33,6 +33,12 @@ public final class FlyingContext {
     public boolean teleport;
     /** dx/dy/dz describe real client movement since the previous packet. */
     public boolean validDelta;
+    /**
+     * The previous movement packet arrived more than 70 ms earlier: the client may have had idle
+     * ticks (no movement packet) before this one, so an action resolved on this packet may have
+     * used the previous packet's rotation.
+     */
+    public boolean idleGap;
 
     /** Attacks and swings received since the previous movement packet (i.e. during this client tick). */
     public int attacksThisTick;

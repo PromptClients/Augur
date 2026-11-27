@@ -6,6 +6,7 @@ import dev.augur.config.AugurConfig;
 import java.util.Collection;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -31,6 +32,10 @@ public final class PlayerDataManager {
     public PlayerData getOrCreate(User user) {
         UUID uuid = user.getUUID();
         if (uuid == null) {
+            return null;
+        }
+        if (config.ignoreBedrock && uuid.getMostSignificantBits() == 0L) {
+            // Floodgate (Geyser) players: the proxy answers pings, transactions mean nothing.
             return null;
         }
         PlayerData data = players.get(uuid);
@@ -80,14 +85,12 @@ public final class PlayerDataManager {
                 reason = "flying";
             } else if (p.isInsideVehicle()) {
                 reason = "vehicle";
-            } else if (p.isGliding()) {
-                reason = "elytra";
             } else if (p.isDead()) {
                 reason = "dead";
             } else if (p.isRiptiding()) {
                 reason = "riptide";
             }
-            boolean exemptMovement = p.isInWater() || p.isInLava() || p.isClimbing() || p.isRiptiding()
+            boolean exemptMovement = p.isInWater() || p.isInLava() || p.isClimbing() || p.isRiptiding() || p.isGliding()
                     || p.hasPotionEffect(PotionEffectType.LEVITATION)
                     || p.hasPotionEffect(PotionEffectType.SLOW_FALLING);
             AttributeInstance speed = p.getAttribute(Attribute.GENERIC_MOVEMENT_SPEED);
@@ -105,6 +108,20 @@ public final class PlayerDataManager {
                     p.isHandRaised(),
                     p.getFoodLevel());
             data.sendTransaction();
+            if (p.hasCooldown(Material.SHIELD)) {
+                data.shieldCooldownTick = Bukkit.getCurrentTick();
+            }
+            String kick = data.takeKickRequest();
+            if (kick != null) {
+                p.kick(net.kyori.adventure.text.Component.text(kick));
+                continue;
+            }
+            String punish = data.takePunishRequest();
+            AugurConfig cfg = config;
+            if (punish != null && cfg.punishEnabled && !cfg.punishCommand.isBlank()) {
+                String cmd = cfg.punishCommand.replace("%player%", p.getName()).replace("%check%", punish);
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd.startsWith("/") ? cmd.substring(1) : cmd);
+            }
         }
     }
 

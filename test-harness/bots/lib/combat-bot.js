@@ -8,6 +8,7 @@ const { MouseRotation } = require('./mouse')
 const { TargetView } = require('./target-view')
 const { HumanAim, BezierAimAssist } = require('./aim')
 const { HumanClicker, RandomizedClicker } = require('./clicker')
+const { Tasks } = require('./tasks')
 
 const EYE = 1.62
 /** Fist attack speed 4.0 -> strength delay 5 ticks; a hit is "charged" when (ticks + 0.5) / 5 > 0.9. */
@@ -71,6 +72,11 @@ class CombatBot {
     this.inv = null              // inventory session: { ticks, refill }
     this.popPending = false
     this.popWaitTicks = 0
+    this.tasks = null            // world tasks (build, loot, shield, crystal), created on spawn
+    this.home = null             // arena spawn point (set by the scenario)
+    this.arenaInfo = null        // arena extras (chest position, ...)
+    this.wtapTicks = 0
+    this.usingItem = false
 
     const hp = profile.humanAim || {}
     this.humanAim = new HumanAim(rng, hp)
@@ -150,6 +156,7 @@ class CombatBot {
     this._installVelocityModifier()
     this._installTickDriver()
     this.Item = require('prismarine-item')(bot.registry)
+    if (this.profile.task) this.tasks = new Tasks(this)
     bot._client.on('entity_status', (packet) => {
       if (bot.entity && packet.entityId === bot.entity.id && packet.entityStatus === 35) {
         this.stats.totemPops = (this.stats.totemPops || 0) + 1
@@ -171,7 +178,28 @@ class CombatBot {
         this.log(`${this.name} tick error: ${e.stack}`)
       }
       const before = state.pos.clone()
-      const result = simulate(state, world)
+      if (this.active && this.cheat.noWeb && state.isInWeb) {
+        // NoWeb: ignore the cobweb multiplier the last tick left behind.
+        state.isInWeb = false
+        this.stats.cheatTicks++
+      }
+      // Vanilla scales movement impulses by 0.2 while an item is in use (prismarine does not);
+      // reuse prismarine's sneak multiplier for that one step (arenas without edges).
+      const slow = this.usingItem && !state.control.sneak
+      const sneakSpeed = physics.sneakSpeed
+      if (slow) {
+        physics.sneakSpeed = 0.2
+        state.control.sneak = true
+      }
+      let result
+      try {
+        result = simulate(state, world)
+      } finally {
+        if (slow) {
+          physics.sneakSpeed = sneakSpeed
+          state.control.sneak = false
+        }
+      }
       try {
         this._tamperMovement(state, world, before, simulate)
       } catch (e) {
@@ -185,6 +213,12 @@ class CombatBot {
     const client = this.bot._client
     const write = client.write.bind(client)
     client.write = (name, params) => {
+      if (name === 'pong' && this.cheat.pingSpoof && this.active) {
+        // Ping spoof / disabler: hold transaction answers back while keepalives flow normally.
+        this.stats.cheatTicks++
+        setTimeout(() => write(name, params), this.cheat.pingSpoof)
+        return
+      }
       if (name === 'teleport_confirm') {
         this.teleportPending = true
         this.stats.teleports++
@@ -274,6 +308,10 @@ class CombatBot {
       this.view.tick(this._seenTarget(opp))
       return
     }
+    if (this.tasks && this.tasks.tick(state, opp)) {
+      this.view.tick(this._seenTarget(opp))
+      return
+    }
     // Vanilla: process packets -> attack (against entities as they were left by the previous
     // tick's interpolation step) -> tick entities (interpolate) -> move -> send movement.
     const seen = this._seenTarget(opp)
@@ -296,6 +334,12 @@ class CombatBot {
     const human = this.humanAim.update(cur, { x: ex, y: ey, z: ez }, { x: ax, y: ay, z: az })
     let dYaw = human.dYaw * this.humanWeight
     let dPitch = human.dPitch * this.humanWeight
+    // Crystal PvP replaces melee: the crystal routine drives the mouse while it aims.
+    const crystalAim = this.tasks && this.profile.task === 'crystal' ? this.tasks.crystalTick(state, opp) : null
+    if (crystalAim) {
+      dYaw = 0
+      dPitch = 0
+    }
     let assistYaw = 0
     if (this.assist) {
       const ty = v.y + 1.0 + this.assistAimY
@@ -305,12 +349,24 @@ class CombatBot {
       dPitch += a.dPitch
       assistYaw = a.dYaw
     }
-    this.mouse.move(dYaw, dPitch, this.rng.int(3, 7), this.rng)
+    if (!crystalAim) this.mouse.move(dYaw, dPitch, this.rng.int(3, 7), this.rng)
     let sendYaw = this.mouse.yaw
     let sendPitch = this.mouse.pitch
 
     // ---- clicks (written now, i.e. before this tick's movement packet) ----
     let clicks = this.clicker.tick(now, engaged)
+    if (this.profile.passive || (this.tasks && this.profile.task === 'crystal')) clicks = 0
+    let shield = null
+    if (this.tasks && this.profile.task === 'shield') {
+      shield = this.tasks.shieldTick(state, engaged)
+      this.usingItem = this.tasks.blocking
+      if (!shield.allowClicks) clicks = 0
+      if (shield.releaseAround && clicks > 0) {
+        // AutoBlock: lower the shield, hit, raise it again, all in this tick.
+        this.tasks.releaseForHit()
+        this.stats.cheatTicks++
+      }
+    }
     if (this.cheat.trigger) {
       // TriggerBot: click exactly when the crosshair is on the target, never at air.
       const d = this._rayDistance(sendYaw, sendPitch)
@@ -351,6 +407,7 @@ class CombatBot {
       this.stats.cheatTicks++
     }
     this._applyRotation(state, sendYaw, sendPitch)
+    if (this.tasks) this.tasks.flushUse(sendYaw, sendPitch)
     if (!silentThisTick) this._move(pos, state)
     if (this.trace) {
       this.trace.push({
@@ -474,6 +531,28 @@ class CombatBot {
   _tamperMovement (state, world, before, simulate) {
     if (!this.active) return
     const c = this.cheat
+    if (c.elytraFly && state.elytraFlying) {
+      // ElytraFly (control mode): no sinking, constant cruise speed along the look direction.
+      const l = geo.lookVector(this.sendYaw, 0)
+      state.pos.y = before.y
+      state.vel.y = 0
+      state.pos.x = before.x + l.x * 0.8
+      state.pos.z = before.z + l.z * 0.8
+      state.vel.x = l.x * 0.8
+      state.vel.z = l.z * 0.8
+      this.stats.cheatTicks++
+    }
+    if (c.jesus && this.arenaInfo && this.arenaInfo.waterTop !== undefined) {
+      // Jesus (solid water): never sink into a pool, stand on its surface instead.
+      const top = this.arenaInfo.waterTop
+      const under = this.bot.blockAt(new Vec3(Math.floor(state.pos.x), top - 1, Math.floor(state.pos.z)))
+      if (under && under.name === 'water' && state.pos.y < top && before.y >= top - 0.2) {
+        state.pos.y = top
+        state.vel.y = 0
+        state.onGround = true
+        this.stats.cheatTicks++
+      }
+    }
     if (c.speed && c.speed !== 1) {
       state.pos.x = before.x + (state.pos.x - before.x) * c.speed
       state.pos.z = before.z + (state.pos.z - before.z) * c.speed
@@ -532,12 +611,27 @@ class CombatBot {
     if (block && block.intersect && Math.hypot(block.intersect.x - e.x, block.intersect.y - e.y, block.intersect.z - e.z) < d) {
       return -1
     }
+    // Cobwebs have no collision but a full outline, which vanilla's pick also stops at.
+    for (let t = 0; t < d; t += 0.05) {
+      const b = this.bot.blockAt(new Vec3(Math.floor(e.x + l.x * t), Math.floor(e.y + l.y * t), Math.floor(e.z + l.z * t)))
+      if (b && b.name === 'cobweb') return -1
+    }
     return d
   }
 
   /** Vanilla Player.attack on a RemotePlayer: a charged sprint-hit slows the attacker to 0.6x. */
   _attackPlayer (opp, state, distance) {
     const charged = (this.ticksSinceReset + 0.5) / ATTACK_DELAY_TICKS > 0.9
+    if (this.cheat.sprintReset && this.sprinting) {
+      // Packet sprint reset (W-tap / SuperKnockback module): STOP + START right before the hit.
+      this._write('entity_action', { entityId: this.bot.entity.id, actionId: 4, jumpBoost: 0 })
+      this._write('entity_action', { entityId: this.bot.entity.id, actionId: 3, jumpBoost: 0 })
+      this.stats.cheatTicks++
+    }
+    if (this.profile.wtap && this.sprinting && charged) {
+      // Real W-tap: let go of forward for a few ticks after the hit.
+      this.wtapTicks = this.rng.int(2, 4)
+    }
     const doAttack = () => this.bot.attack(opp, !this.cheat.noSwing)
     if (this.cheat.post) {
       this.postQueue.push(doAttack)
@@ -648,9 +742,13 @@ class CombatBot {
       this.strafeTimer = rng.int(8, 30)
     }
     const ctl = this.profile.spacingControl || { forward: 0.25, back: 0.45, sprint: 0.9 }
-    const forward = horiz > this.spacing + ctl.forward
+    let forward = horiz > this.spacing + ctl.forward
     const back = !forward && horiz < this.spacing - ctl.back
-    const sprint = forward && horiz > this.spacing + ctl.sprint
+    if (this.wtapTicks > 0) {
+      this.wtapTicks--
+      forward = false
+    }
+    const sprint = forward && horiz > this.spacing + ctl.sprint && !this.usingItem
     // Vanilla stops sprinting as soon as forward input stops; the sprint packet is sent in the tick.
     bot.setControlState('forward', forward)
     bot.setControlState('back', back)
@@ -660,6 +758,8 @@ class CombatBot {
     bot.setControlState('right', this.strafe > 0)
     const jumpChance = this.profile.jumpChance ?? 0.02
     let jump = state.onGround && rng.chance(jumpChance)
+    // In water, hold jump to swim up and climb out over the pool edge (like a player would).
+    if (state.isInWater && this.profile.arena === 'water') jump = true
     if (this.cheat.jumpReset && this.kbPending) {
       // Jump on exactly the tick knockback is applied (prismarine applied it on receipt).
       jump = state.onGround

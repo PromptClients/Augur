@@ -13,7 +13,9 @@ public final class PredictionResult {
         /** Only explained by jumping while not on the ground. */
         AIR_JUMP,
         /** Only explained without the knockback the client must have applied. */
-        IGNORED_VELOCITY
+        IGNORED_VELOCITY,
+        /** Only explained without the cobweb / berry bush slowdown (NoWeb). */
+        NO_WEB
     }
 
     /** False when the tick was not predicted (exempt environment, teleport, first tick...). */
@@ -63,6 +65,14 @@ public final class PredictionResult {
     public boolean climbing;
     public boolean stepped;
     public boolean pushPossible;
+    /** A stuck-in-block multiplier (cobweb / berry bush) applied to this tick. */
+    public boolean stuck;
+    /** The tick started right above a water or lava surface (not in it). */
+    public boolean overFluid;
+    /** Fall flying (elytra) was possible this tick; {@link #glideUsed} if the best hypothesis glided. */
+    public boolean glide;
+    public boolean glideUsed;
+    public int boostsUsed;
     public int hypotheses;
     public double threshold;
 
@@ -81,6 +91,11 @@ public final class PredictionResult {
         climbing = false;
         stepped = false;
         pushPossible = false;
+        stuck = false;
+        overFluid = false;
+        glide = false;
+        glideUsed = false;
+        boostsUsed = 0;
         hypotheses = 0;
         groundReliable = false;
         noInputOffset = Double.NaN;

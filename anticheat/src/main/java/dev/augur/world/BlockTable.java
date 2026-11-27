@@ -46,6 +46,8 @@ public final class BlockTable {
     public static final int FLUID = 1 << 18;
     /** Block applies special movement we do not simulate (soul sand bubble, magma column...). */
     public static final int SPECIAL_MOVEMENT = 1 << 19;
+    /** Sweet berry bush (a {@link #STUCK} block with the 0.8/0.75/0.8 multiplier); cobweb otherwise. */
+    public static final int BERRY = 1 << 21;
 
     private static final double[] UNIT_CUBE = {0, 0, 0, 1, 1, 1};
     private static final double[] NONE = new double[0];
@@ -59,6 +61,7 @@ public final class BlockTable {
     private final float[] jumpFactor;
     private final double[][] collision;
     private final double[][] outline;
+    private final float[] fluidHeight;
     private final String source;
     private final int fullCubeId;
 
@@ -70,6 +73,7 @@ public final class BlockTable {
         this.jumpFactor = b.jumpFactor;
         this.collision = b.collision;
         this.outline = b.outline;
+        this.fluidHeight = b.fluidHeight;
         this.source = b.source;
         int cube = -1;
         for (int i = 0; i < size && cube < 0; i++) {
@@ -123,6 +127,14 @@ public final class BlockTable {
         return known(id) ? jumpFactor[id] : 1.0F;
     }
 
+    /**
+     * {@code FluidState.getOwnHeight()} (amount / 9, so 8/9 for a source), 0 for no fluid. The
+     * height a client uses is 1.0 instead when the cell above holds the same fluid.
+     */
+    public float fluidOwnHeight(int id) {
+        return known(id) ? fluidHeight[id] : 0.0F;
+    }
+
     /** Collision boxes in block-local coordinates (never null). */
     public double[] collision(int id) {
         if (!known(id)) {
@@ -163,6 +175,7 @@ public final class BlockTable {
         private final float[] jumpFactor;
         private final double[][] collision;
         private final double[][] outline;
+        private final float[] fluidHeight;
         private final String source;
 
         private Builder(int size, String source) {
@@ -174,6 +187,7 @@ public final class BlockTable {
             this.jumpFactor = new float[size];
             this.collision = new double[size][];
             this.outline = new double[size][];
+            this.fluidHeight = new float[size];
             Arrays.fill(friction, 0.6F);
             Arrays.fill(speedFactor, 1.0F);
             Arrays.fill(jumpFactor, 1.0F);
@@ -206,6 +220,15 @@ public final class BlockTable {
             jumpFactor[id] = stateJump;
             collision[id] = collisionBoxes;
             outline[id] = outlineBoxes;
+            if ((f & FLUID) != 0 && fluidHeight[id] == 0.0F) {
+                fluidHeight[id] = 8.0F / 9.0F;
+            }
+            return this;
+        }
+
+        /** Fluid own height of a state (amount / 9); call after {@link #set}. */
+        public Builder fluidHeight(int id, float height) {
+            fluidHeight[id] = height;
             return this;
         }
 

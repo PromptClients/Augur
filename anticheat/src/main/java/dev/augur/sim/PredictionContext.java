@@ -22,6 +22,22 @@ public final class PredictionContext {
     public boolean positionChanged;
     public boolean onGround;
     public float yaw;
+    public float pitch;
+    /** Rotation of the previous movement packet (firework boosts use the previous tick's look). */
+    public float prevYaw;
+    public float prevPitch;
+
+    /** Fall flying (elytra): not, certainly, or either (a start or stop in flight). */
+    public static final int GLIDE_NONE = 0;
+    public static final int GLIDE_CERTAIN = 1;
+    public static final int GLIDE_EITHER = 2;
+    public int glideMode;
+    /** The pose at the start of this tick may be the 0.6-high fall-flying pose. */
+    public boolean glideBoxPossible;
+    /** The pose at the start of this tick may be a standing / crouching pose. */
+    public boolean normalBoxPossible = true;
+    /** Firework rockets that may have boosted the player at the end of the previous tick. */
+    public int boostsMax;
 
     /** This packet answers a server teleport. */
     public boolean teleport;
@@ -88,5 +104,9 @@ public final class PredictionContext {
         needNoInputOffset = false;
         useItemPossible = false;
         useItemCertain = false;
+        glideMode = GLIDE_NONE;
+        glideBoxPossible = false;
+        normalBoxPossible = true;
+        boostsMax = 0;
     }
 }

@@ -83,7 +83,7 @@ public final class AimSmooth extends Check {
         this.maxDistance = config.getDouble("max-distance", 6.0);
         this.evaluateEvery = config.getInt("evaluate-every", 40);
         this.minSamples = config.getDouble("min-samples", 200);
-        this.minResponse = config.getDouble("min-response", 0.40);
+        this.minResponse = config.getDouble("min-response", 0.45);
         this.minT = config.getDouble("min-t", 3.0);
         this.midpoint = config.getBoolean("view-midpoint", false);
         this.maxError = config.getDouble("max-error", 25.0);

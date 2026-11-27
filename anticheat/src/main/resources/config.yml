@@ -4,6 +4,17 @@
 # A violation becomes an "alert" (alert=true, console + staff chat) once the check's VL reaches
 # its alert-vl. VL decays linearly by decay-per-second.
 
+# Optional punishments: when a check's VL reaches its punish-vl (set per check; 0 = never), the
+# command runs once from the console. %player% and %check% are replaced. Off by default:
+# calibrate on your own players first.
+punishments:
+  enabled: false
+  command: "kick %player% [Augur] Unfair advantage (%check%)"
+
+# Bedrock players joining through Geyser/Floodgate (UUID with zero high bits) are not checked:
+# Geyser answers transaction pings itself, so lag compensation does not apply to them.
+ignore-bedrock: true
+
 alerts:
   console: true
   staff: true
@@ -51,10 +62,12 @@ checks:
     max-velocity: 20.0      # ...and rotation below this per tick are informative
     exclude-knockback: false  # drop samples while the target flies from knockback (costs many samples)
     # Immediate (lag-0) rotation response to target motion, and its t-statistic. Legit bots in
-    # the harness peak around 0.31 (opponents' motion is partly a reaction to the player, so it is
-    # not a perfectly independent stimulus), so only assists with a per-tick gain of roughly 0.4+
-    # are flagged. Calibrate against real players before lowering.
-    min-response: 0.40
+    # the harness peak around 0.44 in the worst windows (opponents' motion is partly a reaction to
+    # the player, and knockback from one's own hits moves the target along one's aim), so only
+    # assists with a per-tick gain of roughly 0.45+ are flagged. Excluding knockback samples
+    # (exclude-knockback) removes that coupling but costs most of the samples. Calibrate against
+    # real players before lowering.
+    min-response: 0.45
     min-t: 3.0
 
   aim-linear:
@@ -139,6 +152,16 @@ checks:
     alert-vl: 2.0
     decay-per-second: 0.05
 
+  noweb:                    # movement only explained without the cobweb / berry bush slowdown
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+
+  boatfly:                  # an airborne boat must gain 0.04 blocks/tick of downward speed (no vertical drag)
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+
   timer:                    # transaction-clocked tick rate (stream order vs. server send times)
     enabled: true
     alert-vl: 3.0
@@ -151,9 +174,27 @@ checks:
     drift: 0.004            # allowed relative clock difference
 
   # ---------------------------------------------------------------------------------------------
-  badpackets:               # pitch, position, duplicate rotation/slot/sprint/sneak, abilities, transactions, teleports, self-hit
-    enabled: true
+  badpackets:               # pitch, position, duplicate rotation/slot/sprint/sneak, abilities, transactions, teleports,
+    enabled: true           # self-hit, attacks on entities the client cannot know (crystal ID predict), packet floods
     decay-per-second: 0.02
+    flood-rate: 600.0       # inbound play packets per second before BadPackets/Flood flags
+    flood-kick-rate: 2500.0 # disconnect above this rate (crash protection); 0 disables
+
+  disabler:                 # transaction answers withheld while keepalives are answered (ping spoof / disablers)
+    enabled: true           # deterministic (no vanilla client can do it): one violation alerts
+    alert-vl: 1.0
+    decay-per-second: 0.01
+    max-ticks: 20           # movement ticks allowed after a keepalive reply before its preceding pings are answered
+
+  sprint-reset:             # sprint/sneak toggles before an action inside one tick, two toggles per tick (W-tap modules)
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+
+  autoblock:                # attack in the tick the shield is lowered, or while the server has the shield raised
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
 
   packet-order:             # tick-bound action after the tick's movement packet
     enabled: true
@@ -228,11 +269,46 @@ checks:
     range: 4.5
     tolerance: 0.0005
 
+  place-multi:              # two different clicked blocks/faces in one (engine-proven single) tick
+    enabled: true
+    alert-vl: 2.0
+    decay-per-second: 0.02
+
   dig:
     enabled: true
     alert-vl: 3.0
     decay-per-second: 0.05
     range: 4.5
+
+  fastbreak:                # STOP_DESTROY after fewer mining ticks (swings) than vanilla break progress needs
+    enabled: true
+    alert-vl: 2.0
+    decay-per-second: 0.02
+
+  fastplace:                # exactly one placement on each of min-run consecutive ticks (zeroed right-click delay)
+    enabled: true
+    alert-vl: 2.0
+    decay-per-second: 0.05
+    min-run: 40
+
+  fastuse:                  # the same for item use (FastExp, fast throw)
+    enabled: true
+    alert-vl: 2.0
+    decay-per-second: 0.05
+    min-run: 40
+
+  autofish:                 # reel-in reaction time from the earliest moment a bite was visible (4 of 6 bites)
+    enabled: true
+    alert-vl: 2.0
+    decay-per-second: 0.005
+    reaction-millis: 100.0
+
+  cheststealer:             # container reaction time and multi-item same-frame quick-move bursts
+    enabled: true
+    alert-vl: 2.0
+    decay-per-second: 0.01
+    reaction-millis: 75.0
+    burst-clicks: 6         # quick-moves of 3+ item types inside one 5 ms window with no ping answer between
 
   inventory:                # rotation / movement keys / actions while an inventory screen is open; click pacing
     enabled: true

@@ -26,6 +26,8 @@ public abstract class Check {
     private final double alertVl;
     private final double decayPerSecond;
     private final double maxVl;
+    private final double punishVl;
+    private boolean punished;
 
     private double vl;
     private long vlNanos;
@@ -41,6 +43,7 @@ public abstract class Check {
         this.alertVl = config.alertVl(defaultAlertVl);
         this.decayPerSecond = config.decayPerSecond(defaultDecayPerSecond);
         this.maxVl = config.getDouble("max-vl", 100.0);
+        this.punishVl = config.getDouble("punish-vl", 0.0);
     }
 
     // ---- hooks (all optional) ----
@@ -142,6 +145,40 @@ public abstract class Check {
     public void onPacketOrder(int kind) {
     }
 
+    /**
+     * KEEP_ALIVE reply. {@code precedingPingSeq} is the last transaction sent before that keepalive
+     * (-1 if the id is unknown): the client has received every ping up to it.
+     */
+    public void onKeepAlive(long precedingPingSeq) {
+    }
+
+    /** VEHICLE_MOVE from the client (it controls a vehicle of entity type {@code vehicleType}, or null). */
+    public void onVehicleMove(double x, double y, double z, String vehicleType) {
+    }
+
+    /** The server moved the player's vehicle (correction / teleport). */
+    public void onVehicleTeleport() {
+    }
+
+    /** Inbound PLAY packets counted over the last ~second. */
+    public void onInboundRate(int packets, long elapsedNanos) {
+    }
+
+    /** Server truth (main thread, relayed): an attack was processed while this player blocked with a shield. */
+    public void onBlockingAttack(int targetId, int usedTicks) {
+    }
+
+    /**
+     * Server truth (main thread, relayed): a fish bit this player's hook. {@code seq} is the last
+     * transaction sent before the bite reached the client.
+     */
+    public void onFishBite(long seq) {
+    }
+
+    /** Server truth (main thread, relayed): break progress per tick for a START_DESTROY at x/y/z. */
+    public void onBreakSpeed(int x, int y, int z, float speed, boolean reliable) {
+    }
+
     // ---- violation handling ----
 
     protected final void flag(double weight, String detailsJson) {
@@ -150,6 +187,12 @@ public abstract class Check {
         vlNanos = now;
         flags++;
         data.sink().violation(data, this, vl, vl >= alertVl, detailsJson);
+        if (punishVl > 0.0 && vl >= punishVl && !punished) {
+            punished = true;
+            data.requestPunish(name + "/" + type);
+        } else if (punished && vl < punishVl * 0.5) {
+            punished = false;
+        }
     }
 
     /** Lowers VL immediately (e.g. after strong evidence of legitimate behaviour). */

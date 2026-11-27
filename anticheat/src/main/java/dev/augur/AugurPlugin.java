@@ -5,12 +5,22 @@ import com.github.retrooper.packetevents.PacketEvents;
 import dev.augur.alert.AlertManager;
 import dev.augur.command.AugurCommand;
 import dev.augur.config.AugurConfig;
+import dev.augur.data.PlayerData;
 import dev.augur.data.PlayerDataManager;
 import dev.augur.packet.PacketHandler;
 import dev.augur.world.BlockTable;
 import dev.augur.world.EntitySizes;
 import dev.augur.world.NmsBlockTableLoader;
 import io.github.retrooper.packetevents.factory.spigot.SpigotPacketEventsBuilder;
+import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Material;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Player;
+import org.bukkit.event.block.BlockDamageEvent;
+import org.bukkit.event.player.PlayerFishEvent;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -76,6 +86,67 @@ public final class AugurPlugin extends JavaPlugin implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onTickEnd(ServerTickEndEvent event) {
         players.onServerTickEnd(getServer().getOnlinePlayers());
+    }
+
+    /**
+     * Server truth at this point of the packet stream: the attack is processed while the server has
+     * the attacker blocking with a shield. Vanilla clients discard attack clicks while using an item.
+     * Uses that began within two server ticks, or after a recent shield cooldown (whose end the
+     * client sees up to a round trip later), are skipped.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPreAttack(PrePlayerAttackEntityEvent event) {
+        Player p = event.getPlayer();
+        PlayerData d = players.get(p.getUniqueId());
+        if (d == null || !p.isHandRaised()) {
+            return;
+        }
+        GameMode mode = p.getGameMode();
+        if (mode != GameMode.SURVIVAL && mode != GameMode.ADVENTURE) {
+            return;
+        }
+        ItemStack active = p.getActiveItem();
+        if (active == null || active.getType() != Material.SHIELD) {
+            return;
+        }
+        int used = p.getActiveItemUsedTime();
+        long rttTicks = Math.round(d.cachedRttMillis() / 50.0);
+        if (used < 2 || Bukkit.getCurrentTick() - d.shieldCooldownTick <= rttTicks + 5) {
+            return;
+        }
+        d.postBlockingAttack(event.getAttacked().getEntityId(), used);
+    }
+
+    /**
+     * Break progress per tick, computed by the server when it processes START_DESTROY (FastBreak).
+     * The server's onGround is the client's claim, which is what getBreakSpeed used; that is why the
+     * deprecated (client-controlled) accessor is the right one here.
+     */
+    @SuppressWarnings("deprecation")
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBlockDamage(BlockDamageEvent event) {
+        Player p = event.getPlayer();
+        PlayerData d = players.get(p.getUniqueId());
+        if (d == null || event.getInstaBreak()) {
+            return;
+        }
+        Block b = event.getBlock();
+        float speed = b.getBreakSpeed(p);
+        boolean reliable = p.getGameMode() == GameMode.SURVIVAL && p.isOnGround() && !p.isInWater()
+                && !p.isInsideVehicle();
+        d.postBreakSpeed(b.getX(), b.getY(), b.getZ(), speed, reliable);
+    }
+
+    /** A bite on the hook (AutoFish reaction time is measured from when the client could see it). */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onFish(PlayerFishEvent event) {
+        if (event.getState() != PlayerFishEvent.State.BITE) {
+            return;
+        }
+        PlayerData d = players.get(event.getPlayer().getUniqueId());
+        if (d != null) {
+            d.postFishBite();
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

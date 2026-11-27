@@ -14,14 +14,17 @@ import dev.augur.world.BlockTable;
  * reproduced to ~1e-9 blocks. The 1.21 step-up algorithm (candidate heights from shape
  * boundaries) is used, not the older "step up, then down" one.</p>
  *
- * <p>Fluids, cobwebs, powder snow, honey sliding, elytra, riding and creative flight are outside
- * this model; the engine detects those environments and does not predict them.</p>
+ * <p>Cobwebs and sweet berry bushes (the stuck multiplier of the previous tick) and honey wall
+ * slides are simulated. Being in a fluid, powder snow, elytra, riding and creative flight are
+ * outside this model; the engine detects those environments and does not predict them.</p>
  */
 public final class Simulator {
     /** {@code (double) 0.3F}: half of the 0.6F player width, as vanilla's float dimensions produce. */
     public static final double HALF_WIDTH = 0.3F;
     public static final double HEIGHT_STANDING = 1.8F;
     public static final double HEIGHT_CROUCHING = 1.5F;
+    /** Fall-flying (and swimming) pose height. */
+    public static final double HEIGHT_GLIDING = 0.6F;
 
     private final double[] box = new double[6];
     private final double[] box2 = new double[6];
@@ -56,6 +59,7 @@ public final class Simulator {
         double vz = s.vz;
         s.bounced = false;
         s.stepped = false;
+        s.honeySlide = false;
 
         // Attacks happen in handleKeybinds, before the player ticks.
         for (int i = 0; i < in.attackSlowdowns; i++) {
@@ -146,9 +150,57 @@ public final class Simulator {
         }
 
         // ---- Entity.move ----
+        entityMove(s, in, p, cs, height, vx, vy, vz);
+        vx = ovx;
+        vy = ovy;
+        vz = ovz;
+
+        // ---- back in handleRelativeFrictionAndCalculateMovement / travel ----
+        if ((s.horizontalCollision || in.jump) && onClimbable(s, cs, t)) {
+            vy = 0.2;
+        }
+        double d8 = vy;
+        if (p.levitation > 0) {
+            d8 += (0.05 * p.levitation - vy) * 0.2;
+        } else {
+            d8 -= gravity;
+        }
+        s.vx = vx * (double) inertia;
+        s.vy = d8 * (double) 0.98F;
+        s.vz = vz * (double) inertia;
+    }
+
+
+    /** Post-move deltaMovement written by {@link #entityMove}. */
+    private double ovx;
+    private double ovy;
+    private double ovz;
+
+    /**
+     * {@code Entity.move(SELF, deltaMovement)} for a player: stuck multiplier, sneak edge back-off,
+     * collision with step-up, ground and fall state, horizontal-collision velocity zeroing,
+     * {@code updateEntityAfterFallOn}, slime step slowdown, honey wall slides and the block speed
+     * factor. {@code vx/vy/vz} is the deltaMovement (also the movement); the resulting
+     * deltaMovement is left in {@code ovx/ovy/ovz}.
+     */
+    private void entityMove(SimState s, TickInput in, PhysicsParams p, CollisionSpace cs, double height,
+                            double vx, double vy, double vz) {
+        BlockTable t = cs.table();
         double mx = vx;
         double my = vy;
         double mz = vz;
+        s.stuck = in.stuck();
+        if (s.stuck) {
+            // stuckSpeedMultiplier (cobweb / berry bush, set by last tick's checkInsideBlocks):
+            // scales this move and zeroes the velocity.
+            mx *= in.stuckX;
+            my *= in.stuckY;
+            mz *= in.stuckZ;
+            vx = 0.0;
+            vy = 0.0;
+            vz = 0.0;
+            s.fallDistance = 0.0F;
+        }
         float step = (float) p.stepHeight;
         if (!p.flying && my <= 0.0 && in.shiftDown && isAboveGround(s, step, cs, height)) {
             double d3 = Math.signum(mx) * 0.05;
@@ -237,26 +289,142 @@ public final class Simulator {
                 vz *= e;
             }
         }
+        // tryCheckInsideBlocks: honey blocks slow a wall slide (HoneyBlock.entityInside).
+        if ((cs.envFlags & BlockTable.HONEY) != 0) {
+            setBox(box2, s.x, s.y, s.z, height);
+            int x0 = Mth.floor(box2[0] + 1.0E-7);
+            int x1 = Mth.floor(box2[3] - 1.0E-7);
+            int y0 = Mth.floor(box2[1] + 1.0E-7);
+            int y1 = Mth.floor(box2[4] - 1.0E-7);
+            int z0 = Mth.floor(box2[2] + 1.0E-7);
+            int z1 = Mth.floor(box2[5] - 1.0E-7);
+            for (int bx = x0; bx <= x1; bx++) {
+                for (int by = y0; by <= y1; by++) {
+                    for (int bz = z0; bz <= z1; bz++) {
+                        if ((t.flags(cs.id(bx, by, bz)) & BlockTable.HONEY) == 0 || s.onGround
+                                || s.y > (double) by + 0.9375 - 1.0E-7 || vy >= -0.08) {
+                            continue;
+                        }
+                        double ddx = Math.abs((double) bx + 0.5 - s.x);
+                        double ddz = Math.abs((double) bz + 0.5 - s.z);
+                        double lim = 0.4375 + (double) (0.6F / 2.0F);
+                        if (ddx + 1.0E-7 > lim || ddz + 1.0E-7 > lim) {
+                            if (vy < -0.13) {
+                                double k = -0.05 / vy;
+                                vx *= k;
+                                vz *= k;
+                            }
+                            vy = -0.05;
+                            s.fallDistance = 0.0F;
+                            s.honeySlide = true;
+                        }
+                    }
+                }
+            }
+        }
         float sf = speedFactor(s, cs, t);
         vx *= sf;
         vz *= sf;
         s.mx = cx;
         s.my = cy;
         s.mz = cz;
+        ovx = vx;
+        ovy = vy;
+        ovz = vz;
+    }
 
-        // ---- back in handleRelativeFrictionAndCalculateMovement / travel ----
-        if ((s.horizontalCollision || in.jump) && onClimbable(s, cs, t)) {
-            vy = 0.2;
+
+    /**
+     * One client tick while fall flying (elytra), {@code LivingEntity.travel}'s fall-flying branch:
+     * no movement keys, gravity scaled by the pitch, dive acceleration, pitch-up lift, velocity
+     * turned toward the look direction, 0.99/0.98 drag, then the normal entity move.
+     *
+     * @param boosts firework boosts applied at the end of the previous tick (look of that tick)
+     */
+    public void glideTick(SimState s, TickInput in, PhysicsParams p, CollisionSpace cs, double height,
+                          float pitch, int boosts, float prevYaw, float prevPitch) {
+        double vx = s.vx;
+        double vy = s.vy;
+        double vz = s.vz;
+        s.bounced = false;
+        s.stepped = false;
+        s.honeySlide = false;
+        // FireworkRocketEntity.tick (after the player's tick): look of the previous tick.
+        if (boosts > 0) {
+            float pf = prevPitch * Mth.DEG_TO_RAD;
+            float pg = -prevYaw * Mth.DEG_TO_RAD;
+            double lx = Mth.sin(pg) * Mth.cos(pf);
+            double ly = -Mth.sin(pf);
+            double lz = Mth.cos(pg) * Mth.cos(pf);
+            for (int i = 0; i < boosts; i++) {
+                vx += lx * 0.1 + (lx * 1.5 - vx) * 0.5;
+                vy += ly * 0.1 + (ly * 1.5 - vy) * 0.5;
+                vz += lz * 0.1 + (lz * 1.5 - vz) * 0.5;
+            }
         }
-        double d8 = vy;
-        if (p.levitation > 0) {
-            d8 += (0.05 * p.levitation - vy) * 0.2;
-        } else {
-            d8 -= gravity;
+        for (int i = 0; i < in.attackSlowdowns; i++) {
+            vx *= 0.6;
+            vz *= 0.6;
         }
-        s.vx = vx * (double) inertia;
-        s.vy = d8 * (double) 0.98F;
-        s.vz = vz * (double) inertia;
+        if (Math.abs(vx) < 0.003) {
+            vx = 0.0;
+        }
+        if (Math.abs(vy) < 0.003) {
+            vy = 0.0;
+        }
+        if (Math.abs(vz) < 0.003) {
+            vz = 0.0;
+        }
+        if (in.jump && s.onGround) {
+            float power = (float) p.jumpStrength * 1.0F * jumpFactor(s, cs, cs.table()) + p.jumpBoostPower();
+            if (power > 1.0E-5F) {
+                vy = power;
+                if (in.sprint) {
+                    float f1 = in.yaw * Mth.DEG_TO_RAD;
+                    vx += (double) (-Mth.sin(f1)) * 0.2;
+                    vz += (double) Mth.cos(f1) * 0.2;
+                }
+            }
+        }
+        double gravity = p.gravity;
+        if (vy <= 0.0 && p.slowFalling) {
+            gravity = Math.min(gravity, 0.01);
+        }
+        float f = pitch * Mth.DEG_TO_RAD;
+        float g = -in.yaw * Mth.DEG_TO_RAD;
+        double lx = Mth.sin(g) * Mth.cos(f);
+        double ly = -Mth.sin(f);
+        double lz = Mth.cos(g) * Mth.cos(f);
+        double d2 = Math.sqrt(lx * lx + lz * lz);
+        double d3 = Math.sqrt(vx * vx + vz * vz);
+        double d4 = Math.sqrt(lx * lx + ly * ly + lz * lz);
+        double d5 = Math.cos((double) f);
+        d5 = d5 * d5 * Math.min(1.0, d4 / 0.4);
+        vy += gravity * (-1.0 + d5 * 0.75);
+        if (vy < 0.0 && d2 > 0.0) {
+            double d6 = vy * -0.1 * d5;
+            vx += lx * d6 / d2;
+            vy += d6;
+            vz += lz * d6 / d2;
+        }
+        if (f < 0.0F && d2 > 0.0) {
+            double d6 = d3 * (double) (-Mth.sin(f)) * 0.04;
+            vx += -lx * d6 / d2;
+            vy += d6 * 3.2;
+            vz += -lz * d6 / d2;
+        }
+        if (d2 > 0.0) {
+            vx += (lx / d2 * d3 - vx) * 0.1;
+            vz += (lz / d2 * d3 - vz) * 0.1;
+        }
+        vx *= (double) 0.99F;
+        vy *= (double) 0.98F;
+        vz *= (double) 0.99F;
+        s.climbing = false;
+        entityMove(s, in, p, cs, height, vx, vy, vz);
+        s.vx = ovx;
+        s.vy = ovy;
+        s.vz = ovz;
     }
 
     /**

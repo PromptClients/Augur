@@ -78,6 +78,14 @@ public final class Velocity extends Check {
         pCount--;
     }
 
+    /** The engine saw a stuck-in-block multiplier or fall flying this tick (outside the fit's model). */
+    private boolean modelledElsewhere;
+
+    @Override
+    public void onPrediction(dev.augur.sim.PredictionResult r, FlyingContext c) {
+        modelledElsewhere = r.stuck || r.glide;
+    }
+
     @Override
     public void onFlying(FlyingContext c) {
         if (pCount == 0) {
@@ -93,7 +101,7 @@ public final class Velocity extends Check {
         }
         boolean definite = c.ackedSeq >= ptag[i] + 1;
 
-        if (data.isExemptMovement() || !c.validDelta) {
+        if (data.isExemptMovement() || !c.validDelta || modelledElsewhere) {
             if (definite) {
                 pop();
             }

@@ -51,7 +51,12 @@ USER_AGENT = "augur-anticheat-test-harness/0.1"
 DEFAULT_LATENCIES = [50, 120, 200]
 DEFAULT_PROFILES = ["legit", "legit_timed", "reach", "aimassist", "aimassist_strong", "silentaim",
                     "speed", "fly", "nofall", "timer", "keepsprint", "killaura", "silentaim2",
-                    "triggerbot", "backtrack", "legit_inv", "invmove", "autototem"]
+                    "triggerbot", "backtrack", "legit_inv", "invmove", "autototem",
+                    # world interaction, environments, packet-level modules
+                    "legit_build", "scaffold", "surround", "fastplace", "fastbreak",
+                    "legit_crystal", "crystalaura", "legit_shield", "autoblock",
+                    "legit_web", "noweb", "legit_water", "jesus", "legit_loot", "stealer",
+                    "legit_wtap", "sprintreset", "pingspoof", "legit_elytra", "elytrafly"]
 IS_WINDOWS = os.name == "nt"
 
 
@@ -225,7 +230,7 @@ def prepare_server(paper: Path, plugin: Path, port: int, rcon_port: int, rcon_pa
         "pvp": "true",
         "view-distance": "4",
         "simulation-distance": "4",
-        "max-players": "64",
+        "max-players": "128",
         "enable-rcon": "true",
         "rcon.port": str(rcon_port),
         "rcon.password": rcon_password,
@@ -522,7 +527,7 @@ def main() -> int:
     parser.add_argument("--profiles", default=",".join(DEFAULT_PROFILES), help="bot profiles to run")
     parser.add_argument("--max-ttf", type=float, default=30.0, help="max seconds to flag for a pass (default 30)")
     parser.add_argument("--seed", type=int, default=1337)
-    parser.add_argument("--memory", default="2G", help="server heap (default 2G)")
+    parser.add_argument("--memory", default="3G", help="server heap (default 3G)")
     parser.add_argument("--skip-build", action="store_true", help="reuse the existing plugin jar")
     parser.add_argument("--skip-unit-tests", action="store_true")
     parser.add_argument("--score-only", action="store_true", help="re-score the last run without running anything")

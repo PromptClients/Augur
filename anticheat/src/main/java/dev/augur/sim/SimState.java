@@ -28,6 +28,10 @@ public final class SimState {
     public boolean bounced;
     /** The last simulated tick stepped up a block edge. */
     public boolean stepped;
+    /** The last simulated tick applied a stuck-in-block multiplier. */
+    public boolean stuck;
+    /** The last simulated tick slid down a honey block wall. */
+    public boolean honeySlide;
 
     public void copyFrom(SimState o) {
         x = o.x;
@@ -51,5 +55,7 @@ public final class SimState {
         climbing = o.climbing;
         bounced = o.bounced;
         stepped = o.stepped;
+        stuck = o.stuck;
+        honeySlide = o.honeySlide;
     }
 }

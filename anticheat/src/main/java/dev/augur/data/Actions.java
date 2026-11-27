@@ -33,6 +33,9 @@ public final class Actions {
         public double ppy;
         public double ppz;
         public boolean sneaking;
+        /** Rotation of the last movement packet before the placement (the rotation of an idle tick). */
+        public float preYaw;
+        public float prePitch;
         /** Block id the client saw at the clicked position when the packet arrived. */
         public int clickedId;
     }
@@ -84,6 +87,20 @@ public final class Actions {
         public boolean totemToOffhand;
         /** Number of slots the client says changed. */
         public int changedSlots;
+        /** The click is in the container the server opened last (not the player inventory). */
+        public boolean container;
+        /** Transaction tag of that container's OPEN_WINDOW (-1 if not a container click). */
+        public long containerSeq;
+        /** Transactions the client had acknowledged when the click arrived. */
+        public long ackedSeq;
+        /** Item type key in the clicked container slot before the click (0 = empty / unknown). */
+        public int itemType;
+        /** First click in this container session. */
+        public boolean firstInContainer;
+        /** When the container could first have been processed (pong after OPEN_WINDOW), 0 if not yet. */
+        public long containerVisibleNanos;
+        /** The previous container had the same window id (ids wrap at 100), so the id is ambiguous. */
+        public boolean windowIdReused;
     }
 
     public static final int DIG_START = 0;

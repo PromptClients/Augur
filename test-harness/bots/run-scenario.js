@@ -62,11 +62,86 @@ async function buildObstacles (rcon, cx, groundY, cz, rng) {
     const z = Math.floor(cz) + dz
     const kind = kinds[i % kinds.length]
     if (kind === 'pillar') {
-      await rcon.command(`fill ${x} ${groundY} ${z} ${x} ${groundY + 1} ${z} minecraft:stone`)
+      await checked(rcon, `fill ${x} ${groundY} ${z} ${x} ${groundY + 1} ${z} minecraft:stone`)
     } else {
-      await rcon.command(`setblock ${x} ${groundY} ${z} ${kind}`)
+      await checked(rcon, `setblock ${x} ${groundY} ${z} ${kind}`)
     }
   }
+}
+
+/** Items each task needs (RCON item replace, re-run periodically for consumables). */
+const ITEMS = {
+  build: ['hotbar.0 with minecraft:cobblestone 64', 'hotbar.1 with minecraft:stone_pickaxe'],
+  crystal: ['hotbar.0 with minecraft:end_crystal 64'],
+  shield: ['weapon.offhand with minecraft:shield'],
+  elytra: ['armor.chest with minecraft:elytra']
+}
+
+const CHEST_ITEMS = ['diamond', 'iron_ingot', 'gold_ingot', 'emerald', 'apple', 'bread', 'arrow', 'coal']
+
+function chestItems () {
+  return CHEST_ITEMS.map((id, i) => `{Slot:${i}b,id:"minecraft:${id}",count:${1 + (i % 4)}}`).join(',')
+}
+
+function chestCommand (x, y, z) {
+  return `setblock ${x} ${y} ${z} minecraft:chest{Items:[${chestItems()}]} replace`
+}
+
+/** Refills an existing chest (setblock fails on an unchanged block, so merge the contents). */
+function chestRefill (x, y, z) {
+  return `data merge block ${x} ${y} ${z} {Items:[${chestItems()}]}`
+}
+
+/** Arena variants beyond the default obstacle course. Returns extra info for the subject bot. */
+/** Runs an RCON command and reports responses that indicate failure. */
+async function checked (rcon, cmd, log) {
+  const res = String(await rcon.command(cmd) || '')
+  if (/not loaded|Unknown|Incorrect|Invalid|Expected|No blocks/i.test(res)) {
+    (log || console.log)(`rcon: "${cmd.slice(0, 80)}" -> ${res.trim().slice(0, 160)}`)
+  }
+  return res
+}
+
+async function buildArena (rcon, kind, cx, groundY, cz, rng) {
+  const bx = Math.floor(cx)
+  const bz = Math.floor(cz)
+  const info = { waterTop: groundY }
+  switch (kind) {
+    case undefined:
+    case null:
+      await buildObstacles(rcon, cx, groundY, cz, rng)
+      break
+    case 'flat':
+    case 'build':
+      break
+    case 'web': {
+      // Cobwebs at feet and head height, the spawn cells (x-2 / x+2) kept clear.
+      for (let i = 0; i < 26; i++) {
+        const dx = rng.int(-6, 6)
+        const dz = rng.int(-5, 5)
+        if (dz === 0 && (dx === -2 || dx === 2)) continue
+        await checked(rcon, `setblock ${bx + dx} ${groundY + (i % 3 === 0 ? 1 : 0)} ${bz + dz} minecraft:cobweb`)
+      }
+      break
+    }
+    case 'water':
+      // Two 3x3 pools one block deep in the floor, between and beside the spawns.
+      await checked(rcon, `fill ${bx - 1} ${groundY - 1} ${bz - 1} ${bx + 1} ${groundY - 1} ${bz + 1} minecraft:water`)
+      await checked(rcon, `fill ${bx - 1} ${groundY - 1} ${bz + 3} ${bx + 1} ${groundY - 1} ${bz + 5} minecraft:water`)
+      break
+    case 'crystal':
+      await checked(rcon, `fill ${bx - 10} ${groundY - 1} ${bz - 10} ${bx + 10} ${groundY - 1} ${bz + 10} minecraft:obsidian`)
+      break
+    case 'chest': {
+      const chest = { x: bx - 2, y: groundY, z: bz + 2 }
+      await checked(rcon, chestCommand(chest.x, chest.y, chest.z))
+      info.chest = chest
+      break
+    }
+    default:
+      throw new Error(`unknown arena ${kind}`)
+  }
+  return info
 }
 
 async function main () {
@@ -82,7 +157,7 @@ async function main () {
   const latency = Number(args.latency ?? 50)
   const jitter = Number(args.jitter ?? Math.round(latency / 5))
   const duration = Number(args.duration || 60)
-  const profiles = String(args.profiles || 'legit,legit_timed,reach,aimassist,aimassist_strong,silentaim,speed,fly,nofall,timer,keepsprint,killaura,silentaim2,triggerbot,jumpreset,backtrack,legit_inv,invmove,autototem').split(',').map((s) => s.trim()).filter(Boolean)
+  const profiles = String(args.profiles || Object.keys(PROFILES).filter((k) => !k.startsWith('opponent')).join(',')).split(',').map((s) => s.trim()).filter(Boolean)
   const arenaZ = Number(args['arena-z'] || 0)
   const seed = Number(args.seed || 1)
   const out = args.out || path.join(__dirname, '..', 'results', `phase-${latency}.json`)
@@ -108,7 +183,7 @@ async function main () {
       rng: new Rng(hashSeed(`${seed}:${subjectName}`)), log
     })
     const opponent = new CombatBot({
-      name: oppName, host: '127.0.0.1', port: proxyPort, profile: PROFILES.opponent, opponentName: subjectName,
+      name: oppName, host: '127.0.0.1', port: proxyPort, profile: PROFILES[profile.opponent || 'opponent'], opponentName: subjectName,
       rng: new Rng(hashSeed(`${seed}:${oppName}`)), log
     })
     pairs.push({ profileKey: p, profile, subject, opponent, arena: { x: i * 200 + 0.5, z: arenaZ + 0.5 } })
@@ -127,9 +202,22 @@ async function main () {
   await rcon.command('gamerule naturalRegeneration true')
   await rcon.command('time set day')
   const groundY = -60
+  // 1) Move every pair to its arena so the server loads the arena chunks (commands on unloaded
+  //    chunks fail silently), then 2) build the arenas, then 3) put the bots back on their spawns.
   for (const p of pairs) {
     const { x, z } = p.arena
-    await buildObstacles(rcon, x, groundY, z, new Rng(hashSeed(`${seed}:arena:${p.profileKey}`)))
+    await rcon.command(`tp ${p.subject.name} ${x - 2} ${groundY} ${z} -90 0`)
+    await rcon.command(`tp ${p.opponent.name} ${x + 2} ${groundY} ${z} 90 0`)
+  }
+  await Promise.all(all.map((b) => b.bot.waitForChunksToLoad().catch(() => {})))
+  await sleep(2500)
+  for (const p of pairs) {
+    const { x, z } = p.arena
+    p.info = await buildArena(rcon, p.profile.arena, x, groundY, z, new Rng(hashSeed(`${seed}:arena:${p.profileKey}`)))
+    p.subject.home = { x: x - 2, z }
+    p.subject.arenaInfo = p.info
+    p.opponent.home = { x: x + 2, z }
+    p.opponent.arenaInfo = p.info
     if (p.profile.needsArmorStand) {
       await rcon.command(`summon minecraft:armor_stand ${x} ${groundY} ${z + 1} {Invulnerable:1b,NoGravity:1b}`)
     }
@@ -141,6 +229,9 @@ async function main () {
         await rcon.command(`effect give ${b.name} minecraft:resistance infinite 4 true`)
       }
       await rcon.command(`effect give ${b.name} minecraft:saturation infinite 0 true`)
+    }
+    for (const item of ITEMS[p.profile.items] || []) {
+      await rcon.command(`item replace entity ${p.subject.name} ${item}`)
     }
     if (p.profile.totem) {
       await rcon.command(`give ${p.subject.name} minecraft:totem_of_undying 16`)
@@ -160,6 +251,31 @@ async function main () {
     if (s % 5 === 2) {
       // Lethal damage every 5 s: the offhand totem pops (EntityStatus 35) and must be refilled.
       for (const name of totemBots) await rcon.command(`damage ${name} 100 minecraft:generic`)
+    }
+    if (s % 10 === 1) {
+      // Elytra bots: launch from 30 blocks up (they glide back down, land, and launch again).
+      for (const p of pairs) {
+        if (p.profile.task === 'elytra') {
+          const { x, z } = p.arena
+          await rcon.command(`tp ${p.subject.name} ${x - 2} ${groundY + 30} ${z}`)
+        }
+      }
+    }
+    if (s % 5 === 4) {
+      // Housekeeping: clear placed cobblestone, refill chests and consumables.
+      for (const p of pairs) {
+        const bx = Math.floor(p.arena.x)
+        const bz = Math.floor(p.arena.z)
+        if (p.profile.arena === 'build') {
+          await rcon.command(`fill ${bx - 9} ${groundY} ${bz - 8} ${bx + 9} ${groundY + 6} ${bz + 8} minecraft:air replace minecraft:cobblestone`)
+        }
+        if (p.profile.items === 'build' || p.profile.items === 'crystal') {
+          await rcon.command(`item replace entity ${p.subject.name} ${ITEMS[p.profile.items][0]}`)
+        }
+        if (p.info && p.info.chest) {
+          await checked(rcon, chestRefill(p.info.chest.x, p.info.chest.y, p.info.chest.z), log)
+        }
+      }
     }
     if (s % 15 === 14) {
       const summary = pairs.map((p) => `${p.subject.name}: hits ${p.subject.stats.attacks}, kb ${p.subject.stats.velocityPackets}`).join(' | ')

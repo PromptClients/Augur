@@ -31,6 +31,8 @@ public final class PhysicsParams {
     boolean slowFalling;
     boolean dolphinsGrace;
     boolean blindness;
+    /** Weaving: cobwebs slow by 0.5/0.25/0.5 instead of 0.25/0.05/0.25. */
+    boolean weaving;
 
     boolean mayFly;
     boolean flying;
@@ -57,6 +59,7 @@ public final class PhysicsParams {
         p.slowFalling = slowFalling;
         p.dolphinsGrace = dolphinsGrace;
         p.blindness = blindness;
+        p.weaving = weaving;
         p.mayFly = mayFly;
         p.flying = flying;
         p.gameMode = gameMode;
@@ -123,6 +126,7 @@ public final class PhysicsParams {
             case "slow_falling" -> p.slowFalling = amplifierPlusOne > 0;
             case "dolphins_grace" -> p.dolphinsGrace = amplifierPlusOne > 0;
             case "blindness" -> p.blindness = amplifierPlusOne > 0;
+            case "weaving" -> p.weaving = amplifierPlusOne > 0;
             default -> {
                 return this;
             }
@@ -150,6 +154,7 @@ public final class PhysicsParams {
         p.slowFalling = false;
         p.dolphinsGrace = false;
         p.blindness = false;
+        p.weaving = false;
         return p;
     }
 
@@ -187,6 +192,10 @@ public final class PhysicsParams {
         return blindness;
     }
 
+    public boolean weaving() {
+        return weaving;
+    }
+
     public boolean mayFly() {
         return mayFly;
     }
@@ -209,7 +218,7 @@ public final class PhysicsParams {
                 && Arrays.equals(speedMulBase, o.speedMulBase) && Arrays.equals(speedMulTotal, o.speedMulTotal)
                 && jumpStrength == o.jumpStrength && gravity == o.gravity && stepHeight == o.stepHeight
                 && scale == o.scale && sneakingSpeed == o.sneakingSpeed && jumpBoost == o.jumpBoost
-                && levitation == o.levitation && slowFalling == o.slowFalling;
+                && levitation == o.levitation && slowFalling == o.slowFalling && weaving == o.weaving;
     }
 
     /** Small local clamp to avoid a dependency cycle with util. */

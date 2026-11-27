@@ -60,6 +60,9 @@ public final class AutoClicker extends Check {
 
     @Override
     public void onSwing(long tick, long nanos) {
+        if (!data.lastSwingWasClick()) {
+            return;
+        }
         if (lastTick >= 0L) {
             long interval = tick - lastTick;
             // A long pause is a "drop" (hesitation) only if the player stayed engaged with its

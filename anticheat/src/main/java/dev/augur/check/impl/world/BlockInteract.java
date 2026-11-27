@@ -171,7 +171,22 @@ public final class BlockInteract {
             if (!outlineBounds(p.clickedId, p.x, p.y, p.z, box)) {
                 return;
             }
-            RayCaster.viewVector((float) c.yaw, (float) c.pitch, look);
+            String v = evaluate(p, (float) c.yaw, (float) c.pitch);
+            if (v != null && c.idleGap) {
+                // The placement tick may have been idle (no packet): it kept the previous rotation.
+                String pre = evaluate(p, p.preYaw, p.prePitch);
+                if (pre == null) {
+                    return;
+                }
+            }
+            if (v != null) {
+                flag(1.0, v);
+            }
+        }
+
+        /** Null if the rotation explains the placement, else violation details. */
+        private String evaluate(Actions.Place p, float yaw, float pitch) {
+            RayCaster.viewVector(yaw, pitch, look);
             double bestMiss = Double.MAX_VALUE;
             double bestCursorErr = Double.MAX_VALUE;
             boolean hitBlock = false;
@@ -219,21 +234,22 @@ public final class BlockInteract {
             }
             if (!hitBlock) {
                 if (obstructed) {
-                    flag(1.0, json.begin().put("reason", "through-block").end());
+                    return json.begin().put("reason", "through-block").end();
                 } else if (bestMiss > 0.05) {
                     // Not looking at the clicked block from any possible eye position.
-                    flag(1.0, json.begin().put("reason", "not-looking").put("miss", bestMiss, 3)
-                            .put("pitch", c.pitch, 2).end());
+                    return json.begin().put("reason", "not-looking").put("miss", bestMiss, 3)
+                            .put("pitch", pitch, 2).end();
                 }
-                return;
+                return null;
             }
             // The cursor lies on the segment of hit points; sampling 5 eye positions bounds the
             // error by the hit-point spacing, so tolerate a fraction of the eye movement on top.
             double move = Math.sqrt((p.px - p.ppx) * (p.px - p.ppx) + (p.py - p.ppy) * (p.py - p.ppy)
                     + (p.pz - p.ppz) * (p.pz - p.ppz));
             if (full && bestCursorErr > tolerance + move * 0.25 + 1.0E-4) {
-                flag(1.0, json.begin().put("reason", "cursor").put("error", bestCursorErr, 5).end());
+                return json.begin().put("reason", "cursor").put("error", bestCursorErr, 5).end();
             }
+            return null;
         }
 
         /** Distance from the view ray (from an eye) to the clicked block's outline bounds. */

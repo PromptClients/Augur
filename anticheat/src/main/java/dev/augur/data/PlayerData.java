@@ -1,5 +1,6 @@
 package dev.augur.data;
 
+import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.ConnectionState;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
@@ -16,6 +17,7 @@ import dev.augur.util.MathUtil;
 import dev.augur.util.SensitivityEstimator;
 import dev.augur.world.BlockTable;
 import dev.augur.world.ClientWorld;
+import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import java.util.UUID;
 
 /**
@@ -55,6 +57,50 @@ public final class PlayerData {
     private int useCount;
     private final Actions.Click click = new Actions.Click();
 
+    // ---- entity visibility: every entity id the server sent, tagged by transaction ----
+    public static final int ENTITY_VISIBLE = 0;
+    /** Never sent to this client (and we saw the login, so we would have seen it). */
+    public static final int ENTITY_UNKNOWN = 1;
+    /** Sent, but the client cannot have processed the spawn yet. */
+    public static final int ENTITY_NOT_YET = 2;
+    /** The client processed its removal a while ago. */
+    public static final int ENTITY_REMOVED = 3;
+    private final Int2LongOpenHashMap entitySpawnSeq = new Int2LongOpenHashMap();
+    private final Int2LongOpenHashMap entityDestroySeq = new Int2LongOpenHashMap();
+    private final it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<String> entityTypes =
+            new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+    private boolean joinObserved;
+    private int vehicleId = -1;
+
+    // ---- keepalives (answered on the client's netty thread, pings on its main thread) ----
+    private final long[] keepAliveIds = new long[16];
+    private final long[] keepAliveSeq = new long[16];
+    private int keepAliveNext;
+
+    // ---- open container as the client sees it ----
+    private final int[] containerItems = new int[256];
+    private int containerSize;
+    private long containerOpenSeq = -1;
+    private long containerVisibleNanos;
+    private int previousWindowId = -1;
+    private boolean containerClicked;
+
+    // ---- inbound packet rate ----
+    private long inboundWindowStart;
+    private int inboundCount;
+    private long lastInventoryActivityTick = Long.MIN_VALUE / 2;
+    /** Mining: swings between START and STOP (and 5 ticks of destroy delay after) are not clicks. */
+    private boolean miningActive;
+    private long miningUntilTick = Long.MIN_VALUE / 2;
+    private boolean swingIsClick;
+    private long digSpeedChangedTick = Long.MIN_VALUE / 2;
+    /** Main thread: server tick at which a shield cooldown was last active. */
+    public int shieldCooldownTick = Integer.MIN_VALUE / 2;
+    private volatile double cachedRttMillis;
+    private int pongCounter;
+    private volatile String kickRequest;
+    private volatile String punishRequest;
+
     private final PredictionEngine engine;
     private final PredictionContext pctx = new PredictionContext();
     private final boolean predictionEnabled;
@@ -90,7 +136,23 @@ public final class PlayerData {
     private int serverSlotEcho = -1;
     private long slotChangedTick = Long.MIN_VALUE / 2;
     private boolean clientFlying;
-    private boolean fallFlying;
+
+    // ---- fall flying (elytra) as the client sees it ----
+    /** The client's own fall-flying flag (set by its START packet, replaced by server metadata). */
+    private boolean glideLocal;
+    /** Server metadata clearing / setting the flag, tagged with the last ping sent before it. */
+    private long glideOffTag = -1L;
+    private long glideOnTag = -1L;
+    /** A START raced a pending clear: either state until this tick. */
+    private long glideUncertainUntil = Long.MIN_VALUE / 2;
+    private boolean glideStartThisTick;
+    private int lastGlideMode;
+    private long lastTickAcked;
+    // Firework rockets spawned at the player (possible elytra boosts).
+    private final int[] rocketIds = new int[8];
+    private final long[] rocketSpawnSeq = new long[8];
+    private final long[] rocketDestroySeq = new long[8];
+    private int rocketCount;
 
     // ---- combat state ----
     /** Client tick counter value when the attack strength ticker was last reset. */
@@ -161,6 +223,9 @@ public final class PlayerData {
         for (int i = 0; i < uses.length; i++) {
             uses[i] = new Actions.Use();
         }
+        entitySpawnSeq.defaultReturnValue(-1L);
+        entityDestroySeq.defaultReturnValue(-1L);
+        java.util.Arrays.fill(keepAliveSeq, -1L);
         this.engagementDistance = config.check("autoclicker").getDouble("engagement-distance", 4.0);
         this.engagementAngle = config.check("autoclicker").getDouble("engagement-angle", 60.0);
         this.predictionEnabled = config.check("simulation").enabled();
@@ -254,6 +319,7 @@ public final class PlayerData {
             lastDisengagedTick = tick;
         }
         boolean gap = lastFlyingNanos != 0L && now - lastFlyingNanos > IDLE_GAP_NANOS;
+        c.idleGap = lastFlyingNanos != 0L && now - lastFlyingNanos > 70_000_000L;
         if (gap) {
             lastIdleTick = tick;
         }
@@ -370,14 +436,15 @@ public final class PlayerData {
         p.positionChanged = positionChanged;
         p.onGround = onGround;
         p.yaw = yaw;
+        p.pitch = pitch;
+        p.prevYaw = (float) ctx.lastYaw;
+        p.prevPitch = (float) ctx.lastPitch;
         p.teleport = teleport;
+        fillGlide(p);
         String reason = exemptReason;
         if (exempt) {
             p.exempt = true;
             p.exemptReason = reason != null ? reason : "bukkit";
-        } else if (fallFlying) {
-            p.exempt = true;
-            p.exemptReason = "elytra";
         } else if (clientFlying) {
             p.exempt = true;
             p.exemptReason = "flying";
@@ -559,6 +626,8 @@ public final class PlayerData {
     }
 
     public void handleSwing(long now) {
+        // Mining swings (continueAttack, every tick) and right-click swings are not attack clicks.
+        swingIsClick = !miningActive && tick > miningUntilTick && placeCount == 0 && useCount == 0;
         swingsSinceFlying++;
         clickTicks.push(tick);
         clickNanos.push(now);
@@ -583,6 +652,13 @@ public final class PlayerData {
             long acked = transactions.ackedSeq();
             clientState.acknowledge(acked);
             world.acknowledge(acked);
+            if (containerOpenSeq >= 0 && containerVisibleNanos == 0L && acked >= containerOpenSeq) {
+                containerVisibleNanos = now;
+            }
+            resolveGlide(acked);
+            if ((pongCounter++ & 15) == 0) {
+                cachedRttMillis = transactions.medianRttMillis();
+            }
             for (Check check : checks) {
                 if (check.enabled()) {
                     check.onPacketOrder(PacketKind.PONG);
@@ -617,9 +693,95 @@ public final class PlayerData {
         }
     }
 
-    /** START_FALL_FLYING (elytra). */
+    /**
+     * START_FALL_FLYING (elytra): the client set its own flag in this tick's aiStep, before moving,
+     * so this tick already glides.
+     */
     public void handleStartFallFlying() {
-        fallFlying = true;
+        if (glideOffTag >= 0L && transactions.ackedSeq() < glideOffTag + 1L) {
+            // A pending clear may be processed before or after this start.
+            glideUncertainUntil = tick + rttTicks() + 10L;
+        }
+        glideLocal = true;
+        glideStartThisTick = true;
+    }
+
+    private void resolveGlide(long acked) {
+        for (int pass = 0; pass < 2; pass++) {
+            boolean offFirst = glideOffTag >= 0L && (glideOnTag < 0L || glideOffTag < glideOnTag);
+            if (offFirst && acked >= glideOffTag + 1L) {
+                glideLocal = tick < glideUncertainUntil;
+                glideOffTag = -1L;
+            } else if (!offFirst && glideOnTag >= 0L && acked >= glideOnTag + 1L) {
+                glideLocal = true;
+                glideOnTag = -1L;
+            }
+        }
+    }
+
+    /** Glide mode, pose and rocket boosts the client may have for this tick. */
+    private void fillGlide(PredictionContext p) {
+        long acked = transactions.ackedSeq();
+        resolveGlide(acked);
+        boolean pending = (glideOffTag >= 0L && acked >= glideOffTag) || (glideOnTag >= 0L && acked >= glideOnTag)
+                || tick < glideUncertainUntil;
+        int mode = pending ? PredictionContext.GLIDE_EITHER
+                : (glideLocal ? PredictionContext.GLIDE_CERTAIN : PredictionContext.GLIDE_NONE);
+        if (mode != PredictionContext.GLIDE_NONE && ctx.lastOnGround) {
+            // Touch-down: vanilla keeps gliding on the ground until the server clears the flag,
+            // other clients stop on contact; neither is worth predicting (exempt, re-anchor).
+            mode = PredictionContext.GLIDE_EITHER;
+            p.exempt = true;
+            p.exemptReason = "elytra-landing";
+        }
+        p.glideMode = mode;
+        p.glideBoxPossible = lastGlideMode != PredictionContext.GLIDE_NONE && !glideStartThisTick;
+        p.normalBoxPossible = lastGlideMode != PredictionContext.GLIDE_CERTAIN || glideStartThisTick;
+        int boosts = 0;
+        if (lastGlideMode != PredictionContext.GLIDE_NONE) {
+            for (int i = 0; i < rocketCount; i++) {
+                boolean visible = lastTickAcked >= rocketSpawnSeq[i];
+                boolean gone = rocketDestroySeq[i] >= 0L && lastTickAcked >= rocketDestroySeq[i] + 1L;
+                if (visible && !gone) {
+                    boosts++;
+                }
+            }
+        }
+        p.boostsMax = Math.min(boosts, 3);
+        for (int i = rocketCount - 1; i >= 0; i--) {
+            if (rocketDestroySeq[i] >= 0L && acked >= rocketDestroySeq[i] + 1L) {
+                removeRocket(i);
+            }
+        }
+        lastGlideMode = mode;
+        lastTickAcked = acked;
+        glideStartThisTick = false;
+    }
+
+    /** A firework rocket spawned at this player (attached rockets spawn on the player). */
+    public void onRocketSpawn(int id) {
+        if (rocketCount == rocketIds.length) {
+            removeRocket(0);
+        }
+        rocketIds[rocketCount] = id;
+        rocketSpawnSeq[rocketCount] = transactions.sentSeq();
+        rocketDestroySeq[rocketCount] = -1L;
+        rocketCount++;
+    }
+
+    private void onRocketDestroy(int id) {
+        for (int i = 0; i < rocketCount; i++) {
+            if (rocketIds[i] == id && rocketDestroySeq[i] < 0L) {
+                rocketDestroySeq[i] = transactions.sentSeq();
+            }
+        }
+    }
+
+    private void removeRocket(int i) {
+        int last = --rocketCount;
+        rocketIds[i] = rocketIds[last];
+        rocketSpawnSeq[i] = rocketSpawnSeq[last];
+        rocketDestroySeq[i] = rocketDestroySeq[last];
     }
 
     public void handleTeleportConfirm() {
@@ -662,6 +824,8 @@ public final class PlayerData {
         p.ppy = prevY;
         p.ppz = prevZ;
         p.sneaking = sneaking;
+        p.preYaw = yaw;
+        p.prePitch = pitch;
         p.clickedId = world.id(bx, by, bz);
         // The client predicts its own placement immediately: treat the neighbouring cell as
         // possibly solid until the server's answer (or a timeout).
@@ -671,7 +835,7 @@ public final class PlayerData {
             int nz = bz + FACE_Z[face];
             int cube = BlockTable.get().fullCubeId();
             if (cube >= 0 && (BlockTable.get().flags(world.serverId(nx, ny, nz)) & BlockTable.REPLACEABLE) != 0) {
-                world.predict(nx, ny, nz, cube, tick + 20 + rttTicks());
+                world.predict(nx, ny, nz, cube, tick + 20 + rttTicks(), sequence);
             }
         }
         for (Check check : checks) {
@@ -686,6 +850,16 @@ public final class PlayerData {
         actionThisTick = action == Actions.DIG_START || action == Actions.DIG_FINISH || action == Actions.DIG_CANCEL;
         if (action == Actions.DIG_RELEASE_USE) {
             useActive = false;
+        }
+        if (action == Actions.DIG_SWAP_OFFHAND || action == Actions.DIG_DROP || action == Actions.DIG_DROP_ALL) {
+            lastInventoryActivityTick = tick;
+        }
+        if (action == Actions.DIG_START) {
+            miningActive = true;
+            miningUntilTick = tick + 6L;
+        } else if (action == Actions.DIG_FINISH || action == Actions.DIG_CANCEL) {
+            miningActive = false;
+            miningUntilTick = tick + 6L;
         }
         Actions.Dig d = digs[Math.min(digCount, digs.length - 1)];
         if (digCount < digs.length) {
@@ -707,7 +881,7 @@ public final class PlayerData {
         d.sneaking = sneaking;
         d.blockId = world.id(bx, by, bz);
         if (action == Actions.DIG_FINISH || (action == Actions.DIG_START && clientState.latest().gameMode() == 1)) {
-            world.predict(bx, by, bz, 0, tick + 20 + rttTicks());
+            world.predict(bx, by, bz, 0, tick + 20 + rttTicks(), sequence);
         }
         for (Check check : checks) {
             if (check.enabled()) {
@@ -744,6 +918,7 @@ public final class PlayerData {
     }
 
     public void handleHeldSlot(int slot) {
+        lastInventoryActivityTick = tick;
         int previous = lastClientSlot;
         boolean echo = slot == serverSlotEcho;
         if (echo) {
@@ -762,7 +937,28 @@ public final class PlayerData {
     }
 
     public void handleClick(int windowId, int slot, int button, int mode, boolean totemToOffhand, int changed, long now) {
+        handleClick(windowId, slot, button, mode, totemToOffhand, changed, null, null, now);
+    }
+
+    /**
+     * CLICK_WINDOW. {@code changedSlots}/{@code changedTypes} are the client's predicted slot
+     * contents after the click (item type keys, 0 = empty), applied to the container model.
+     */
+    public void handleClick(int windowId, int slot, int button, int mode, boolean totemToOffhand, int changed,
+                            int[] changedSlots, int[] changedTypes, long now) {
         Actions.Click c = click;
+        lastInventoryActivityTick = tick;
+        boolean container = windowId > 0 && windowId == openWindowId;
+        c.container = container;
+        c.containerSeq = container ? containerOpenSeq : -1L;
+        c.ackedSeq = transactions.ackedSeq();
+        c.itemType = container && slot >= 0 && slot < containerSize ? containerItems[slot] : 0;
+        c.firstInContainer = container && !containerClicked;
+        c.containerVisibleNanos = container ? containerVisibleNanos : 0L;
+        c.windowIdReused = container && windowId == previousWindowId;
+        if (container) {
+            containerClicked = true;
+        }
         c.tick = tick;
         c.nanos = now;
         c.windowId = windowId;
@@ -779,6 +975,19 @@ public final class PlayerData {
             if (check.enabled()) {
                 check.onPacketOrder(PacketKind.CLICK);
                 check.onClick(c);
+            }
+        }
+        if (container) {
+            if (mode == 1 && slot >= 0 && slot < containerSize) {
+                containerItems[slot] = 0;  // quick-moved out
+            }
+            if (changedSlots != null) {
+                for (int i = 0; i < changedSlots.length; i++) {
+                    int s2 = changedSlots[i];
+                    if (s2 >= 0 && s2 < containerSize) {
+                        containerItems[s2] = changedTypes[i];
+                    }
+                }
             }
         }
     }
@@ -862,7 +1071,11 @@ public final class PlayerData {
         hasPosition = false;
         rotationInitialised = false;
         combatTargetId = -1;
-        fallFlying = false;
+        glideLocal = false;
+        glideOffTag = -1L;
+        glideOnTag = -1L;
+        lastGlideMode = PredictionContext.GLIDE_NONE;
+        rocketCount = 0;
         sprinting = false;
         sneaking = false;
         sneakingPrevTick = false;
@@ -884,10 +1097,11 @@ public final class PlayerData {
     /** Our own entity's metadata (shared flags) passed through the encoder. */
     public void onSelfFlags(boolean sprintFlag, boolean fallFlyingFlag) {
         clientState.onSelfSprintMetadata(sprintFlag, transactions.sentSeq());
-        if (!fallFlyingFlag) {
-            fallFlying = false;
-        } else {
-            fallFlying = true;
+        // Self entity data replaces the client's own shared flags when processed.
+        if (!fallFlyingFlag && (glideLocal || glideOnTag >= 0L)) {
+            glideOffTag = transactions.sentSeq();
+        } else if (fallFlyingFlag && (!glideLocal || glideOffTag >= 0L)) {
+            glideOnTag = transactions.sentSeq();
         }
     }
 
@@ -901,7 +1115,275 @@ public final class PlayerData {
     }
 
     public void onOpenWindow(int windowId) {
+        previousWindowId = openWindowId;
         openWindowId = windowId;
+        containerOpenSeq = transactions.sentSeq();
+        containerVisibleNanos = 0L;
+        containerSize = 0;
+        containerClicked = false;
+    }
+
+    /** WINDOW_ITEMS (full contents) for a window. */
+    public void onWindowItems(int windowId, int[] types) {
+        if (windowId != openWindowId || windowId <= 0) {
+            return;
+        }
+        containerSize = Math.min(types.length, containerItems.length);
+        System.arraycopy(types, 0, containerItems, 0, containerSize);
+    }
+
+    /** SET_SLOT for a window. */
+    public void onSetSlot(int windowId, int slot, int type) {
+        if (windowId == openWindowId && windowId > 0 && slot >= 0 && slot < containerSize) {
+            containerItems[slot] = type;
+        }
+    }
+
+    // ---- entity visibility ----
+
+    /** Any entity spawn packet (all types) with its type key ("boat", "end_crystal", ...). */
+    public void onEntitySpawn(int id, String type) {
+        onEntitySpawn(id);
+        if (type != null) {
+            entityTypes.put(id, type);
+        }
+    }
+
+    /** Any entity spawn packet (all types). */
+    public void onEntitySpawn(int id) {
+        long seq = transactions.sentSeq();
+        long destroyed = entityDestroySeq.remove(id);
+        // A respawn of an id whose removal the client may not have processed yet: the old
+        // instance may still be on screen, so the id is visible already.
+        entitySpawnSeq.put(id, destroyed >= transactions.ackedSeq() ? 0L : seq);
+    }
+
+    public void onEntityDestroy(int id) {
+        onRocketDestroy(id);
+        entityTypes.remove(id);
+        if (id == vehicleId) {
+            vehicleId = -1;
+        }
+        if (entitySpawnSeq.remove(id) >= 0L || joinObserved) {
+            entityDestroySeq.put(id, transactions.sentSeq());
+        }
+        if (entityDestroySeq.size() > 4096) {
+            long cutoff = transactions.ackedSeq() - 600L;
+            entityDestroySeq.values().removeIf(v -> v < cutoff);
+        }
+    }
+
+    /** JOIN_GAME: the client starts with an empty world. */
+    public void onJoinGame() {
+        joinObserved = true;
+        entitySpawnSeq.clear();
+        entityDestroySeq.clear();
+        entityTypes.clear();
+        vehicleId = -1;
+    }
+
+    /** SET_PASSENGERS passed through the encoder. */
+    public void onSetPassengers(int vehicle, int[] passengers) {
+        int self = selfEntityId();
+        boolean riding = false;
+        for (int p : passengers) {
+            if (p == self) {
+                riding = true;
+                break;
+            }
+        }
+        if (riding) {
+            vehicleId = vehicle;
+        } else if (vehicle == vehicleId) {
+            vehicleId = -1;
+        }
+    }
+
+    /** VEHICLE_MOVE from the client. */
+    public void handleVehicleMove(double vx, double vy, double vz) {
+        String type = vehicleId >= 0 ? entityTypes.get(vehicleId) : null;
+        for (Check check : checks) {
+            if (check.enabled()) {
+                check.onVehicleMove(vx, vy, vz, type);
+            }
+        }
+    }
+
+    /** The server moved the player's vehicle. */
+    public void onServerVehicleMove() {
+        for (Check check : checks) {
+            check.onVehicleTeleport();
+        }
+    }
+
+    /** Unit tests: the client rides entity {@code id} of the given type. */
+    public void setTestVehicle(int id, String type) {
+        vehicleId = id;
+        entityTypes.put(id, type);
+    }
+
+    /** What the client can know about entity {@code id} right now (ENTITY_* constants). */
+    public int entityVisibility(int id) {
+        long acked = transactions.ackedSeq();
+        long spawn = entitySpawnSeq.get(id);
+        if (spawn >= 0L) {
+            return acked >= spawn ? ENTITY_VISIBLE : ENTITY_NOT_YET;
+        }
+        long destroyed = entityDestroySeq.get(id);
+        if (destroyed >= 0L) {
+            // Allow a frame of stale crosshair target after the removal was processed.
+            return acked >= destroyed + 3L ? ENTITY_REMOVED : ENTITY_VISIBLE;
+        }
+        return joinObserved && id != selfEntityId() ? ENTITY_UNKNOWN : ENTITY_VISIBLE;
+    }
+
+    // ---- keepalives ----
+
+    /** Outbound KEEP_ALIVE: remember which pings precede it. */
+    public void onKeepAliveSent(long id) {
+        int i = keepAliveNext;
+        keepAliveIds[i] = id;
+        keepAliveSeq[i] = transactions.sentSeq();
+        keepAliveNext = (i + 1) % keepAliveIds.length;
+    }
+
+    /** Inbound KEEP_ALIVE reply. */
+    public void handleKeepAliveReply(long id) {
+        long seq = -1L;
+        for (int i = 0; i < keepAliveIds.length; i++) {
+            if (keepAliveIds[i] == id && keepAliveSeq[i] >= 0L) {
+                seq = keepAliveSeq[i];
+                keepAliveSeq[i] = -1L;
+                break;
+            }
+        }
+        for (Check check : checks) {
+            if (check.enabled()) {
+                check.onKeepAlive(seq);
+            }
+        }
+    }
+
+    // ---- inbound rate ----
+
+    /** Every inbound PLAY packet (cheap; checks are told once per second). */
+    public void countInbound(long now) {
+        if (inboundWindowStart == 0L) {
+            inboundWindowStart = now;
+        }
+        inboundCount++;
+        long elapsed = now - inboundWindowStart;
+        if (elapsed >= 1_000_000_000L) {
+            int count = inboundCount;
+            inboundCount = 0;
+            inboundWindowStart = now;
+            for (Check check : checks) {
+                if (check.enabled()) {
+                    check.onInboundRate(count, elapsed);
+                }
+            }
+        }
+    }
+
+    // ---- main thread -> netty hand-off ----
+
+    /** Runs {@code task} on this player's netty event loop (directly in unit tests). */
+    public void runOnNetty(Runnable task) {
+        Object channel = user != null ? user.getChannel() : null;
+        if (channel == null) {
+            task.run();
+        } else {
+            ChannelHelper.runInEventLoop(channel, task);
+        }
+    }
+
+    /**
+     * Main thread: the server processed an attack while it had this player blocking with a shield
+     * for {@code usedTicks} ticks (server truth at that point of the packet stream).
+     */
+    public void postBlockingAttack(int targetId, int usedTicks) {
+        runOnNetty(() -> {
+            for (Check check : checks) {
+                if (check.enabled()) {
+                    check.onBlockingAttack(targetId, usedTicks);
+                }
+            }
+        });
+    }
+
+    /** Main thread: a fish bit this player's hook (the bite's entity data follows later this tick). */
+    public void postFishBite() {
+        runOnNetty(() -> {
+            long seq = transactions.sentSeq();
+            for (Check check : checks) {
+                if (check.enabled()) {
+                    check.onFishBite(seq);
+                }
+            }
+        });
+    }
+
+    /** Main thread: break progress per tick the server computed when it processed START_DESTROY. */
+    public void postBreakSpeed(int x, int y, int z, float speed, boolean reliable) {
+        runOnNetty(() -> {
+            for (Check check : checks) {
+                if (check.enabled()) {
+                    check.onBreakSpeed(x, y, z, speed, reliable);
+                }
+            }
+        });
+    }
+
+    /** A dig-speed effect (haste, mining fatigue, conduit power) or attribute changed for this player. */
+    public void onDigSpeedChanged() {
+        digSpeedChangedTick = tick;
+    }
+
+    public long digSpeedChangedTick() {
+        return digSpeedChangedTick;
+    }
+
+    /** The last swing was a left click (not mining, placing or using an item). */
+    public boolean lastSwingWasClick() {
+        return swingIsClick;
+    }
+
+    /** Client tick of the last window click, hotbar change, offhand swap or drop. */
+    public long lastInventoryActivityTick() {
+        return lastInventoryActivityTick;
+    }
+
+    /** Last tick after which the client may have ticked without sending a movement packet. */
+    public long lastIdleTick() {
+        return lastIdleTick;
+    }
+
+    /** Median transaction RTT, refreshed every 16 pongs; safe to read from any thread. */
+    public double cachedRttMillis() {
+        return cachedRttMillis;
+    }
+
+    /** Asks the main thread to disconnect this player (crash / flood protection). */
+    public void requestKick(String reason) {
+        kickRequest = reason;
+    }
+
+    /** Main thread: takes a pending kick request. */
+    public String takeKickRequest() {
+        String r = kickRequest;
+        kickRequest = null;
+        return r;
+    }
+
+    /** Asks the main thread to run the configured punishment for {@code checkName}. */
+    public void requestPunish(String checkName) {
+        punishRequest = checkName;
+    }
+
+    public String takePunishRequest() {
+        String r = punishRequest;
+        punishRequest = null;
+        return r;
     }
 
     public void onServerCloseWindow() {
@@ -1078,7 +1560,7 @@ public final class PlayerData {
     }
 
     public boolean fallFlying() {
-        return fallFlying;
+        return glideLocal;
     }
 
     public PredictionEngine engine() {

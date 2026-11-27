@@ -54,11 +54,22 @@ public final class AttackGeometry {
             castAt(a, c, checkWalls);
         }
 
-        /** Casts the attack's possible view rays against {@link #box}. */
+        /**
+         * Casts the attack's possible view rays against {@link #box}: the rotation of the packet that
+         * closes the attack's tick and, if the client may have idled before it (then the attack tick
+         * sent no packet of its own and kept the previous rotation), the previous packet's rotation.
+         */
         protected void castAt(AttackRecord a, FlyingContext c, boolean checkWalls) {
-            RayCaster.viewVector((float) c.yaw, (float) c.pitch, look);
             hits = 0;
             clear = 0;
+            castWith(a, (float) c.yaw, (float) c.pitch, checkWalls);
+            if (c.idleGap) {
+                castWith(a, (float) a.preYaw, (float) a.prePitch, checkWalls);
+            }
+        }
+
+        private void castWith(AttackRecord a, float yaw, float pitch, boolean checkWalls) {
+            RayCaster.viewVector(yaw, pitch, look);
             BlockTable table = BlockTable.get();
             for (double eye : EYE_HEIGHTS) {
                 for (int s = 0; s <= 2; s++) {

@@ -49,7 +49,10 @@ public final class UseRotation extends Check {
         if (type().equals("Mismatch")) {
             double dy = Math.abs(MathUtil.wrapDegrees((double) u.yaw - c.yaw));
             double dp = Math.abs((double) u.pitch - c.pitch);
-            if (dy > 1.0E-3 || dp > 1.0E-3) {
+            // After possible idle ticks the use tick kept the previous packet's rotation.
+            boolean pre = c.idleGap && Math.abs(MathUtil.wrapDegrees((double) u.yaw - u.preYaw)) <= 1.0E-3
+                    && Math.abs((double) u.pitch - u.prePitch) <= 1.0E-3;
+            if ((dy > 1.0E-3 || dp > 1.0E-3) && !pre) {
                 flag(1.0, json.begin().put("useYaw", u.yaw, 3).put("usePitch", u.pitch, 3)
                         .put("tickYaw", c.yaw, 3).put("tickPitch", c.pitch, 3).end());
             }

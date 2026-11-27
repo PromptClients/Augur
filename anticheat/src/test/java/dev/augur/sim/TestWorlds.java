@@ -14,12 +14,16 @@ final class TestWorlds {
     static final int WATER = 5;
     static final int SOUL_SAND = 6;
     static final int LADDER = 7;
+    static final int COBWEB = 8;
+    static final int BERRY = 9;
+    static final int TOP_SLAB = 10;
+    static final int HONEY = 11;
 
     private TestWorlds() {
     }
 
     static BlockTable table() {
-        BlockTable.Builder b = BlockTable.builder(8, "test");
+        BlockTable.Builder b = BlockTable.builder(12, "test");
         b.air(AIR);
         b.solid(STONE, 0.6F);
         b.solid(ICE, 0.98F);
@@ -28,6 +32,12 @@ final class TestWorlds {
         b.set(WATER, BlockTable.WATER | BlockTable.FLUID | BlockTable.REPLACEABLE, 0.6F, 1.0F, 1.0F, null, null);
         b.set(SOUL_SAND, 0, 0.6F, 0.4F, 1.0F, new double[] {0, 0, 0, 1, 0.875, 1}, new double[] {0, 0, 0, 1, 1, 1});
         b.set(LADDER, BlockTable.CLIMBABLE, 0.6F, 1.0F, 1.0F, new double[] {0, 0, 0.8125, 1, 1, 1}, new double[] {0, 0, 0.8125, 1, 1, 1});
+        b.set(COBWEB, BlockTable.STUCK, 0.6F, 1.0F, 1.0F, null, new double[] {0, 0, 0, 1, 1, 1});
+        b.set(BERRY, BlockTable.STUCK | BlockTable.BERRY | BlockTable.REPLACEABLE, 0.6F, 1.0F, 1.0F, null,
+                new double[] {0.1875, 0, 0.1875, 0.8125, 0.5, 0.8125});
+        b.set(TOP_SLAB, 0, 0.6F, 1.0F, 1.0F, new double[] {0, 0.5, 0, 1, 1, 1}, new double[] {0, 0.5, 0, 1, 1, 1});
+        b.set(HONEY, BlockTable.HONEY, 0.6F, 0.4F, 0.5F, new double[] {0.0625, 0, 0.0625, 0.9375, 0.9375, 0.9375},
+                new double[] {0, 0, 0, 1, 1, 1});
         return b.build();
     }
 

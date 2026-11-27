@@ -43,6 +43,7 @@ public final class ClientWorld {
     private final long[] predictedPos = new long[MAX_PREDICTED];
     private final int[] predictedId = new int[MAX_PREDICTED];
     private final long[] predictedUntil = new long[MAX_PREDICTED];
+    private final int[] predictedSequence = new int[MAX_PREDICTED];
     private int predictedCount;
 
     private long revision;
@@ -142,6 +143,23 @@ public final class ClientWorld {
 
     /** Drops pending changes the client has definitely applied (the ping after them was answered). */
     public void acknowledge(long ackedSeq) {
+        acknowledgePending(ackedSeq);
+    }
+
+    private void addPending(long key, int old, long seq) {
+        if (pendingCount == MAX_PENDING) {
+            pendingHead = (pendingHead + 1) % MAX_PENDING;
+            pendingCount--;
+        }
+        int slot = (pendingHead + pendingCount) % MAX_PENDING;
+        pendingPos[slot] = key;
+        pendingOld[slot] = old;
+        pendingSeq[slot] = seq;
+        pendingCount++;
+        revision++;
+    }
+
+    private void acknowledgePending(long ackedSeq) {
         while (pendingCount > 0 && pendingSeq[pendingHead] + 1 <= ackedSeq) {
             pendingHead = (pendingHead + 1) % MAX_PENDING;
             pendingCount--;
@@ -158,11 +176,20 @@ public final class ClientWorld {
 
     /** The client is predicted to show {@code id} at this position until {@code untilTick}. */
     public void predict(int x, int y, int z, int id, long untilTick) {
+        predict(x, y, z, id, untilTick, Integer.MAX_VALUE);
+    }
+
+    /**
+     * Like {@link #predict(int, int, int, int, long)}, for the action with block-prediction
+     * {@code sequence}: the client keeps the prediction until the server acknowledges that sequence.
+     */
+    public void predict(int x, int y, int z, int id, long untilTick, int sequence) {
         long key = blockKey(x, y, z);
         for (int i = 0; i < predictedCount; i++) {
             if (predictedPos[i] == key) {
                 predictedId[i] = id;
                 predictedUntil[i] = untilTick;
+                predictedSequence[i] = sequence;
                 return;
             }
         }
@@ -179,8 +206,23 @@ public final class ClientWorld {
         predictedPos[predictedCount] = key;
         predictedId[predictedCount] = id;
         predictedUntil[predictedCount] = untilTick;
+        predictedSequence[predictedCount] = sequence;
         predictedCount++;
         revision++;
+    }
+
+    /**
+     * ClientboundBlockChangedAckPacket passed through the encoder: once the client processes it, it
+     * drops its predictions up to {@code sequence} and shows the server's state. Until then both are
+     * possible, so the prediction becomes a pending change (old = predicted, new = server).
+     */
+    public void acknowledgePredictions(int sequence, long seq) {
+        for (int i = predictedCount - 1; i >= 0; i--) {
+            if (predictedSequence[i] <= sequence) {
+                addPending(predictedPos[i], predictedId[i], seq);
+                removePrediction(i);
+            }
+        }
     }
 
     public void expirePredictions(long tick) {
@@ -196,6 +238,7 @@ public final class ClientWorld {
         predictedPos[i] = predictedPos[last];
         predictedId[i] = predictedId[last];
         predictedUntil[i] = predictedUntil[last];
+        predictedSequence[i] = predictedSequence[last];
         revision++;
     }
 

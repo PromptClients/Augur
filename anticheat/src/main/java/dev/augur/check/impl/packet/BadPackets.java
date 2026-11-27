@@ -164,6 +164,34 @@ public final class BadPackets {
         }
     }
 
+    /**
+     * Packet floods (crashers, packet spammers, some disablers): more inbound play packets per
+     * second than any vanilla client produces. A vanilla client sends one movement packet and one
+     * transaction answer per tick plus its actions; even spam-clicking with an inventory burst stays
+     * far below the default limit. Optionally disconnects above {@code kick-rate}.
+     */
+    public static final class Flood extends Check {
+        private final double maxRate;
+        private final double kickRate;
+
+        public Flood(PlayerData data, CheckConfig config) {
+            super(data, "BadPackets", "Flood", config, 2.0, 0.05);
+            this.maxRate = config.getDouble("flood-rate", 600.0);
+            this.kickRate = config.getDouble("flood-kick-rate", 2500.0);
+        }
+
+        @Override
+        public void onInboundRate(int packets, long elapsedNanos) {
+            double rate = packets / Math.max(1.0E-3, elapsedNanos / 1.0E9);
+            if (rate > maxRate) {
+                flag(1.0, json.begin().put("rate", rate, 1).put("packets", packets).end());
+            }
+            if (kickRate > 0.0 && rate > kickRate) {
+                data.requestKick("Too many packets");
+            }
+        }
+    }
+
     /** Attacking one's own entity id. */
     public static final class SelfHit extends Check {
         public SelfHit(PlayerData data, CheckConfig config) {

@@ -23,9 +23,17 @@ import dev.augur.world.BlockTable;
  * never cascades into the following ones.</p>
  */
 public final class PredictionEngine {
-    private static final int UNSUPPORTED = BlockTable.FLUID | BlockTable.WATER | BlockTable.LAVA | BlockTable.STUCK
-            | BlockTable.POWDER_SNOW | BlockTable.HONEY | BlockTable.SCAFFOLDING | BlockTable.BUBBLE_COLUMN
+    /**
+     * Environments outside the model. Fluids are not listed: the exact vanilla contact test decides
+     * (standing next to or above water is simulated; being in it is not). Cobwebs, berry bushes and
+     * honey are simulated.
+     */
+    private static final int UNSUPPORTED = BlockTable.POWDER_SNOW | BlockTable.SCAFFOLDING | BlockTable.BUBBLE_COLUMN
             | BlockTable.DYNAMIC | BlockTable.SPECIAL_MOVEMENT;
+    /** Crouch pose comes from the shift key (normal), is forced by a low ceiling, or either. */
+    private static final int CROUCH_NORMAL = 0;
+    private static final int CROUCH_FORCED = 1;
+    private static final int CROUCH_EITHER = 2;
     private static final int GRACE_TICKS = 2;
 
     private final Simulator sim = new Simulator();
@@ -58,6 +66,17 @@ public final class PredictionEngine {
     private boolean relaxOmni;
     private boolean relaxAirJump;
     private boolean relaxVelocity;
+    private boolean relaxStuck;
+    private double heightOverride;
+    private boolean bestGlide;
+    private int bestBoosts;
+
+    // Per-tick environment around the start position.
+    private int crouchMode;
+    /** Stuck modes (CollisionSpace.STUCK_*) possible for the standing [0] and crouching [1] box. */
+    private final int[][] stuckModes = new int[2][4];
+    private final int[] stuckCount = new int[2];
+    private boolean anyStuck;
 
     public PredictionEngine(double threshold) {
         this.threshold = threshold;
@@ -159,6 +178,58 @@ public final class PredictionEngine {
             r.exemptReason = environmentName(env);
             return r;
         }
+        double hw = Simulator.HALF_WIDTH;
+        double sx = state.x;
+        double sy = state.y;
+        double sz = state.z;
+        if ((env & (BlockTable.WATER | BlockTable.LAVA)) != 0) {
+            // Fluid physics apply when the start-of-tick box (baseTick) touches a fluid surface.
+            boolean wet = early.inFluid(sx - hw, sy, sz - hw, sx + hw, sy + Simulator.HEIGHT_STANDING, sz + hw)
+                    || (twoViews && late.inFluid(sx - hw, sy, sz - hw, sx + hw, sy + Simulator.HEIGHT_STANDING, sz + hw));
+            if (wet) {
+                resync(c);
+                r.exemptReason = "fluid";
+                return r;
+            }
+            r.overFluid = early.fluidBelow(sx - hw, sz - hw, sx + hw, sz + hw, sy, 1.2);
+        }
+        // Pose: updatePlayerPose at the end of last tick forces a crouch under a low ceiling and a
+        // crawl (swimming pose) where even a crouch does not fit.
+        boolean standFree = fits(early, sx, sy, sz, Simulator.HEIGHT_STANDING);
+        boolean standFreeLate = !twoViews || fits(late, sx, sy, sz, Simulator.HEIGHT_STANDING);
+        r.glide = c.glideMode != PredictionContext.GLIDE_NONE;
+        if (c.glideBoxPossible && !(standFree && standFreeLate)) {
+            // Fall-flying pose (0.6 high) under a low ceiling: no standing/crouching pose to force.
+            crouchMode = CROUCH_NORMAL;
+        } else if (standFree && standFreeLate) {
+            crouchMode = CROUCH_NORMAL;
+        } else {
+            boolean crouchFree = fits(early, sx, sy, sz, Simulator.HEIGHT_CROUCHING)
+                    && (!twoViews || fits(late, sx, sy, sz, Simulator.HEIGHT_CROUCHING));
+            if (!crouchFree) {
+                resync(c);
+                r.exemptReason = "crawl";
+                return r;
+            }
+            crouchMode = standFree || standFreeLate ? CROUCH_EITHER : CROUCH_FORCED;
+        }
+        // Stuck multiplier left by last tick's checkInsideBlocks (cobweb / berry bush).
+        anyStuck = false;
+        for (int hc = 0; hc < 2; hc++) {
+            stuckCount[hc] = 0;
+            double bh = hc == 0 ? Simulator.HEIGHT_STANDING : Simulator.HEIGHT_CROUCHING;
+            if ((env & BlockTable.STUCK) == 0) {
+                stuckModes[hc][stuckCount[hc]++] = CollisionSpace.STUCK_NONE;
+                continue;
+            }
+            for (int v = 0; v < (twoViews ? 2 : 1); v++) {
+                CollisionSpace cs = v == 0 ? early : late;
+                // Vanilla (1e-7) and pre-1.13 / prismarine (0.001) contact tolerances.
+                addStuck(hc, cs.stuckAt(sx - hw, sy, sz - hw, sx + hw, sy + bh, sz + hw, 1.0E-7));
+                addStuck(hc, cs.stuckAt(sx - hw, sy, sz - hw, sx + hw, sy + bh, sz + hw, 0.001));
+            }
+        }
+        r.stuck = anyStuck;
         if ((env & BlockTable.CLIMBABLE) != 0 && (env & BlockTable.TRAPDOOR) != 0) {
             resync(c);
             r.exemptReason = "trapdoor-ladder";
@@ -179,6 +250,7 @@ public final class PredictionEngine {
         relaxOmni = false;
         relaxAirJump = false;
         relaxVelocity = false;
+        relaxStuck = false;
         double strict = search(c, twoViews);
         double strictNoInput = bestNoInput;
         boolean usedLegacy = false;
@@ -189,6 +261,8 @@ public final class PredictionEngine {
             int v0 = bestVelocity;
             boolean k0 = bestSkipped;
             CollisionSpace s0 = bestSpace;
+            boolean g0 = bestGlide;
+            int b0 = bestBoosts;
             sim.setLegacyCollision(true);
             double legacy = search(c, twoViews);
             sim.setLegacyCollision(false);
@@ -202,6 +276,8 @@ public final class PredictionEngine {
                 bestVelocity = v0;
                 bestSkipped = k0;
                 bestSpace = s0;
+                bestGlide = g0;
+                bestBoosts = b0;
                 bestOffset = strict;
             }
         }
@@ -217,6 +293,8 @@ public final class PredictionEngine {
             int strictVel = bestVelocity;
             boolean strictSkip = bestSkipped;
             CollisionSpace strictSpace = bestSpace;
+            boolean strictGlide = bestGlide;
+            int strictBoosts = bestBoosts;
 
             PredictionResult.Relaxation found = PredictionResult.Relaxation.NONE;
             double relaxed = Double.NaN;
@@ -252,6 +330,14 @@ public final class PredictionEngine {
                     found = PredictionResult.Relaxation.OMNI_SPRINT;
                 }
             }
+            if (found == PredictionResult.Relaxation.NONE && anyStuck) {
+                relaxStuck = true;
+                relaxed = search(c, twoViews);
+                relaxStuck = false;
+                if (relaxed <= limit) {
+                    found = PredictionResult.Relaxation.NO_WEB;
+                }
+            }
             if (found == PredictionResult.Relaxation.NONE && !state.onGround && r.actualY > 0.0) {
                 relaxAirJump = true;
                 relaxed = search(c, twoViews);
@@ -271,6 +357,8 @@ public final class PredictionEngine {
             bestVelocity = strictVel;
             bestSkipped = strictSkip;
             bestSpace = strictSpace;
+            bestGlide = strictGlide;
+            bestBoosts = strictBoosts;
             bestOffset = strict;
         }
 
@@ -289,6 +377,8 @@ public final class PredictionEngine {
         r.velocityUsed = bestVelocity;
         r.usedSkippedTick = bestSkipped;
         r.predictedOnGround = best.onGround;
+        r.glideUsed = bestGlide;
+        r.boostsUsed = bestBoosts;
         r.bounced = best.bounced;
         r.climbing = best.climbing;
         r.stepped = best.stepped;
@@ -346,17 +436,153 @@ public final class PredictionEngine {
         bestVelocity = -1;
         bestSkipped = false;
         bestSpace = early;
+        bestGlide = false;
+        bestBoosts = 0;
         hypotheses = 0;
         double tx = c.positionChanged ? c.x : state.x;
         double ty = c.positionChanged ? c.y : state.y;
         double tz = c.positionChanged ? c.z : state.z;
+        if (c.glideMode != PredictionContext.GLIDE_NONE) {
+            double g = searchGlide(c, twoViews, tx, ty, tz);
+            if (g < 1.0E-9 || c.glideMode == PredictionContext.GLIDE_CERTAIN) {
+                return g;
+            }
+        }
+        int heightOptions = c.glideBoxPossible ? 2 : 1;
+        for (int ho = 0; ho < heightOptions; ho++) {
+            heightOverride = ho == 1 ? Simulator.HEIGHT_GLIDING : 0.0;
+            double off = searchNormal(c, twoViews, tx, ty, tz);
+            if (off < 1.0E-9) {
+                heightOverride = 0.0;
+                return off;
+            }
+        }
+        heightOverride = 0.0;
+        return bestOffset;
+    }
+
+    /** Fall-flying hypotheses: no keys; velocity, server version, sprint-hits, rocket boosts, pose. */
+    private double searchGlide(PredictionContext c, boolean twoViews, double tx, double ty, double tz) {
+        int views = twoViews ? 2 : 1;
+        int velStart = -1;
+        for (int view = 0; view < views; view++) {
+            CollisionSpace cs = view == 0 ? early : late;
+            for (int vi = velStart; vi < velocityOptions(c); vi++) {
+                if (vi == -1 && c.velocityMandatory && !relaxVelocity) {
+                    continue;
+                }
+                for (int pv = 0; pv < c.versionCount; pv++) {
+                    PhysicsParams p = c.versions[pv];
+                    int slowLo = relaxSlowdown ? 0 : c.attackSlowdownMin;
+                    for (int ai = slowLo; ai <= c.attackSlowdownMax; ai++) {
+                        for (int bi = 0; bi <= c.boostsMax; bi++) {
+                            for (int hi = 0; hi < 3; hi++) {
+                                double h;
+                                if (hi == 0) {
+                                    if (!c.glideBoxPossible) {
+                                        continue;
+                                    }
+                                    h = Simulator.HEIGHT_GLIDING;
+                                } else {
+                                    if (!c.normalBoxPossible) {
+                                        continue;
+                                    }
+                                    boolean crouch = hi == 2;
+                                    if (crouch != c.shiftPrevious && !c.shiftUncertain) {
+                                        continue;
+                                    }
+                                    h = crouch ? Simulator.HEIGHT_CROUCHING : Simulator.HEIGHT_STANDING;
+                                }
+                                for (int ji = 0; ji < 2; ji++) {
+                                    if (ji == 1 && !state.onGround) {
+                                        continue;
+                                    }
+                                    input.forward = 0;
+                                    input.strafe = 0;
+                                    input.jump = ji == 1;
+                                    input.sprint = c.sprinting;
+                                    input.sprintModifier = c.modifiers[0];
+                                    input.sneakSlow = false;
+                                    input.shiftDown = false;
+                                    input.useItem = false;
+                                    input.attackSlowdowns = ai;
+                                    input.yaw = c.yaw;
+                                    setStuck(input, CollisionSpace.STUCK_NONE, p);
+                                    hypotheses++;
+                                    trial.copyFrom(state);
+                                    applyVelocity(c, p, vi);
+                                    sim.glideTick(trial, input, p, cs, h, c.pitch, bi, c.prevYaw, c.prevPitch);
+                                    double dx = trial.x - tx;
+                                    double dy = trial.y - ty;
+                                    double dz = trial.z - tz;
+                                    double off = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                                    if (off < bestNoInput) {
+                                        bestNoInput = off;
+                                    }
+                                    if (off < bestOffset) {
+                                        bestOffset = off;
+                                        best.copyFrom(trial);
+                                        bestInput.copyFrom(input);
+                                        bestVelocity = vi >= 0 ? Math.min(vi, c.velocityCount - 1) : -1;
+                                        bestSkipped = false;
+                                        bestSpace = cs;
+                                        bestGlide = true;
+                                        bestBoosts = bi;
+                                        if (off < 1.0E-9) {
+                                            return off;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return bestOffset;
+    }
+
+    /** Velocity options: none (-1), each event, and all events together when there are several. */
+    private static int velocityOptions(PredictionContext c) {
+        return c.velocityCount >= 2 ? c.velocityCount + 1 : c.velocityCount;
+    }
+
+    private void applyOne(PredictionContext c, int i) {
+        if (c.velMode[i] == PredictionContext.VELOCITY_SET) {
+            trial.vx = c.velX[i];
+            trial.vy = c.velY[i];
+            trial.vz = c.velZ[i];
+        } else {
+            trial.vx += c.velX[i];
+            trial.vy += c.velY[i];
+            trial.vz += c.velZ[i];
+        }
+    }
+
+    private void applyVelocity(PredictionContext c, PhysicsParams p, int vi) {
+        if (vi == -2) {
+            trial.vx = 0.0;
+            trial.vz = 0.0;
+            trial.vy = -p.gravity * (double) 0.98F;
+        } else if (vi >= c.velocityCount) {
+            // Several velocity packets processed in the same frame: all of them, in order.
+            for (int i = 0; i < c.velocityCount; i++) {
+                applyOne(c, i);
+            }
+        } else if (vi >= 0) {
+            applyOne(c, vi);
+        }
+    }
+
+    /** Walking / falling hypotheses. */
+    private double searchNormal(PredictionContext c, boolean twoViews, double tx, double ty, double tz) {
 
         int views = twoViews ? 2 : 1;
         // velocity options: -2 = rest after skipped ticks, -1 = continuation, i = event i
         int velStart = c.skippedTicksPossible && state.onGround ? -2 : -1;
         for (int view = 0; view < views; view++) {
             CollisionSpace cs = view == 0 ? early : late;
-            for (int vi = velStart; vi < c.velocityCount; vi++) {
+            for (int vi = velStart; vi < velocityOptions(c); vi++) {
                 if (vi == -1 && c.velocityMandatory && !relaxVelocity) {
                     continue;
                 }
@@ -366,8 +592,13 @@ public final class PredictionEngine {
                         for (int si = 0; si < (c.sprintUncertain ? 2 : 1); si++) {
                             boolean sprint = si == 0 ? c.sprinting : !c.sprinting;
                             int sneakOptions = (c.shiftUncertain || c.shiftDown != c.shiftPrevious) ? 2 : 1;
-                            for (int ki = 0; ki < sneakOptions; ki++) {
-                                boolean sneakSlow = ki == 0 ? c.shiftPrevious : !c.shiftPrevious;
+                            int slowOptions = crouchMode == CROUCH_NORMAL ? sneakOptions : (crouchMode == CROUCH_FORCED ? 1 : 2);
+                            for (int ki = 0; ki < slowOptions; ki++) {
+                                boolean sneakSlow = crouchMode == CROUCH_FORCED || (ki == 0 ? c.shiftPrevious : !c.shiftPrevious);
+                                int hc = sneakSlow ? 1 : 0;
+                                int stuckN = relaxStuck ? 1 : stuckCount[hc];
+                                for (int ti = 0; ti < stuckN; ti++) {
+                                int stuckMode = relaxStuck ? CollisionSpace.STUCK_NONE : stuckModes[hc][ti];
                                 for (int hi = 0; hi < sneakOptions; hi++) {
                                     boolean shift = hi == 0 ? c.shiftDown : !c.shiftDown;
                                     int useLo = c.useItemCertain && !relaxUseItem ? 1 : 0;
@@ -395,6 +626,7 @@ public final class PredictionEngine {
                                                         input.useItem = ui == 1;
                                                         input.attackSlowdowns = ai;
                                                         input.yaw = c.yaw;
+                                                        setStuck(input, stuckMode, p);
                                                         double off = trial(c, cs, p, vi, sneakSlow, tx, ty, tz);
                                                         if (f == 0 && s == 0 && off < bestNoInput) {
                                                             bestNoInput = off;
@@ -403,9 +635,11 @@ public final class PredictionEngine {
                                                             bestOffset = off;
                                                             best.copyFrom(trial);
                                                             bestInput.copyFrom(input);
-                                                            bestVelocity = vi >= 0 ? vi : -1;
+                                                            bestVelocity = vi >= 0 ? Math.min(vi, c.velocityCount - 1) : -1;
                                                             bestSkipped = vi == -2;
                                                             bestSpace = cs;
+                                                            bestGlide = false;
+                                                            bestBoosts = 0;
                                                             if (off < 1.0E-9 && (!c.needNoInputOffset || (f == 0 && s == 0))) {
                                                                 return off;
                                                             }
@@ -416,6 +650,7 @@ public final class PredictionEngine {
                                         }
                                     }
                                 }
+                                }
                             }
                         }
                     }
@@ -423,6 +658,50 @@ public final class PredictionEngine {
             }
         }
         return bestOffset;
+    }
+
+    private void addStuck(int hc, int mode) {
+        if (mode != CollisionSpace.STUCK_NONE) {
+            anyStuck = true;
+        }
+        for (int i = 0; i < stuckCount[hc]; i++) {
+            if (stuckModes[hc][i] == mode) {
+                return;
+            }
+        }
+        stuckModes[hc][stuckCount[hc]++] = mode;
+    }
+
+    private static void setStuck(TickInput in, int mode, PhysicsParams p) {
+        switch (mode) {
+            case CollisionSpace.STUCK_WEB -> {
+                if (p.weaving) {
+                    in.stuckX = 0.5;
+                    in.stuckY = 0.25;
+                    in.stuckZ = 0.5;
+                } else {
+                    in.stuckX = 0.25;
+                    in.stuckY = (double) 0.05F;
+                    in.stuckZ = 0.25;
+                }
+            }
+            case CollisionSpace.STUCK_BERRY -> {
+                in.stuckX = (double) 0.8F;
+                in.stuckY = 0.75;
+                in.stuckZ = (double) 0.8F;
+            }
+            default -> {
+                in.stuckX = 0.0;
+                in.stuckY = 0.0;
+                in.stuckZ = 0.0;
+            }
+        }
+    }
+
+    /** {@code canPlayerFitWithinBlocksAndEntitiesWhen}: no block collision for the pose box (deflated 1e-7). */
+    private static boolean fits(CollisionSpace cs, double x, double y, double z, double height) {
+        double hw = Simulator.HALF_WIDTH;
+        return cs.noCollision(x - hw + 1.0E-7, y + 1.0E-7, z - hw + 1.0E-7, x + hw - 1.0E-7, y + height - 1.0E-7, z + hw - 1.0E-7);
     }
 
     private double trial(PredictionContext c, CollisionSpace cs, PhysicsParams p, int vi, boolean crouch,
@@ -433,18 +712,16 @@ public final class PredictionEngine {
             trial.vx = 0.0;
             trial.vz = 0.0;
             trial.vy = -p.gravity * (double) 0.98F;
-        } else if (vi >= 0) {
-            if (c.velMode[vi] == PredictionContext.VELOCITY_SET) {
-                trial.vx = c.velX[vi];
-                trial.vy = c.velY[vi];
-                trial.vz = c.velZ[vi];
-            } else {
-                trial.vx += c.velX[vi];
-                trial.vy += c.velY[vi];
-                trial.vz += c.velZ[vi];
+        } else if (vi >= c.velocityCount) {
+            // Several velocity packets processed in the same frame: all of them, in order.
+            for (int i = 0; i < c.velocityCount; i++) {
+                applyOne(c, i);
             }
+        } else if (vi >= 0) {
+            applyOne(c, vi);
         }
-        sim.tick(trial, input, p, cs, crouch ? Simulator.HEIGHT_CROUCHING : Simulator.HEIGHT_STANDING);
+        double h = heightOverride > 0.0 ? heightOverride : (crouch ? Simulator.HEIGHT_CROUCHING : Simulator.HEIGHT_STANDING);
+        sim.tick(trial, input, p, cs, h);
         double dx = trial.x - tx;
         double dy = trial.y - ty;
         double dz = trial.z - tz;

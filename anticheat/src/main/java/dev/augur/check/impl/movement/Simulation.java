@@ -9,7 +9,8 @@ import dev.augur.sim.PredictionResult;
 /**
  * Movement prediction offset: no legal input, knockback or server-state version explains the
  * position the client reported. Covers speed, fly, step, high jump, strafe, timer-less packet
- * movement exploits, criticals mini-jumps and mace fall-distance spoofing in one model.
+ * movement exploits, criticals mini-jumps, mace fall-distance spoofing and walking on water (Jesus,
+ * kind {@code jesus}: held above a fluid surface the box does not touch) in one model.
  *
  * <p>Ticks whose anomaly a more specific relaxation explains (KeepSprint, NoSlow, OmniSprint,
  * AirJump) are left to those checks so each cheat is named once.</p>
@@ -18,6 +19,7 @@ public final class Simulation extends Check {
     private final double strong;
     private final int telemetryEvery;
     private int telemetryCounter;
+    private long lastViolationTick = Long.MIN_VALUE / 2;
 
     public Simulation(PlayerData data, CheckConfig config) {
         super(data, "Simulation", "Offset", config, 3.0, 0.08);
@@ -42,6 +44,12 @@ public final class Simulation extends Check {
         }
         String kind = ignoredVelocity ? "velocity" : kind(r, c);
         double weight = r.offset >= strong ? 1.0 : (r.offset >= 0.02 ? 0.5 : 0.25);
+        if (c.tick - lastViolationTick <= 3 && r.offset < strong) {
+            // Right after an unexplained tick the state was re-anchored from an estimated
+            // velocity; small follow-up offsets are weaker evidence.
+            weight = Math.min(weight, 0.25);
+        }
+        lastViolationTick = c.tick;
         flag(weight, details(r, c, kind).end());
     }
 
@@ -49,6 +57,14 @@ public final class Simulation extends Check {
     private static String kind(PredictionResult r, FlyingContext c) {
         double h = Math.hypot(r.offsetX, r.offsetZ);
         double v = Math.abs(r.offsetY);
+        if (r.glide) {
+            // ElytraFly / ElytraBoost: flight no glide, rocket or knockback explains.
+            return r.offsetY > 0.0 && v >= h ? "elytra-up" : "elytra";
+        }
+        if (r.overFluid && r.offsetY > 0.0 && v >= h * 0.5) {
+            // Held up above a water/lava surface the client is not touching: walking on fluid.
+            return "jesus";
+        }
         if (v >= h) {
             if (r.offsetY > 0.0) {
                 if (c.attacksThisTick > 0 && r.actualY < 0.5 && r.predictedOnGround) {
@@ -84,6 +100,11 @@ public final class Simulation extends Check {
                 .put("hcoll", r.horizontalCollision)
                 .put("step", r.stepped)
                 .put("legacy", r.legacyCollision)
+                .put("stuck", r.stuck)
+                .put("glide", r.glide)
+                .put("glideUsed", r.glideUsed)
+                .put("boosts", r.boostsUsed)
+                .put("overFluid", r.overFluid)
                 .put("attacks", c.attacksThisTick)
                 .put("hyp", r.hypotheses);
     }

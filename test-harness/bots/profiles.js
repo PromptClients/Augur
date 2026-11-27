@@ -31,6 +31,20 @@
  *               fighting (InventoryMove / AutoArmor-while-moving).
  *   autototem   refills its offhand totem from the inventory on the tick it processes the pop.
  *
+ * World-task and environment profiles (see lib/tasks.js):
+ *   legit_build / scaffold / surround / fastplace / fastbreak   placing and mining cobblestone;
+ *               the legit builder aims with the mouse and mines with vanilla's swing pattern,
+ *               the cheats place without looking, four blocks per tick, on every tick, or finish
+ *               digs at 70% progress.
+ *   legit_crystal / crystalaura   end crystals on an obsidian floor; the aura attacks the
+ *               predicted entity id in the placement tick and breaks visible crystals instantly.
+ *   legit_shield / autoblock      shield blocking; the cheat hits with the shield raised and
+ *               lowers/raises it around hits inside one tick.
+ *   legit_web / noweb, legit_water / jesus   cobweb and water arenas.
+ *   legit_loot / stealer          chest looting at human pace vs. emptying it on arrival.
+ *   legit_wtap / sprintreset      real forward-key W-taps vs. packet STOP+START sprint resets.
+ *   pingspoof                     answers keepalives but holds transaction answers back 1.5 s.
+ *
  * `expected` lists the check names (check/type as logged by Augur) a profile should trip; any one
  * of them counts as a detection.
  */
@@ -202,6 +216,97 @@ const PROFILES = {
     code: 'opp',
     // Opponents like to trade hits near maximum range (also stresses Reach for false positives).
     spacing: [2.6, 3.3]
+  }),
+  // Opponent for world-task subjects: keeps its distance and never attacks.
+  opponent_passive: Object.assign({}, legitBase, {
+    code: 'opp',
+    passive: true,
+    spacing: [4.5, 6.5]
+  }),
+
+  // ---- building and mining (passive opponent, flat arena, cobblestone + stone pickaxe) ----
+  legit_build: Object.assign({}, legitBase, {
+    code: 'lbuild', task: 'build', arena: 'build', opponent: 'opponent_passive', items: 'build', expected: []
+  }),
+  scaffold: Object.assign({}, legitBase, {
+    code: 'scaff', legit: false, task: 'build', arena: 'build', opponent: 'opponent_passive', items: 'build',
+    cheat: { scaffold: true }, expected: ['Place/Rotation', 'Place/Face']
+  }),
+  surround: Object.assign({}, legitBase, {
+    code: 'surr', legit: false, task: 'build', arena: 'build', opponent: 'opponent_passive', items: 'build',
+    cheat: { surround: true }, expected: ['Place/Multi', 'Place/Rotation']
+  }),
+  fastplace: Object.assign({}, legitBase, {
+    code: 'fplace', legit: false, task: 'build', arena: 'build', opponent: 'opponent_passive', items: 'build',
+    cheat: { fastPlace: true }, expected: ['FastPlace/Interval']
+  }),
+  fastbreak: Object.assign({}, legitBase, {
+    code: 'fbreak', legit: false, task: 'build', arena: 'build', opponent: 'opponent_passive', items: 'build',
+    cheat: { fastBreak: true }, expected: ['FastBreak/Ticks']
+  }),
+
+  // ---- end crystal PvP on an obsidian floor (the opponent fights normally) ----
+  legit_crystal: Object.assign({}, legitBase, {
+    code: 'lcrys', task: 'crystal', arena: 'crystal', items: 'crystal', expected: []
+  }),
+  crystalaura: Object.assign({}, legitBase, {
+    code: 'caura', legit: false, task: 'crystal', arena: 'crystal', items: 'crystal',
+    cheat: { crystalAura: true }, expected: ['BadPackets/Entity', 'AutoCrystal/Timing']
+  }),
+
+  // ---- shield ----
+  legit_shield: Object.assign({}, legitBase, {
+    code: 'lshield', task: 'shield', arena: 'flat', items: 'shield', expected: []
+  }),
+  autoblock: Object.assign({}, legitBase, {
+    code: 'ablock', legit: false, task: 'shield', arena: 'flat', items: 'shield',
+    cheat: { autoBlock: true }, expected: ['AutoBlock/Shield', 'AutoBlock/Release']
+  }),
+
+  // ---- cobwebs and water ----
+  legit_web: Object.assign({}, legitBase, { code: 'lweb', arena: 'web', jumpChance: 0.04, expected: [] }),
+  noweb: Object.assign({}, legitBase, {
+    code: 'noweb', legit: false, arena: 'web', jumpChance: 0.04, cheat: { noWeb: true },
+    expected: ['NoWeb/Stuck', 'Simulation/Offset']
+  }),
+  legit_water: Object.assign({}, legitBase, { code: 'lwater', arena: 'water', jumpChance: 0.08, expected: [] }),
+  jesus: Object.assign({}, legitBase, {
+    code: 'jesus', legit: false, arena: 'water', jumpChance: 0.03, cheat: { jesus: true },
+    expected: ['Simulation/Offset', 'GroundSpoof/NoFall']
+  }),
+
+  // ---- chest looting ----
+  legit_loot: Object.assign({}, legitBase, {
+    code: 'lloot', task: 'loot', arena: 'chest', opponent: 'opponent_passive', expected: []
+  }),
+  stealer: Object.assign({}, legitBase, {
+    code: 'steal', legit: false, task: 'loot', arena: 'chest', opponent: 'opponent_passive',
+    cheat: { stealer: true }, expected: ['ChestStealer/Burst', 'ChestStealer/Reaction', 'Inventory/Unseen']
+  }),
+
+  // ---- sprint resets ----
+  legit_wtap: Object.assign({}, legitBase, {
+    code: 'lwtap', wtap: true, clickerOptions: { cps: 3.0 }, spacing: [1.7, 2.5],
+    spacingControl: { forward: 0.1, back: 0.6, sprint: 0.1 }, jumpChance: 0.03, expected: []
+  }),
+  sprintreset: Object.assign({}, legitBase, {
+    code: 'sreset', legit: false, clickerOptions: { cps: 3.0 }, spacing: [1.7, 2.5],
+    spacingControl: { forward: 0.1, back: 0.6, sprint: 0.1 }, jumpChance: 0.03,
+    cheat: { sprintReset: true }, expected: ['SprintReset/Order']
+  }),
+
+  // ---- elytra (teleported up every few seconds, glides down in circles) ----
+  legit_elytra: Object.assign({}, legitBase, {
+    code: 'lelytra', task: 'elytra', arena: 'flat', opponent: 'opponent_passive', items: 'elytra', expected: []
+  }),
+  elytrafly: Object.assign({}, legitBase, {
+    code: 'efly', legit: false, task: 'elytra', arena: 'flat', opponent: 'opponent_passive', items: 'elytra',
+    cheat: { elytraFly: true }, expected: ['Simulation/Offset']
+  }),
+
+  // ---- transaction withholding ----
+  pingspoof: Object.assign({}, legitBase, {
+    code: 'pspoof', legit: false, cheat: { pingSpoof: 1500 }, expected: ['Disabler/Transaction']
   })
 }
 

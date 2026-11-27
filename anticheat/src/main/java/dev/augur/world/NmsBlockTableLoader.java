@@ -52,6 +52,7 @@ public final class NmsBlockTableLoader {
         Method getFluidState = stateBase.getMethod("getFluidState");
         Method fluidEmpty = fluidStateCls.getMethod("isEmpty");
         Method fluidIs = fluidStateCls.getMethod("is", tagKeyCls);
+        Method fluidOwnHeight = fluidStateCls.getMethod("getOwnHeight");
         Method toAabbs = voxelCls.getMethod("toAabbs");
         Method friction = blockCls.getMethod("getFriction");
         Method speed = blockCls.getMethod("getSpeedFactor");
@@ -108,7 +109,9 @@ public final class NmsBlockTableLoader {
                 flags |= BlockTable.TRAPDOOR;
             }
             Object fluid = getFluidState.invoke(state);
+            float fluidHeight = 0.0F;
             if (!(Boolean) fluidEmpty.invoke(fluid)) {
+                fluidHeight = (Float) fluidOwnHeight.invoke(fluid);
                 flags |= BlockTable.FLUID;
                 if ((Boolean) fluidIs.invoke(fluid, water)) {
                     flags |= BlockTable.WATER;
@@ -121,10 +124,14 @@ public final class NmsBlockTableLoader {
                 flags |= BlockTable.SLIME;
             }
             if ((Boolean) isBlock.invoke(state, honey)) {
-                flags |= BlockTable.HONEY | BlockTable.SPECIAL_MOVEMENT;
+                // Simulated: speed/jump factors from the block, wall sliding in the engine.
+                flags |= BlockTable.HONEY;
             }
-            if ((Boolean) isBlock.invoke(state, cobweb) || (Boolean) isBlock.invoke(state, berry)) {
-                flags |= BlockTable.STUCK | BlockTable.SPECIAL_MOVEMENT;
+            if ((Boolean) isBlock.invoke(state, cobweb)) {
+                flags |= BlockTable.STUCK;
+            }
+            if ((Boolean) isBlock.invoke(state, berry)) {
+                flags |= BlockTable.STUCK | BlockTable.BERRY;
             }
             if ((Boolean) isBlock.invoke(state, powderSnow)) {
                 flags |= BlockTable.POWDER_SNOW | BlockTable.SPECIAL_MOVEMENT;
@@ -157,6 +164,9 @@ public final class NmsBlockTableLoader {
             }
             builder.set(id, flags, (Float) friction.invoke(block), (Float) speed.invoke(block),
                     (Float) jump.invoke(block), collision, outline);
+            if (fluidHeight > 0.0F) {
+                builder.fluidHeight(id, fluidHeight);
+            }
         }
         BlockTable table = builder.build();
         logger.info("Block table: " + n + " states from the server registry (" + dynamic + " context-dependent)");

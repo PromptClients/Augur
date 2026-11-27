@@ -13,16 +13,27 @@ public final class AugurConfig {
     public final String alertFile;
     public final boolean telemetry;
     public final String telemetryFile;
+    public final boolean punishEnabled;
+    public boolean ignoreBedrock = true;
+    public final String punishCommand;
     private final Map<String, CheckConfig> checks;
 
     public AugurConfig(boolean consoleAlerts, boolean staffAlerts, String alertPermission, String alertFile,
                        boolean telemetry, String telemetryFile, Map<String, CheckConfig> checks) {
+        this(consoleAlerts, staffAlerts, alertPermission, alertFile, telemetry, telemetryFile, false, "", checks);
+    }
+
+    public AugurConfig(boolean consoleAlerts, boolean staffAlerts, String alertPermission, String alertFile,
+                       boolean telemetry, String telemetryFile, boolean punishEnabled, String punishCommand,
+                       Map<String, CheckConfig> checks) {
         this.consoleAlerts = consoleAlerts;
         this.staffAlerts = staffAlerts;
         this.alertPermission = alertPermission;
         this.alertFile = alertFile;
         this.telemetry = telemetry;
         this.telemetryFile = telemetryFile;
+        this.punishEnabled = punishEnabled;
+        this.punishCommand = punishCommand;
         this.checks = Map.copyOf(checks);
     }
 
@@ -54,7 +65,14 @@ public final class AugurConfig {
                 cfg.getString("alerts.file", "alerts.jsonl"),
                 cfg.getBoolean("telemetry.enabled", false),
                 cfg.getString("telemetry.file", "telemetry.jsonl"),
-                checks);
+                cfg.getBoolean("punishments.enabled", false),
+                cfg.getString("punishments.command", "kick %player% [Augur] Unfair advantage (%check%)"),
+                checks).withIgnoreBedrock(cfg.getBoolean("ignore-bedrock", true));
+    }
+
+    private AugurConfig withIgnoreBedrock(boolean ignore) {
+        this.ignoreBedrock = ignore;
+        return this;
     }
 
     public CheckConfig check(String key) {

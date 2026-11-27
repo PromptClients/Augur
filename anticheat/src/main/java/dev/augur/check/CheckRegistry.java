@@ -6,11 +6,14 @@ import dev.augur.check.impl.aim.AimSmooth;
 import dev.augur.check.impl.aim.AimSnap;
 import dev.augur.check.impl.combat.AttackGeometry;
 import dev.augur.check.impl.combat.AttributeSwap;
+import dev.augur.check.impl.combat.AutoBlock;
 import dev.augur.check.impl.combat.AutoClicker;
 import dev.augur.check.impl.combat.Reach;
 import dev.augur.check.impl.combat.TriggerBot;
 import dev.augur.check.impl.combat.UseRotation;
+import dev.augur.check.impl.inventory.AutoFish;
 import dev.augur.check.impl.inventory.Inventory;
+import dev.augur.check.impl.movement.BoatFly;
 import dev.augur.check.impl.movement.GroundSpoof;
 import dev.augur.check.impl.movement.JumpReset;
 import dev.augur.check.impl.movement.RelaxedMovement;
@@ -18,8 +21,14 @@ import dev.augur.check.impl.movement.Simulation;
 import dev.augur.check.impl.movement.Timer;
 import dev.augur.check.impl.movement.Velocity;
 import dev.augur.check.impl.packet.BadPackets;
+import dev.augur.check.impl.packet.EntityVisibility;
 import dev.augur.check.impl.packet.PacketOrder;
+import dev.augur.check.impl.packet.SprintOrder;
+import dev.augur.check.impl.packet.WithheldTransactions;
 import dev.augur.check.impl.world.BlockInteract;
+import dev.augur.check.impl.world.FastBreak;
+import dev.augur.check.impl.world.FastInteract;
+import dev.augur.check.impl.world.PlaceMulti;
 import dev.augur.config.AugurConfig;
 import dev.augur.data.PlayerData;
 
@@ -46,6 +55,8 @@ public final class CheckRegistry {
             AttributeSwap.macro(data, config.check("hotbar-macro")),
             UseRotation.mismatch(data, config.check("use-rotation")),
             UseRotation.snap(data, config.check("use-rotation")),
+            new AutoBlock.Release(data, config.check("autoblock")),
+            new AutoBlock.Shield(data, config.check("autoblock")),
             // movement (prediction engine)
             new Simulation(data, config.check("simulation")),
             GroundSpoof.noFall(data, config.check("groundspoof")),
@@ -54,9 +65,11 @@ public final class CheckRegistry {
             RelaxedMovement.noSlow(data, config.check("noslow")),
             RelaxedMovement.omniSprint(data, config.check("omnisprint")),
             RelaxedMovement.airJump(data, config.check("airjump")),
+            RelaxedMovement.noWeb(data, config.check("noweb")),
             new Velocity(data, config.check("velocity")),
             new JumpReset(data, config.check("jump-reset")),
             new Timer(data, config.check("timer")),
+            new BoatFly(data, config.check("boatfly")),
             // packet integrity
             new BadPackets.Pitch(data, config.check("badpackets")),
             new BadPackets.Position(data, config.check("badpackets")),
@@ -67,6 +80,10 @@ public final class CheckRegistry {
             new BadPackets.Transaction(data, config.check("badpackets")),
             new BadPackets.Teleport(data, config.check("badpackets")),
             new BadPackets.SelfHit(data, config.check("badpackets")),
+            new BadPackets.Flood(data, config.check("badpackets")),
+            new EntityVisibility(data, config.check("badpackets")),
+            new WithheldTransactions(data, config.check("disabler")),
+            new SprintOrder(data, config.check("sprint-reset")),
             new PacketOrder.Post(data, config.check("packet-order")),
             new PacketOrder.MultiAura(data, config.check("multiaura")),
             new PacketOrder.NoSwing(data, config.check("noswing")),
@@ -76,12 +93,20 @@ public final class CheckRegistry {
             new BlockInteract.PlaceRay(data, config.check("place")),
             new BlockInteract.PlaceAir(data, config.check("place")),
             new BlockInteract.DigGeometry(data, config.check("dig")),
+            new PlaceMulti(data, config.check("place-multi")),
+            FastInteract.place(data, config.check("fastplace")),
+            FastInteract.use(data, config.check("fastuse")),
+            new FastBreak(data, config.check("fastbreak")),
             // inventory automation
             new Inventory.Rotate(data, config.check("inventory")),
             new Inventory.Move(data, config.check("inventory")),
             new Inventory.Action(data, config.check("inventory")),
             new Inventory.ClickSpeed(data, config.check("inventory")),
             new Inventory.AutoTotem(data, config.check("autototem")),
+            new Inventory.Unseen(data, config.check("inventory")),
+            new Inventory.StealReaction(data, config.check("cheststealer")),
+            new Inventory.StealBurst(data, config.check("cheststealer")),
+            new AutoFish(data, config.check("autofish")),
         };
     }
 }

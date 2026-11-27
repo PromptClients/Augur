@@ -19,6 +19,9 @@ import dev.augur.sim.PredictionResult;
  *   <li><b>OmniSprint</b>: sprinting ends in the same tick forward input stops, so sprint
  *       acceleration sideways or backwards is impossible.</li>
  *   <li><b>AirJump</b>: a jump impulse while not on the ground (fly, air-jump, multi-jump).</li>
+ *   <li><b>NoWeb</b>: a cobweb (or sweet berry bush) the box ended the last tick in scales the
+ *       next move by 0.25/0.05/0.25 and zeroes the velocity; movement that only fits without it
+ *       is NoWeb.</li>
  * </ul>
  */
 public final class RelaxedMovement extends Check {
@@ -40,6 +43,10 @@ public final class RelaxedMovement extends Check {
 
     public static RelaxedMovement omniSprint(PlayerData data, CheckConfig config) {
         return new RelaxedMovement(data, config, "Sprint", "Omni", PredictionResult.Relaxation.OMNI_SPRINT, 3.0);
+    }
+
+    public static RelaxedMovement noWeb(PlayerData data, CheckConfig config) {
+        return new RelaxedMovement(data, config, "NoWeb", "Stuck", PredictionResult.Relaxation.NO_WEB, 3.0);
     }
 
     public static RelaxedMovement airJump(PlayerData data, CheckConfig config) {

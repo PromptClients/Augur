@@ -1,0 +1,691 @@
+'use strict'
+
+const { Vec3 } = require('vec3')
+const geo = require('./geometry')
+
+const EYE = 1.62
+const REACH = 4.4
+
+/** Float32 break progress per tick: tool speed / hardness / (correct tool ? 30 : 100), like BlockState.getDestroyProgress. */
+function destroyProgress (toolSpeed, hardness, correctTool) {
+  return Math.fround(Math.fround(Math.fround(toolSpeed) / Math.fround(hardness)) / (correctTool ? 30 : 100))
+}
+
+const HARDNESS = { cobblestone: 2.0, stone: 1.5 }
+
+/**
+ * World tasks for harness bots: building, mining, end-crystal PvP, shield blocking and chest
+ * looting, each in a legit (vanilla packet order, aimed with the mouse pipeline, human timing)
+ * and a cheating variant selected by the profile's `cheat` switches. Everything is written as raw
+ * packets in the client-tick order the vanilla client uses.
+ */
+class Tasks {
+  constructor (cb) {
+    this.cb = cb
+    this.bot = cb.bot
+    this.rng = cb.rng
+    this.profile = cb.profile
+    this.cheat = cb.cheat
+    this.kind = cb.profile.task
+    this.seq = 1000
+    this.cooldown = this.rng.int(20, 40)
+    this.aimPoint = null
+    this.dig = null
+    this.crystal = null
+    this.loot = null
+    this.blocking = false
+    this.blockTicks = 0
+    this.wander = { ticks: 0, forward: false, strafe: 0 }
+    this.maxEntityId = 0
+    this.fastPlaceTicks = 0
+    this.stats = cb.stats
+    this.stats.placed = 0
+    this.stats.digs = 0
+    this.stats.crystals = 0
+    this.stats.loots = 0
+    this.stats.blocks = 0
+    this._listen()
+  }
+
+  _listen () {
+    const client = this.bot._client
+    client.on('spawn_entity', (p) => {
+      if (p.entityId > this.maxEntityId) this.maxEntityId = p.entityId
+    })
+    if (this.kind === 'loot') {
+      client.on('window_items', (p) => this._onWindowItems(p))
+      client.on('close_window', () => { this.loot = null })
+    }
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // shared helpers
+  // -------------------------------------------------------------------------------------------
+
+  _eye (state) {
+    return new Vec3(state.pos.x, state.pos.y + EYE, state.pos.z)
+  }
+
+  /** Human-ish mouse movement toward a world point; returns the remaining angular error (deg). */
+  _aim (state, point, gain = 0.45) {
+    const m = this.cb.mouse
+    const e = this._eye(state)
+    const tYaw = m.yaw + geo.wrapDegrees(geo.yawTo(point.x - e.x, point.z - e.z) - m.yaw)
+    const tPitch = geo.pitchTo(point.x - e.x, point.y - e.y, point.z - e.z)
+    const eyaw = tYaw - m.yaw
+    const epitch = tPitch - m.pitch
+    const g = gain * this.rng.uniform(0.8, 1.2)
+    m.move(eyaw * g + this.rng.gaussian(0, 0.15), epitch * g + this.rng.gaussian(0, 0.12), this.rng.int(3, 7), this.rng)
+    return Math.hypot(eyaw, epitch)
+  }
+
+  /** Block hit by the crosshair (vanilla pick from the tick-start eye, this tick's rotation). */
+  _ray (state, yaw, pitch, range = REACH) {
+    const l = geo.lookVector(yaw, pitch)
+    return this.bot.world.raycast(this._eye(state), new Vec3(l.x, l.y, l.z), range)
+  }
+
+  _select (slot) {
+    if (this.bot.quickBarSlot !== slot) this.bot.setQuickBarSlot(slot)
+  }
+
+  _swing () {
+    this.cb._write('arm_animation', { hand: 0 })
+  }
+
+  _placeAt (hit) {
+    const ix = hit.intersect
+    const b = hit.position
+    this.cb._write('block_place', {
+      hand: 0,
+      location: { x: b.x, y: b.y, z: b.z },
+      direction: hit.face,
+      cursorX: Math.fround(ix.x - b.x),
+      cursorY: Math.fround(ix.y - b.y),
+      cursorZ: Math.fround(ix.z - b.z),
+      insideBlock: false,
+      sequence: ++this.seq
+    })
+    this._swing()
+    this.stats.placed++
+  }
+
+  /** USE_ITEM_ON without a matching view ray (scaffold / surround style). */
+  _placeBlind (x, y, z, face) {
+    this.cb._write('block_place', {
+      hand: 0,
+      location: { x, y, z },
+      direction: face,
+      cursorX: 0.5,
+      cursorY: face === 1 ? 1.0 : 0.5,
+      cursorZ: 0.5,
+      insideBlock: false,
+      sequence: ++this.seq
+    })
+    this._swing()
+    this.stats.placed++
+  }
+
+  _digPacket (status, pos, face) {
+    this.cb._write('block_dig', { status, location: { x: pos.x, y: pos.y, z: pos.z }, face, sequence: status === 5 ? 0 : ++this.seq })
+  }
+
+  _stand () {
+    const bot = this.bot
+    for (const k of ['forward', 'back', 'left', 'right', 'sprint', 'jump']) {
+      if (bot.getControlState(k)) bot.setControlState(k, false)
+    }
+  }
+
+  /** Short random walks around the home position between actions. */
+  _wanderTick (state) {
+    const bot = this.bot
+    const home = this.cb.home
+    const w = this.wander
+    if (--w.ticks <= 0) {
+      w.ticks = this.rng.int(8, 20)
+      w.forward = this.rng.chance(0.5)
+      w.strafe = this.rng.pick([-1, 0, 0, 1])
+    }
+    const far = home && Math.hypot(state.pos.x - home.x, state.pos.z - home.z) > 2.5
+    if (far) {
+      // turn the walk back home (rotate the camera, keep walking)
+      this._aim(state, new Vec3(home.x, state.pos.y + EYE, home.z), 0.25)
+      w.forward = true
+      w.strafe = 0
+    }
+    bot.setControlState('forward', w.forward)
+    bot.setControlState('back', false)
+    bot.setControlState('left', w.strafe < 0)
+    bot.setControlState('right', w.strafe > 0)
+    bot.setControlState('sprint', false)
+    bot.setControlState('jump', false)
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // tick entry points
+  // -------------------------------------------------------------------------------------------
+
+  /** Whole-tick tasks (no melee). Returns true when the task drove this tick. */
+  tick (state, opp) {
+    switch (this.kind) {
+      case 'build': return this._buildTick(state)
+      case 'elytra': return this._elytraTick(state)
+      case 'loot': return this._lootTick(state)
+      default: return false
+    }
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // build + mine (legit builder, scaffold, surround, fastplace, fastbreak)
+  // -------------------------------------------------------------------------------------------
+
+  _buildTick (state) {
+    const c = this.cheat
+    if (this.dig) return this._digTick(state)
+    if (c.surround) return this._surroundTick(state)
+    if (c.scaffold) return this._scaffoldTick(state)
+    if (c.fastPlace) return this._fastPlaceTick(state)
+    if (this.aimPoint) return this._aimAndAct(state)
+    if (--this.cooldown > 0) {
+      this._wanderTick(state)
+      this.cb._applyRotation(state, this.cb.mouse.yaw, this.cb.mouse.pitch)
+      return true
+    }
+    this.cooldown = this.rng.int(15, 35)
+    this._stand()
+    // Alternate: mine a cobblestone nearby if there is one, otherwise place one.
+    const target = this._findCobble(state)
+    if (target && this.rng.chance(0.6)) {
+      this.aimPoint = { kind: 'dig', block: target, point: target.offset(0.5, 0.5 + this.rng.uniform(-0.3, 0.3), 0.5), ticks: 0 }
+    } else {
+      const spot = this._placeSpot(state)
+      if (spot) this.aimPoint = { kind: 'place', block: spot, point: spot.offset(0.5 + this.rng.uniform(-0.3, 0.3), 1.0, 0.5 + this.rng.uniform(-0.3, 0.3)), ticks: 0 }
+    }
+    this.cb._applyRotation(state, this.cb.mouse.yaw, this.cb.mouse.pitch)
+    return true
+  }
+
+  /** A floor block 1.6-3.2 blocks away whose top is free (place target). */
+  _placeSpot (state) {
+    const p = state.pos
+    for (let i = 0; i < 12; i++) {
+      const a = this.rng.uniform(0, Math.PI * 2)
+      const r = this.rng.uniform(1.6, 3.2)
+      const x = Math.floor(p.x + Math.cos(a) * r)
+      const z = Math.floor(p.z + Math.sin(a) * r)
+      const floorY = Math.floor(p.y) - 1
+      const below = this.bot.blockAt(new Vec3(x, floorY, z))
+      const above = this.bot.blockAt(new Vec3(x, floorY + 1, z))
+      const above2 = this.bot.blockAt(new Vec3(x, floorY + 2, z))
+      if (!below || !above || !above2 || below.boundingBox !== 'block' || above.name !== 'air' || above2.name !== 'air') continue
+      if (this._playerNear(x + 0.5, z + 0.5, 1.0)) continue
+      return new Vec3(x, floorY, z)
+    }
+    return null
+  }
+
+  _playerNear (x, z, r) {
+    for (const name of Object.keys(this.bot.players)) {
+      const e = this.bot.players[name].entity
+      if (e && Math.abs(e.position.x - x) < r && Math.abs(e.position.z - z) < r) return true
+    }
+    return false
+  }
+
+  _findCobble (state) {
+    const p = state.pos
+    const found = this.bot.findBlocks({ matching: (b) => b && b.name === 'cobblestone', maxDistance: 4, count: 8, point: p })
+    const eye = this._eye(state)
+    for (const v of found) {
+      const centre = v.offset(0.5, 0.5, 0.5)
+      if (centre.distanceTo(eye) < 3.8 && centre.distanceTo(eye) > 1.2) return v
+    }
+    return null
+  }
+
+  _aimAndAct (state) {
+    const a = this.aimPoint
+    a.ticks++
+    const err = this._aim(state, a.point, 0.5)
+    const yaw = this.cb.mouse.yaw
+    const pitch = this.cb.mouse.pitch
+    this.cb._applyRotation(state, yaw, pitch)
+    if (a.ticks > 40) {
+      this.aimPoint = null
+      return true
+    }
+    if (err > 6 || a.ticks < 4) return true
+    const hit = this._ray(state, yaw, pitch)
+    if (!hit || !hit.position.equals(a.block)) return true
+    if (a.kind === 'place') {
+      this._select(0)
+      this._placeAt(hit)
+      this.aimPoint = null
+    } else {
+      this._select(1)
+      this._startDig(state, hit)
+      this.aimPoint = null
+    }
+    return true
+  }
+
+  /** Vanilla mining: START + 2 swings in the first tick, one swing per tick, STOP in the tick progress reaches 1. */
+  _startDig (state, hit) {
+    const block = this.bot.blockAt(hit.position)
+    if (!block) return
+    const hardness = HARDNESS[block.name] || 1.5
+    const per = destroyProgress(4.0, hardness, true) // stone pickaxe on stone/cobblestone
+    this._digPacket(0, hit.position, hit.face)
+    this._swing()
+    const progress = per
+    this.dig = { pos: hit.position, face: hit.face, per, progress, ticks: 1 }
+    this.stats.digs++
+    this._swing()
+  }
+
+  _digTick (state) {
+    const d = this.dig
+    this.cb._applyRotation(state, this.cb.mouse.yaw, this.cb.mouse.pitch)
+    this._stand()
+    d.ticks++
+    d.progress = Math.fround(d.progress + d.per)
+    const finishAt = this.cheat.fastBreak ? 0.7 : 1.0
+    if (d.progress >= finishAt) {
+      this._digPacket(2, d.pos, d.face)
+      this._swing()
+      this.dig = null
+      this.stats.blocks++
+      return true
+    }
+    this._swing()
+    return true
+  }
+
+  /** Scaffold: places against the floor behind/under it every few ticks without looking. */
+  _scaffoldTick (state) {
+    this._wanderTick(state)
+    this.cb._applyRotation(state, this.cb.mouse.yaw, this.cb.mouse.pitch)
+    if (--this.cooldown > 0) return true
+    this.cooldown = this.rng.int(6, 12)
+    const p = state.pos
+    const floorY = Math.floor(p.y) - 1
+    const back = geo.lookVector(this.cb.mouse.yaw + 180, 0)
+    const x = Math.floor(p.x + back.x * 1.2)
+    const z = Math.floor(p.z + back.z * 1.2)
+    const above = this.bot.blockAt(new Vec3(x, floorY + 1, z))
+    if (above && above.name === 'air' && !this._playerNear(x + 0.5, z + 0.5, 1.0)) {
+      this._select(0)
+      this._placeBlind(x, floorY, z, 1)
+      this.stats.cheatTicks++
+    }
+    return true
+  }
+
+  /** Surround: four obsidian/cobble placements around the feet in one tick. */
+  _surroundTick (state) {
+    this._wanderTick(state)
+    this.cb._applyRotation(state, this.cb.mouse.yaw, this.cb.mouse.pitch)
+    if (--this.cooldown > 0) return true
+    this.cooldown = this.rng.int(50, 80)
+    const p = state.pos
+    const fx = Math.floor(p.x)
+    const fz = Math.floor(p.z)
+    const floorY = Math.floor(p.y) - 1
+    this._select(0)
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      this._placeBlind(fx + dx, floorY, fz + dz, 1)
+    }
+    this.stats.cheatTicks++
+    return true
+  }
+
+  /** FastPlace: right-click delay zeroed, a placement on every tick for a few seconds. */
+  _fastPlaceTick (state) {
+    const m = this.cb.mouse
+    if (this.fastPlaceTicks <= 0 && --this.cooldown <= 0) {
+      this.cooldown = this.rng.int(60, 100)
+      this.fastPlaceTicks = 50
+    }
+    if (this.fastPlaceTicks > 0) {
+      this.fastPlaceTicks--
+      this._stand()
+      // look down in front, keep the mouse moving a little every tick
+      const target = Math.max(40, Math.min(75, m.pitch + this.rng.gaussian(0, 1)))
+      m.move(this.rng.pick([-1, 1]) * this.rng.uniform(0.3, 1.2), (target - m.pitch) * 0.3 + this.rng.pick([-0.3, 0.3]), 4, this.rng)
+      this.cb._applyRotation(state, m.yaw, m.pitch)
+      const hit = this._ray(state, m.yaw, m.pitch)
+      if (hit) {
+        this._select(0)
+        this._placeAt(hit)
+        this.stats.cheatTicks++
+      }
+      return true
+    }
+    this._wanderTick(state)
+    this.cb._applyRotation(state, m.yaw, m.pitch)
+    return true
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // elytra (legit glide / ElytraFly); the scenario teleports the bot up every few seconds
+  // -------------------------------------------------------------------------------------------
+
+  _elytraTick (state) {
+    const bot = this.bot
+    const cb = this.cb
+    const m = cb.mouse
+    const e = bot.entity
+    this._stand()
+    if (this.glidePitch === undefined) {
+      this.glidePitch = 10
+      this.glideDelay = this.rng.int(2, 10)
+    }
+    const gliding = e.elytraFlying || state.elytraFlying
+    if (!gliding && !state.onGround && state.vel.y < -0.25) {
+      if (--this.glideDelay <= 0) {
+        // Vanilla starts fall flying in aiStep, before moving, and tells the server.
+        cb._write('entity_action', { entityId: e.id, actionId: 8, jumpBoost: 0 })
+        e.elytraFlying = true
+        state.elytraFlying = true
+        this.stats.glides = (this.stats.glides || 0) + 1
+        this.glideDelay = this.rng.int(2, 10)
+      }
+    }
+    if (gliding || state.elytraFlying) {
+      // Steer: circle (constant turn) and let the pitch wander between a dive and a pull-up.
+      this.glidePitch = Math.max(-10, Math.min(30, this.glidePitch + this.rng.gaussian(0, 2.5)))
+      m.move(3.0 + this.rng.gaussian(0, 0.6), (this.glidePitch - m.pitch) * 0.3 + this.rng.gaussian(0, 0.2), 4, this.rng)
+    } else {
+      m.move(this.rng.gaussian(0, 0.5), (5 - m.pitch) * 0.2, 4, this.rng)
+    }
+    cb._applyRotation(state, m.yaw, m.pitch)
+    return true
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // chest looting (legit / stealer)
+  // -------------------------------------------------------------------------------------------
+
+  _lootTick (state) {
+    const cb = this.cb
+    const chest = cb.arenaInfo && cb.arenaInfo.chest
+    if (!chest) return false
+    if (this.loot && this.loot.open) {
+      // Legit: a screen is open: no keys, no rotation, clicks at human pace, then close.
+      const l = this.loot
+      l.ticks++
+      cb._applyRotation(state, cb.sendYaw, cb.sendPitch)
+      if (this.cheat.stealer) {
+        if (l.ticks >= 3) this._closeLoot()
+        return true
+      }
+      if (l.ticks >= l.nextClick && l.slots.length > 0 && l.clicked < l.maxClicks) {
+        const slot = l.slots.shift()
+        this._quickMove(l.windowId, slot)
+        l.clicked++
+        l.nextClick = l.ticks + this.rng.int(3, 7)
+      } else if (l.ticks >= l.nextClick + 6 || l.ticks > 80) {
+        this._closeLoot()
+      }
+      return true
+    }
+    if (this.loot && !this.loot.open) {
+      // waiting for the window after the click
+      this.loot.wait++
+      cb._applyRotation(state, cb.mouse.yaw, cb.mouse.pitch)
+      if (this.loot.wait > 40) this.loot = null
+      return true
+    }
+    if (this.aimPoint) {
+      const a = this.aimPoint
+      a.ticks++
+      const err = this._aim(state, a.point, 0.5)
+      cb._applyRotation(state, cb.mouse.yaw, cb.mouse.pitch)
+      if (a.ticks > 40) {
+        this.aimPoint = null
+        return true
+      }
+      if (err > 6 || a.ticks < 4) return true
+      const hit = this._ray(state, cb.mouse.yaw, cb.mouse.pitch)
+      if (hit && hit.position.equals(a.block)) {
+        this._placeAt(hit) // opens the chest (vanilla swings on a successful interaction)
+        this.stats.placed--
+        this.aimPoint = null
+        this.loot = { open: false, wait: 0 }
+      }
+      return true
+    }
+    if (--this.cooldown > 0) {
+      this._wanderTick(state)
+      cb._applyRotation(state, cb.mouse.yaw, cb.mouse.pitch)
+      return true
+    }
+    this.cooldown = this.rng.int(50, 80)
+    this._stand()
+    const block = new Vec3(chest.x, chest.y, chest.z)
+    this.aimPoint = { block, point: block.offset(0.5 + this.rng.uniform(-0.2, 0.2), 0.875, 0.5 + this.rng.uniform(-0.2, 0.2)), ticks: 0 }
+    cb._applyRotation(state, cb.mouse.yaw, cb.mouse.pitch)
+    return true
+  }
+
+  _onWindowItems (p) {
+    if (!this.loot || this.loot.open || p.windowId === 0) return
+    const filled = []
+    const n = Math.min(27, p.items.length - 36)
+    for (let i = 0; i < n; i++) {
+      if (p.items[i] && p.items[i].itemCount > 0) filled.push(i)
+    }
+    this.loot = {
+      open: true, windowId: p.windowId, stateId: p.stateId, slots: filled, clicked: 0,
+      maxClicks: this.rng.int(2, 4), ticks: 0, nextClick: this.rng.int(8, 14)
+    }
+    this.bot.clearControlStates()
+    this.stats.loots++
+    if (this.cheat.stealer) {
+      // ChestStealer (delay 0): everything, the moment the contents arrive.
+      for (const slot of filled) this._quickMove(p.windowId, slot)
+      this.stats.cheatTicks++
+    }
+  }
+
+  _quickMove (windowId, slot) {
+    this.cb._write('window_click', {
+      windowId,
+      stateId: this.loot ? this.loot.stateId : 0,
+      slot,
+      mouseButton: 0,
+      mode: 1,
+      changedSlots: [],
+      cursorItem: this.cb.Item.toNotch(null)
+    })
+  }
+
+  _closeLoot () {
+    if (this.loot) this.cb._write('close_window', { windowId: this.loot.windowId })
+    this.loot = null
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // shield (legit / autoblock): called from the combat tick
+  // -------------------------------------------------------------------------------------------
+
+  /**
+   * Shield decisions for this tick, before clicks. Returns {blocking, allowClicks}.
+   * Vanilla: while using an item, attack clicks are consumed without effect; in the tick the use
+   * key is released the client sends RELEASE_USE_ITEM and still drops the clicks.
+   */
+  shieldTick (state, engaged) {
+    const cb = this.cb
+    if (this.cheat.autoBlock) {
+      if (!this.blocking && engaged) this._startBlock()
+      return { blocking: this.blocking, allowClicks: true, releaseAround: this.blocking && this.rng.chance(0.3) }
+    }
+    this.blockTicks--
+    if (this.blocking) {
+      if (this.blockTicks <= 0 || !engaged) {
+        this._digPacket(5, { x: 0, y: 0, z: 0 }, 0)
+        this.blocking = false
+        this.blockTicks = this.rng.int(15, 40)
+        return { blocking: false, allowClicks: false }
+      }
+      return { blocking: true, allowClicks: false }
+    }
+    if (engaged && this.blockTicks <= 0 && this.rng.chance(0.08)) {
+      // Sprint stops in this tick's movement code, after the use packet (vanilla order).
+      this._startBlock()
+      this.blockTicks = this.rng.int(10, 30)
+      return { blocking: true, allowClicks: false, started: true }
+    }
+    return { blocking: false, allowClicks: true }
+  }
+
+  _startBlock () {
+    // The use packet carries this tick's rotation; written after the rotation is chosen.
+    this.pendingUse = true
+    this.blocking = true
+  }
+
+  /** Writes pending use packets (after the tick's rotation is known). */
+  flushUse (yaw, pitch) {
+    if (this.pendingUse) {
+      this.pendingUse = false
+      this.cb._write('use_item', { hand: 1, sequence: ++this.seq, rotation: { x: Math.fround(yaw), y: Math.fround(pitch) } })
+    }
+  }
+
+  /** AutoBlock trick: lower the shield, hit and raise it again inside one tick. */
+  releaseForHit () {
+    this._digPacket(5, { x: 0, y: 0, z: 0 }, 0)
+    this.pendingUse = true
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // end crystals (legit / crystal aura with ID prediction)
+  // -------------------------------------------------------------------------------------------
+
+  /** Crystal PvP in place of melee. Returns true when it handled the clicks of this tick. */
+  crystalTick (state, opp) {
+    const cb = this.cb
+    const c = this.crystal
+    if (c && c.phase === 'place') {
+      c.ticks++
+      const err = this._aim(state, c.point, 0.55)
+      const yaw = cb.mouse.yaw
+      const pitch = cb.mouse.pitch
+      if (c.ticks > 30) {
+        this.crystal = null
+        return { yaw, pitch }
+      }
+      if (err < 5 && c.ticks >= 3) {
+        const hit = this._ray(state, yaw, pitch)
+        if (hit && hit.position.equals(c.block) && hit.face === 1) {
+          this._select(0)
+          this._placeAt(hit)
+          this.stats.placed--
+          this.stats.crystals++
+          c.phase = 'wait'
+          c.ticks = 0
+          if (this.cheat.crystalAura) {
+            // ID predict: hit the entity id the server will give the crystal, before it exists.
+            this._attackId(this.maxEntityId + 1)
+            this.stats.cheatTicks++
+          }
+        }
+      }
+      return { yaw, pitch }
+    }
+    if (c && c.phase === 'wait') {
+      c.ticks++
+      const e = this._crystalAt(c.block)
+      if (e) {
+        if (this.cheat.crystalAura) {
+          this._attackId(e.id)
+          this.crystal = null
+          return null
+        }
+        c.phase = 'break'
+        c.entity = e
+        c.ticks = 0
+        c.react = this.rng.int(5, 9)
+      } else if (c.ticks > 30) {
+        this.crystal = null
+      }
+      return null
+    }
+    if (c && c.phase === 'break') {
+      c.ticks++
+      const e = this.bot.entities[c.entity.id]
+      if (!e) {
+        this.crystal = null
+        return null
+      }
+      const centre = e.position.offset(0, 1.0, 0)
+      const err = this._aim(state, centre, 0.5)
+      const yaw = cb.mouse.yaw
+      const pitch = cb.mouse.pitch
+      if (c.ticks >= c.react && err < 20 && this._rayEntity(state, yaw, pitch, e)) {
+        this._attackId(e.id)
+        this.crystal = null
+      } else if (c.ticks > 40) {
+        this.crystal = null
+      }
+      return { yaw, pitch }
+    }
+    if (--this.cooldown > 0) return null
+    this.cooldown = this.rng.int(12, 30)
+    const spot = this._crystalSpot(state, opp)
+    if (spot) {
+      this.crystal = { phase: 'place', block: spot, point: spot.offset(0.5 + this.rng.uniform(-0.25, 0.25), 1.0, 0.5 + this.rng.uniform(-0.25, 0.25)), ticks: 0 }
+    }
+    return null
+  }
+
+  _attackId (id) {
+    this.cb._write('use_entity', { target: id, mouse: 1, sneaking: false })
+    this._swing()
+    this.cb.ticksSinceReset = 0
+  }
+
+  _crystalAt (block) {
+    for (const id of Object.keys(this.bot.entities)) {
+      const e = this.bot.entities[id]
+      if (e.name === 'end_crystal' && Math.abs(e.position.x - (block.x + 0.5)) < 0.1 &&
+          Math.abs(e.position.z - (block.z + 0.5)) < 0.1 && Math.abs(e.position.y - (block.y + 1)) < 0.1) return e
+    }
+    return null
+  }
+
+  _rayEntity (state, yaw, pitch, e) {
+    const eye = this._eye(state)
+    const l = geo.lookVector(yaw, pitch)
+    const box = { minX: e.position.x - 1, minY: e.position.y, minZ: e.position.z - 1, maxX: e.position.x + 1, maxY: e.position.y + 2, maxZ: e.position.z + 1 }
+    const d = geo.rayBox(eye.x, eye.y, eye.z, l.x, l.y, l.z, box)
+    if (d < 0 || d > 3.0) return false
+    const block = this.bot.world.raycast(eye, new Vec3(l.x, l.y, l.z), d)
+    return !(block && block.intersect && block.intersect.distanceTo(eye) < d)
+  }
+
+  /** An obsidian floor block next to the opponent, in reach, with room for a crystal. */
+  _crystalSpot (state, opp) {
+    if (!opp) return null
+    const eye = this._eye(state)
+    for (let i = 0; i < 12; i++) {
+      const x = Math.floor(opp.position.x + this.rng.uniform(-1.8, 1.8))
+      const z = Math.floor(opp.position.z + this.rng.uniform(-1.8, 1.8))
+      const floorY = Math.floor(state.pos.y) - 1
+      const b = this.bot.blockAt(new Vec3(x, floorY, z))
+      const a1 = this.bot.blockAt(new Vec3(x, floorY + 1, z))
+      const a2 = this.bot.blockAt(new Vec3(x, floorY + 2, z))
+      if (!b || b.name !== 'obsidian' || !a1 || a1.name !== 'air' || !a2 || a2.name !== 'air') continue
+      if (this._playerNear(x + 0.5, z + 0.5, 0.95)) continue
+      if (this._crystalAt(new Vec3(x, floorY, z))) continue
+      const top = new Vec3(x + 0.5, floorY + 1, z + 0.5)
+      if (top.distanceTo(eye) > 4.0 || top.distanceTo(eye) < 1.5) continue
+      return new Vec3(x, floorY, z)
+    }
+    return null
+  }
+}
+
+module.exports = { Tasks, destroyProgress }

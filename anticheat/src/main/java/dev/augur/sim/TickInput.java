@@ -20,6 +20,13 @@ public final class TickInput {
     public int attackSlowdowns;
     /** Yaw used for movement (the tick's rotation). */
     public float yaw;
+    /**
+     * Stuck-in-block multiplier left by the previous tick's {@code checkInsideBlocks} (cobweb
+     * 0.25/0.05/0.25, sweet berry bush 0.8/0.75/0.8); all zero when not stuck.
+     */
+    public double stuckX;
+    public double stuckY;
+    public double stuckZ;
 
     public void copyFrom(TickInput o) {
         forward = o.forward;
@@ -32,6 +39,13 @@ public final class TickInput {
         useItem = o.useItem;
         attackSlowdowns = o.attackSlowdowns;
         yaw = o.yaw;
+        stuckX = o.stuckX;
+        stuckY = o.stuckY;
+        stuckZ = o.stuckZ;
+    }
+
+    public boolean stuck() {
+        return stuckX * stuckX + stuckY * stuckY + stuckZ * stuckZ > 1.0E-7;
     }
 
     public boolean hasMovementInput() {
@@ -43,6 +57,6 @@ public final class TickInput {
         return "f" + forward + " s" + strafe + (jump ? " jump" : "") + (sprint ? " sprint" : "")
                 + (sprintModifier != sprint ? " mod=" + sprintModifier : "") + (sneakSlow ? " sneak" : "")
                 + (shiftDown ? " shift" : "") + (useItem ? " use" : "")
-                + (attackSlowdowns > 0 ? " hit" + attackSlowdowns : "");
+                + (attackSlowdowns > 0 ? " hit" + attackSlowdowns : "") + (stuck() ? " stuck" : "");
     }
 }

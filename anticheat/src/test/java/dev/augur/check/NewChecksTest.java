@@ -1,0 +1,517 @@
+package dev.augur.check;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.augur.alert.AlertSink;
+import dev.augur.check.impl.world.FastBreak;
+import dev.augur.config.AugurConfig;
+import dev.augur.data.Actions;
+import dev.augur.data.PlayerData;
+import dev.augur.data.TransactionTracker;
+import dev.augur.sim.CollisionSpace;
+import dev.augur.sim.PhysicsParams;
+import dev.augur.sim.SimState;
+import dev.augur.sim.Simulator;
+import dev.augur.sim.TestSupport;
+import dev.augur.sim.TickInput;
+import dev.augur.world.BlockTable;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The checks added for packet-order, entity-visibility, transaction, interaction and container
+ * invariants. The client walks with exact vanilla physics so the prediction engine explains every
+ * tick (same-tick checks only flag provably single-tick segments).
+ */
+class NewChecksTest {
+
+    static final class Sink implements AlertSink {
+        final List<String> violations = new ArrayList<>();
+
+        @Override
+        public void violation(PlayerData data, Check check, double vl, boolean alert, String detailsJson) {
+            violations.add(check.name() + "/" + check.type());
+        }
+
+        @Override
+        public void telemetry(PlayerData data, String source, String detailsJson) {
+        }
+
+        @Override
+        public boolean telemetryEnabled() {
+            return false;
+        }
+
+        long count(String key) {
+            return violations.stream().filter(v -> v.equals(key)).count();
+        }
+    }
+
+    private BlockTable previous;
+    private long nanos = 1_000_000_000L;
+    private int pingId;
+
+    // exact walking client
+    private final SimState s = new SimState();
+    private final TickInput in = new TickInput();
+    private final Simulator sim = new Simulator();
+    private final CollisionSpace cs = new CollisionSpace();
+
+    @BeforeEach
+    void installTable() {
+        previous = BlockTable.get();
+        BlockTable.Builder b = BlockTable.builder(2, "test");
+        b.air(0);
+        b.solid(1, 0.6F);
+        BlockTable.install(b.build());
+    }
+
+    @AfterEach
+    void restoreTable() {
+        BlockTable.install(previous);
+    }
+
+    private PlayerData player(Sink sink) {
+        PlayerData d = new PlayerData(UUID.randomUUID(), "t", null, AugurConfig.defaults(), sink);
+        d.setTestEntityId(1);
+        TestSupport.loadFloor(d.world, 1);
+        s.x = 0.5;
+        s.y = 64.0;
+        s.z = 0.5;
+        s.vx = 0.0;
+        s.vy = -0.0784000015258789;
+        s.vz = 0.0;
+        s.onGround = true;
+        in.forward = 1;
+        in.yaw = 0.0F;
+        d.handleFlying(true, s.x, s.y, s.z, true, 0F, 0F, true, nanos);
+        return d;
+    }
+
+    private void tick(PlayerData d) {
+        tick(d, () -> { });
+    }
+
+    /** Ping + pong, then one client tick with {@code actions} before its movement packet. */
+    private void tick(PlayerData d, Runnable actions) {
+        int id = TransactionTracker.TAG | (++pingId);
+        d.onTransactionSent(id, nanos);
+        d.handlePong(id, nanos + 1);
+        actions.run();
+        step(d);
+    }
+
+    /** One client tick (movement packet) without a ping in front of it. */
+    private void step(PlayerData d) {
+        nanos += 50_000_000L;
+        cs.gather(d.world, BlockTable.get(), false, s.x - 3, s.y - 3, s.z - 3, s.x + 3, s.y + 5, s.z + 3,
+                s.x - 1, s.y - 1, s.z - 1, s.x + 1, s.y + 2, s.z + 1);
+        if (s.z > 20.0) {
+            in.yaw = 180.0F;
+        } else if (s.z < -20.0) {
+            in.yaw = 0.0F;
+        }
+        sim.tick(s, in, PhysicsParams.DEFAULT, cs, Simulator.HEIGHT_STANDING);
+        d.handleFlying(true, s.x, s.y, s.z, true, in.yaw, 0F, s.onGround, nanos);
+    }
+
+    private void warmUp(PlayerData d) {
+        for (int i = 0; i < 6; i++) {
+            tick(d);
+        }
+    }
+
+    @Test
+    void attackingEntitiesTheClientCannotKnowFlags() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        d.onJoinGame();
+        warmUp(d);
+        // ID-predict: an id the server never sent.
+        tick(d, () -> {
+            d.handleAttack(500, nanos);
+            d.handleSwing(nanos);
+        });
+        assertEquals(1, sink.count("BadPackets/Entity"));
+        // Spawned after the last ping, attacked before that ping is answered.
+        int id = TransactionTracker.TAG | (++pingId);
+        d.onTransactionSent(id, nanos);
+        d.onEntitySpawn(501);
+        d.handleAttack(501, nanos);
+        assertEquals(2, sink.count("BadPackets/Entity"));
+        d.handlePong(id, nanos + 1);
+        d.handleAttack(501, nanos);
+        assertEquals(2, sink.count("BadPackets/Entity"));
+        // Removed, the removal processed long ago, attacked again.
+        d.onEntityDestroy(501);
+        for (int i = 0; i < 4; i++) {
+            tick(d);
+        }
+        d.handleAttack(501, nanos);
+        assertEquals(3, sink.count("BadPackets/Entity"));
+    }
+
+    @Test
+    void withheldTransactionsAfterKeepAliveFlag() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        warmUp(d);
+        // Legit: ping and keepalive arrive together; the ping is answered within a frame.
+        int id = TransactionTracker.TAG | (++pingId);
+        d.onTransactionSent(id, nanos);
+        d.onKeepAliveSent(77L);
+        d.handleKeepAliveReply(77L);
+        step(d);
+        step(d);
+        d.handlePong(id, nanos);
+        for (int i = 0; i < 30; i++) {
+            tick(d);
+        }
+        assertEquals(0, sink.count("Disabler/Transaction"));
+        // Cheat: answers keepalives, holds the pings back.
+        int held = TransactionTracker.TAG | (++pingId);
+        d.onTransactionSent(held, nanos);
+        d.onKeepAliveSent(78L);
+        d.handleKeepAliveReply(78L);
+        for (int i = 0; i < 30; i++) {
+            step(d);
+        }
+        assertEquals(1, sink.count("Disabler/Transaction"));
+    }
+
+    @Test
+    void sprintToggleBeforeAttackInOneTickFlags() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        d.entities.spawnPlayer(7, 0.5, 64.0, 30.0);
+        warmUp(d);
+        // Vanilla order: attack and swing, then the tick's sprint packet.
+        tick(d, () -> {
+            d.handleAttack(7, nanos);
+            d.handleSwing(nanos);
+        });
+        assertEquals(0, sink.count("SprintReset/Order"));
+        // Packet W-tap: STOP + START sprinting, then the hit, all inside one tick.
+        tick(d, () -> {
+            d.handleSprint(true);
+            d.handleSprint(false);
+            d.handleAttack(7, nanos);
+            d.handleSwing(nanos);
+        });
+        tick(d);
+        assertEquals(1, sink.count("SprintReset/Order"), sink.violations.toString());
+    }
+
+    @Test
+    void attackInTheTickTheShieldIsLoweredFlags() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        d.entities.spawnPlayer(7, 0.5, 64.0, 30.0);
+        warmUp(d);
+        // Legit: release in one tick, attack in the next.
+        tick(d, () -> d.handleDig(Actions.DIG_RELEASE_USE, 0, 0, 0, 0, 0));
+        tick(d, () -> {
+            d.handleAttack(7, nanos);
+            d.handleSwing(nanos);
+        });
+        assertEquals(0, sink.count("AutoBlock/Release"));
+        tick(d, () -> {
+            d.handleDig(Actions.DIG_RELEASE_USE, 0, 0, 0, 0, 0);
+            d.handleAttack(7, nanos);
+            d.handleSwing(nanos);
+        });
+        tick(d);
+        assertEquals(1, sink.count("AutoBlock/Release"));
+        // Server-side evidence: the attack was processed with the shield raised.
+        d.postBlockingAttack(7, 12);
+        assertEquals(1, sink.count("AutoBlock/Shield"));
+        d.handleClick(0, 45, 40, 2, false, 0, nanos);  // inventory activity right before: suppressed
+        d.postBlockingAttack(7, 12);
+        assertEquals(1, sink.count("AutoBlock/Shield"));
+    }
+
+    @Test
+    void placingTwoDifferentBlocksInOneTickFlags() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        warmUp(d);
+        // Drag clicking: two placements in one tick against the same block face.
+        tick(d, () -> {
+            d.handlePlace(3, 63, 3, 1, 0.5F, 1.0F, 0.5F, true, false, 1, nanos);
+            d.handlePlace(3, 63, 3, 1, 0.5F, 1.0F, 0.5F, true, false, 2, nanos);
+        });
+        tick(d);
+        assertEquals(0, sink.count("Place/Multi"));
+        // Surround: four blocks around the feet in one tick.
+        tick(d, () -> {
+            d.handlePlace(1, 63, 2, 1, 0.5F, 1.0F, 0.5F, true, false, 3, nanos);
+            d.handlePlace(-1, 63, 2, 1, 0.5F, 1.0F, 0.5F, true, false, 4, nanos);
+            d.handlePlace(0, 63, 3, 1, 0.5F, 1.0F, 0.5F, true, false, 5, nanos);
+        });
+        tick(d);
+        assertEquals(1, sink.count("Place/Multi"));
+    }
+
+    @Test
+    void placingOnEverySingleTickFlagsFastPlace() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        warmUp(d);
+        // Holding the key: every 4 ticks.
+        for (int i = 0; i < 120; i++) {
+            int k = i;
+            tick(d, () -> {
+                if (k % 4 == 0) {
+                    d.handlePlace(0, 63, 0, 1, 0.5F, 1.0F, 0.5F, true, false, k, nanos);
+                }
+            });
+        }
+        assertEquals(0, sink.count("FastPlace/Interval"));
+        // Zeroed delay: every tick.
+        for (int i = 0; i < 45; i++) {
+            int k = i;
+            tick(d, () -> d.handlePlace(0, 63, 0, 1, 0.5F, 1.0F, 0.5F, true, false, 200 + k, nanos));
+        }
+        assertEquals(1, sink.count("FastPlace/Interval"));
+    }
+
+    @Test
+    void ticksNeededMatchesFloatAccumulation() {
+        assertEquals(1, FastBreak.ticksNeeded(1.0F));
+        assertEquals(2, FastBreak.ticksNeeded(0.5F));
+        // stone with fists: 1 / 1.5 / 100 per tick. Nominally 150 ticks, but the client's float
+        // progress sum is still just below 1 after 150 additions.
+        assertEquals(151, FastBreak.ticksNeeded(1.0F / 1.5F / 100.0F));
+        // stone with a wooden pickaxe: 2 / 1.5 / 30
+        assertEquals(23, FastBreak.ticksNeeded(2.0F / 1.5F / 30.0F));
+    }
+
+    @Test
+    void finishingADigEarlyFlagsFastBreak() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        warmUp(d);
+        float speed = 2.0F / 1.5F / 30.0F;  // 23 ticks
+        // Legit: two swings in the first tick, one in each following tick, STOP in tick 23.
+        dig(d, 10, 63, 10, speed, 23, true);
+        assertEquals(0, sink.count("FastBreak/Ticks"), sink.violations.toString());
+        // SpeedMine at 70%: STOP after 16 ticks; speed relayed late by the main thread.
+        dig(d, 11, 63, 10, speed, 16, false);
+        d.postBreakSpeed(11, 63, 10, speed, true);
+        assertEquals(1, sink.count("FastBreak/Ticks"));
+    }
+
+    /** Mines with the vanilla swing pattern, sending STOP in tick {@code ticks}. */
+    private void dig(PlayerData d, int x, int y, int z, float speed, int ticks, boolean speedFirst) {
+        int[] tick = {1};
+        tick(d, () -> {
+            d.handleDig(Actions.DIG_START, x, y, z, 1, 1);
+            if (speedFirst) {
+                d.postBreakSpeed(x, y, z, speed, true);
+            }
+            d.handleSwing(nanos);
+            d.handleSwing(nanos);
+        });
+        for (tick[0] = 2; tick[0] <= ticks; tick[0]++) {
+            boolean last = tick[0] == ticks;
+            tick(d, () -> {
+                if (last) {
+                    d.handleDig(Actions.DIG_FINISH, x, y, z, 1, 2);
+                }
+                d.handleSwing(nanos);
+            });
+        }
+    }
+
+    @Test
+    void containerClicksBeforeOpeningAndInstantStealingFlag() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        warmUp(d);
+        // Click in a container before the ping preceding OPEN_WINDOW is answered.
+        int id = TransactionTracker.TAG | (++pingId);
+        d.onTransactionSent(id, nanos);
+        d.onOpenWindow(3);
+        d.onWindowItems(3, new int[] {11, 12, 13, 14, 15, 0, 0, 0, 0});
+        d.handleClick(3, 0, 0, 1, false, 0, nanos);
+        assertEquals(1, sink.count("Inventory/Unseen"));
+        d.handlePong(id, nanos + 1);
+
+        // Five openings, each emptied in one frame right after it became visible.
+        for (int open = 0; open < 5; open++) {
+            int wid = 4 + open;
+            int pid = TransactionTracker.TAG | (++pingId);
+            d.onTransactionSent(pid, nanos);
+            d.onOpenWindow(wid);
+            d.onWindowItems(wid, new int[] {11, 12, 13, 14, 15, 16, 0, 0, 0});
+            d.handlePong(pid, nanos);
+            for (int slot = 0; slot < 6; slot++) {
+                d.handleClick(wid, slot, 0, 1, false, 2, nanos + 2_000_000L + slot * 100_000L);
+            }
+            d.handleCloseWindow(wid);
+            nanos += 1_000_000_000L;
+            tick(d);
+        }
+        assertTrue(sink.count("ChestStealer/Burst") >= 5, sink.violations.toString());
+        assertTrue(sink.count("ChestStealer/Reaction") >= 3, sink.violations.toString());
+    }
+
+    @Test
+    void humanLootingIsClean() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        warmUp(d);
+        for (int open = 0; open < 5; open++) {
+            int wid = 10 + open;
+            int pid = TransactionTracker.TAG | (++pingId);
+            d.onTransactionSent(pid, nanos);
+            d.onOpenWindow(wid);
+            d.onWindowItems(wid, new int[] {11, 12, 13, 14, 15, 16, 0, 0, 0});
+            d.handlePong(pid, nanos);
+            long t = nanos + 350_000_000L;
+            for (int slot = 0; slot < 6; slot++) {
+                // a ping is answered between clicks ~150 ms apart
+                int p2 = TransactionTracker.TAG | (++pingId);
+                d.onTransactionSent(p2, t - 20_000_000L);
+                d.handlePong(p2, t - 5_000_000L);
+                d.handleClick(wid, slot, 0, 1, false, 2, t);
+                t += 150_000_000L;
+            }
+            // vanilla shift + double-click: one frame, same item type everywhere
+            d.onWindowItems(wid, new int[] {20, 20, 20, 20, 20, 20, 0, 0, 0});
+            for (int slot = 0; slot < 6; slot++) {
+                d.handleClick(wid, slot, 0, 1, false, 2, t + slot * 10_000L);
+            }
+            d.handleCloseWindow(wid);
+            nanos = t + 1_000_000_000L;
+            tick(d);
+        }
+        assertEquals(0, sink.count("ChestStealer/Burst"), sink.violations.toString());
+        assertEquals(0, sink.count("ChestStealer/Reaction"), sink.violations.toString());
+        assertEquals(0, sink.count("Inventory/Unseen"), sink.violations.toString());
+    }
+
+    @Test
+    void packetFloodFlags() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        long t = nanos;
+        for (int i = 0; i < 1000; i++) {
+            d.countInbound(t + i * 1_000_000L);
+        }
+        d.countInbound(t + 1_001_000_000L);
+        assertEquals(1, sink.count("BadPackets/Flood"));
+        assertEquals(null, d.takeKickRequest(), "no kick below 2500/s");
+        for (int i = 0; i < 3000; i++) {
+            d.countInbound(t + 1_001_000_000L + i * 300_000L);
+        }
+        d.countInbound(t + 2_100_000_000L);
+        assertEquals("Too many packets", d.takeKickRequest());
+    }
+    @Test
+    void placementInAnIdleTickUsesThePreviousRotation() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        // Stand still at (0.5, 64, 0.5), looking down-forward.
+        for (int i = 0; i < 4; i++) {
+            int id = TransactionTracker.TAG | (++pingId);
+            d.onTransactionSent(id, nanos);
+            d.handlePong(id, nanos + 1);
+            nanos += 50_000_000L;
+            d.handleFlying(true, 0.5, 64.0, 0.5, true, 0F, 60F + i * 0.01F, true, nanos);
+        }
+        // Exact vanilla hit point of the view ray (yaw 0, pitch 60.03) on the floor's top face.
+        double pitch = Math.toRadians(60.03F);
+        double t = (65.62F - 64.0) / Math.sin(pitch);
+        float cz = (float) (0.5 + Math.cos(pitch) * t - 1.0);
+        // Idle tick: no movement packet; the place uses the unchanged rotation. 200 ms later the
+        // mouse moves and the next packet carries a new rotation.
+        nanos += 50_000_000L;
+        d.handlePlace(0, 63, 1, 1, 0.5F, 1.0F, cz, true, false, 1, nanos);
+        d.handleSwing(nanos);
+        nanos += 200_000_000L;
+        d.handleFlying(false, 0, 0, 0, true, 40F, 10F, true, nanos);
+        assertEquals(0, sink.count("Place/Rotation"), sink.violations.toString());
+        // The same rotation swap one tick later is a silent rotation: flagged.
+        nanos += 50_000_000L;
+        d.handleFlying(false, 0, 0, 0, true, 0F, 60.03F, true, nanos);
+        d.handlePlace(0, 63, 1, 1, 0.5F, 1.0F, cz, true, false, 2, nanos);
+        nanos += 50_000_000L;
+        d.handleFlying(false, 0, 0, 0, true, 40F, 10F, true, nanos);
+        assertEquals(1, sink.count("Place/Rotation"), sink.violations.toString());
+    }
+    @Test
+    void instantReelInsFlagAutoFishAndHumanOnesDoNot() throws InterruptedException {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        warmUp(d);
+        for (int i = 0; i < 6; i++) {
+            int id = TransactionTracker.TAG | (++pingId);
+            d.onTransactionSent(id, nanos);
+            d.postFishBite();
+            d.handlePong(id, nanos);
+            d.handleUseItem(true, i, 0F, 0F);
+        }
+        assertTrue(sink.count("AutoFish/Reaction") >= 1, sink.violations.toString());
+
+        Sink human = new Sink();
+        PlayerData h = player(human);
+        warmUp(h);
+        for (int i = 0; i < 6; i++) {
+            int id = TransactionTracker.TAG | (++pingId);
+            h.onTransactionSent(id, nanos);
+            h.postFishBite();
+            h.handlePong(id, nanos);
+            Thread.sleep(160);
+            h.handleUseItem(true, i, 0F, 0F);
+        }
+        assertEquals(0, human.count("AutoFish/Reaction"), human.violations.toString());
+    }
+    @Test
+    void hoveringBoatFlagsAndFallingBoatDoesNot() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        d.setTestVehicle(300, "boat");
+        // Free fall from y=100 (floor at 63): dy shrinks by 0.04 every tick.
+        double y = 100.0;
+        double vy = 0.0;
+        for (int i = 0; i < 40; i++) {
+            vy -= 0.04;
+            y += vy;
+            d.handleVehicleMove(5.5, y, 5.5);
+        }
+        assertEquals(0, sink.count("BoatFly/Gravity"), sink.violations.toString());
+        d.onServerVehicleMove();
+        // BoatFly: hovering, then climbing.
+        for (int i = 0; i < 30; i++) {
+            d.handleVehicleMove(5.5, 90.0 + (i > 15 ? (i - 15) * 0.2 : 0.0), 5.5 + i * 0.3);
+        }
+        assertTrue(sink.count("BoatFly/Gravity") >= 20, sink.violations.toString());
+    }
+    @Test
+    void knockbackAndExplosionInTheSameFrameAreBothApplied() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        warmUp(d);
+        for (int round = 0; round < 3; round++) {
+            // Both packets follow the same ping; the client processes them in one frame.
+            int id = TransactionTracker.TAG | (++pingId);
+            d.onTransactionSent(id, nanos);
+            d.onSelfVelocity(0.3, 0.4, 0.0);
+            d.onExplosion(0.2, 0.1, 0.15);
+            d.handlePong(id, nanos + 1);
+            s.vx = 0.3 + 0.2;
+            s.vy = 0.4 + 0.1;
+            s.vz = 0.0 + 0.15;
+            for (int i = 0; i < 25; i++) {
+                tick(d);
+            }
+        }
+        assertEquals(0, sink.count("Simulation/Offset"), sink.violations.toString());
+    }
+}

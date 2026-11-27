@@ -24,12 +24,16 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientHeldItemChange;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerAbilities;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerBlockPlacement;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPong;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientUseItem;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientVehicleMove;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAcknowledgeBlockChanges;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChangeGameState;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChunkData;
@@ -44,15 +48,19 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEn
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerExplosion;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerHeldItemChange;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenWindow;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerAbilities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRemoveEntityEffect;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetSlot;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnExperienceOrb;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUnloadChunk;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowItems;
 import dev.augur.data.Actions;
 import dev.augur.data.PlayerData;
 import dev.augur.data.PlayerDataManager;
@@ -60,6 +68,7 @@ import dev.augur.data.TrackedEntity;
 import dev.augur.data.TransactionTracker;
 import dev.augur.sim.PhysicsParams;
 import dev.augur.world.EntitySizes;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -69,6 +78,7 @@ import java.util.Optional;
  * reference comparison.
  */
 public final class PacketHandler extends PacketListenerAbstract {
+    private static final java.util.Set<String> DIG_EFFECTS = java.util.Set.of("haste", "mining_fatigue", "conduit_power");
     private final PlayerDataManager players;
 
     public PacketHandler(PlayerDataManager players) {
@@ -88,7 +98,18 @@ public final class PacketHandler extends PacketListenerAbstract {
                 || type == PacketType.Play.Client.HELD_ITEM_CHANGE
                 || type == PacketType.Play.Client.CLICK_WINDOW
                 || type == PacketType.Play.Client.CLOSE_WINDOW
-                || type == PacketType.Play.Client.PLAYER_ABILITIES;
+                || type == PacketType.Play.Client.PLAYER_ABILITIES
+                || type == PacketType.Play.Client.KEEP_ALIVE
+                || type == PacketType.Play.Client.VEHICLE_MOVE;
+    }
+
+    /** Stable key for an item type (0 = empty). */
+    static int itemKey(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || stack.getType() == null) {
+            return 0;
+        }
+        int h = stack.getType().getName().hashCode();
+        return h == 0 ? 1 : h;
     }
 
     @Override
@@ -97,15 +118,16 @@ public final class PacketHandler extends PacketListenerAbstract {
             return;
         }
         PacketTypeCommon type = event.getPacketType();
-        boolean flying = WrapperPlayClientPlayerFlying.isFlying(type);
-        if (!flying && !consumedInbound(type)) {
-            return;
-        }
         PlayerData data = players.getOrCreate(event.getUser());
         if (data == null) {
             return;
         }
         long now = System.nanoTime();
+        data.countInbound(now);
+        boolean flying = WrapperPlayClientPlayerFlying.isFlying(type);
+        if (!flying && !consumedInbound(type)) {
+            return;
+        }
 
         if (flying) {
             WrapperPlayClientPlayerFlying f = new WrapperPlayClientPlayerFlying(event);
@@ -172,6 +194,8 @@ public final class PacketHandler extends PacketListenerAbstract {
             WrapperPlayClientClickWindow w = new WrapperPlayClientClickWindow(event);
             boolean totem = false;
             int changed = 0;
+            int[] changedSlots = null;
+            int[] changedTypes = null;
             Optional<Map<Integer, ItemStack>> slots = w.getSlots();
             if (slots.isPresent()) {
                 Map<Integer, ItemStack> map = slots.get();
@@ -179,13 +203,29 @@ public final class PacketHandler extends PacketListenerAbstract {
                 ItemStack offhand = map.get(45);
                 totem = w.getWindowId() == 0 && offhand != null && !offhand.isEmpty()
                         && offhand.getType() == ItemTypes.TOTEM_OF_UNDYING;
+                if (changed <= 128) {
+                    changedSlots = new int[changed];
+                    changedTypes = new int[changed];
+                    int i = 0;
+                    for (Map.Entry<Integer, ItemStack> e : map.entrySet()) {
+                        changedSlots[i] = e.getKey() == null ? -1 : e.getKey();
+                        changedTypes[i] = itemKey(e.getValue());
+                        i++;
+                    }
+                }
             }
             int mode = w.getWindowClickType() == null ? -1 : w.getWindowClickType().ordinal();
-            data.handleClick(w.getWindowId(), w.getSlot(), w.getButton(), mode, totem, changed, now);
+            data.handleClick(w.getWindowId(), w.getSlot(), w.getButton(), mode, totem, changed,
+                    changedSlots, changedTypes, now);
         } else if (type == PacketType.Play.Client.CLOSE_WINDOW) {
             data.handleCloseWindow(new WrapperPlayClientCloseWindow(event).getWindowId());
         } else if (type == PacketType.Play.Client.PLAYER_ABILITIES) {
             data.handleAbilities(new WrapperPlayClientPlayerAbilities(event).isFlying());
+        } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
+            data.handleKeepAliveReply(new WrapperPlayClientKeepAlive(event).getId());
+        } else if (type == PacketType.Play.Client.VEHICLE_MOVE) {
+            Vector3d v = new WrapperPlayClientVehicleMove(event).getPosition();
+            data.handleVehicleMove(v.getX(), v.getY(), v.getZ());
         }
     }
 
@@ -216,7 +256,14 @@ public final class PacketHandler extends PacketListenerAbstract {
                 || type == PacketType.Play.Server.ENTITY_METADATA
                 || type == PacketType.Play.Server.OPEN_WINDOW
                 || type == PacketType.Play.Server.CLOSE_WINDOW
-                || type == PacketType.Play.Server.HELD_ITEM_CHANGE;
+                || type == PacketType.Play.Server.HELD_ITEM_CHANGE
+                || type == PacketType.Play.Server.KEEP_ALIVE
+                || type == PacketType.Play.Server.SPAWN_EXPERIENCE_ORB
+                || type == PacketType.Play.Server.WINDOW_ITEMS
+                || type == PacketType.Play.Server.SET_SLOT
+                || type == PacketType.Play.Server.ACKNOWLEDGE_BLOCK_CHANGES
+                || type == PacketType.Play.Server.SET_PASSENGERS
+                || type == PacketType.Play.Server.VEHICLE_MOVE;
     }
 
     @Override
@@ -276,12 +323,23 @@ public final class PacketHandler extends PacketListenerAbstract {
         } else if (type == PacketType.Play.Server.SPAWN_ENTITY) {
             WrapperPlayServerSpawnEntity w = new WrapperPlayServerSpawnEntity(event);
             EntityType et = w.getEntityType();
+            data.onEntitySpawn(w.getEntityId(), et != null ? et.getName().getKey() : null);
             Vector3d p = w.getPosition();
             TrackedEntity spawned = null;
             if (EntityTypes.PLAYER.equals(et)) {
                 spawned = data.entities.spawnPlayer(w.getEntityId(), p.getX(), p.getY(), p.getZ());
             } else if (et != null) {
                 String key = et.getName().getKey();
+                if (key.equals("firework_rocket")) {
+                    double rx = p.getX() - data.x();
+                    double ry = p.getY() - data.y();
+                    double rz = p.getZ() - data.z();
+                    // The server spawns an attached rocket at its (older) view of the player, which
+                    // trails a fast elytra by up to a round trip of flight: be generous.
+                    if (rx * rx + ry * ry + rz * rz < 48.0 * 48.0) {
+                        data.onRocketSpawn(w.getEntityId());
+                    }
+                }
                 double[] size = EntitySizes.get(key);
                 if (size != null) {
                     spawned = data.entities.spawn(w.getEntityId(), key, false, size[0], size[1], p.getX(), p.getY(), p.getZ());
@@ -292,11 +350,13 @@ public final class PacketHandler extends PacketListenerAbstract {
             }
         } else if (type == PacketType.Play.Server.SPAWN_PLAYER) {
             WrapperPlayServerSpawnPlayer w = new WrapperPlayServerSpawnPlayer(event);
+            data.onEntitySpawn(w.getEntityId());
             Vector3d p = w.getPosition();
             data.entities.spawnPlayer(w.getEntityId(), p.getX(), p.getY(), p.getZ()).spawnSeq = seq;
         } else if (type == PacketType.Play.Server.DESTROY_ENTITIES) {
             for (int id : new WrapperPlayServerDestroyEntities(event).getEntityIds()) {
                 data.entities.remove(id);
+                data.onEntityDestroy(id);
             }
         } else if (type == PacketType.Play.Server.PLAYER_POSITION_AND_LOOK) {
             data.onServerTeleport();
@@ -329,6 +389,9 @@ public final class PacketHandler extends PacketListenerAbstract {
             WrapperPlayServerEntityEffect w = new WrapperPlayServerEntityEffect(event);
             if (w.getEntityId() == data.selfEntityId()) {
                 String key = w.getPotionType().getName().getKey();
+                if (DIG_EFFECTS.contains(key)) {
+                    data.onDigSpeedChanged();
+                }
                 int amp = w.getEffectAmplifier() + 1;
                 data.clientState.update(p -> p.withEffect(key, amp), seq, false);
             }
@@ -336,6 +399,9 @@ public final class PacketHandler extends PacketListenerAbstract {
             WrapperPlayServerRemoveEntityEffect w = new WrapperPlayServerRemoveEntityEffect(event);
             if (w.getEntityId() == data.selfEntityId()) {
                 String key = w.getPotionType().getName().getKey();
+                if (DIG_EFFECTS.contains(key)) {
+                    data.onDigSpeedChanged();
+                }
                 data.clientState.update(p -> p.withEffect(key, 0), seq, false);
             }
         } else if (type == PacketType.Play.Server.UPDATE_ATTRIBUTES) {
@@ -374,8 +440,33 @@ public final class PacketHandler extends PacketListenerAbstract {
             data.onServerCloseWindow();
         } else if (type == PacketType.Play.Server.HELD_ITEM_CHANGE) {
             data.onServerHeldSlot(new WrapperPlayServerHeldItemChange(event).getSlot());
+        } else if (type == PacketType.Play.Server.SET_PASSENGERS) {
+            WrapperPlayServerSetPassengers w = new WrapperPlayServerSetPassengers(event);
+            data.onSetPassengers(w.getEntityId(), w.getPassengers());
+        } else if (type == PacketType.Play.Server.VEHICLE_MOVE) {
+            data.onServerVehicleMove();
+        } else if (type == PacketType.Play.Server.ACKNOWLEDGE_BLOCK_CHANGES) {
+            data.world.acknowledgePredictions(new WrapperPlayServerAcknowledgeBlockChanges(event).getSequence(), seq);
+        } else if (type == PacketType.Play.Server.KEEP_ALIVE) {
+            data.onKeepAliveSent(new WrapperPlayServerKeepAlive(event).getId());
+        } else if (type == PacketType.Play.Server.SPAWN_EXPERIENCE_ORB) {
+            data.onEntitySpawn(new WrapperPlayServerSpawnExperienceOrb(event).getEntityId());
+        } else if (type == PacketType.Play.Server.WINDOW_ITEMS) {
+            WrapperPlayServerWindowItems w = new WrapperPlayServerWindowItems(event);
+            List<ItemStack> items = w.getItems();
+            int[] keys = new int[items.size()];
+            for (int i = 0; i < keys.length; i++) {
+                keys[i] = itemKey(items.get(i));
+            }
+            data.onWindowItems(w.getWindowId(), keys);
+        } else if (type == PacketType.Play.Server.SET_SLOT) {
+            WrapperPlayServerSetSlot w = new WrapperPlayServerSetSlot(event);
+            data.onSetSlot(w.getWindowId(), w.getSlot(), itemKey(w.getItem()));
         } else {
             // JOIN_GAME / RESPAWN
+            if (type == PacketType.Play.Server.JOIN_GAME) {
+                data.onJoinGame();
+            }
             data.onWorldChange();
             data.clientState.update(PhysicsParams::clearEffects, seq, false);
         }
@@ -386,6 +477,9 @@ public final class PacketHandler extends PacketListenerAbstract {
             String key = prop.getAttribute() != null ? prop.getAttribute().getName().toString() : "";
             int dot = Math.max(key.lastIndexOf('.'), key.lastIndexOf(':'));
             String name = dot >= 0 ? key.substring(dot + 1) : key;
+            if (name.equals("block_break_speed") || name.equals("mining_efficiency") || name.equals("submerged_mining_speed")) {
+                data.onDigSpeedChanged();
+            }
             if (name.equals("movement_speed")) {
                 int nAdd = 0;
                 int nBase = 0;

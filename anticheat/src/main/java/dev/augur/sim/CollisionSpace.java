@@ -424,8 +424,115 @@ public final class CollisionSpace {
         return best;
     }
 
+    // ---------------------------------------------------------------------------------------
+    // Environment tests on the gathered view (fluids, stuck blocks)
+    // ---------------------------------------------------------------------------------------
+
+    /**
+     * {@code Entity.updateFluidHeightAndDoFluidPushing} contact test for water and lava: some fluid
+     * cell inside the box (deflated by 0.001) whose surface reaches the box bottom. A cell's surface
+     * is its own height (amount / 9), or the full cell when the same fluid is above it. Unloaded
+     * cells count as contact (callers then exempt the tick).
+     */
+    public boolean inFluid(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        double x0 = minX + 0.001;
+        double y0 = minY + 0.001;
+        double z0 = minZ + 0.001;
+        int i0 = floor(x0);
+        int i1 = ceil(maxX - 0.001);
+        int j0 = floor(y0);
+        int j1 = ceil(maxY - 0.001);
+        int k0 = floor(z0);
+        int k1 = ceil(maxZ - 0.001);
+        for (int x = i0; x < i1; x++) {
+            for (int y = j0; y < j1; y++) {
+                for (int z = k0; z < k1; z++) {
+                    int id = id(x, y, z);
+                    if (id == ClientWorld.UNLOADED) {
+                        return true;
+                    }
+                    int f = table.flags(id);
+                    int kind = f & (BlockTable.WATER | BlockTable.LAVA);
+                    if ((f & BlockTable.FLUID) == 0 || kind == 0) {
+                        continue;
+                    }
+                    int above = id(x, y + 1, z);
+                    boolean same = above != ClientWorld.UNLOADED && (table.flags(above) & kind) != 0
+                            && (table.flags(above) & BlockTable.FLUID) != 0;
+                    float h = same ? 1.0F : table.fluidOwnHeight(id);
+                    double surface = (double) ((float) y + h);
+                    if (surface >= y0) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Some water or lava cell lies under the footprint within {@code depth} below {@code y}. */
+    public boolean fluidBelow(double minX, double minZ, double maxX, double maxZ, double y, double depth) {
+        int i0 = floor(minX);
+        int i1 = floor(maxX - 1.0E-7);
+        int k0 = floor(minZ);
+        int k1 = floor(maxZ - 1.0E-7);
+        int j0 = floor(y - depth);
+        int j1 = floor(y - 1.0E-7);
+        for (int x = i0; x <= i1; x++) {
+            for (int z = k0; z <= k1; z++) {
+                for (int yy = j0; yy <= j1; yy++) {
+                    int id = id(x, yy, z);
+                    if (id != ClientWorld.UNLOADED && (table.flags(id) & (BlockTable.WATER | BlockTable.LAVA)) != 0) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** No stuck block. */
+    public static final int STUCK_NONE = 0;
+    public static final int STUCK_WEB = 1;
+    public static final int STUCK_BERRY = 2;
+
+    /**
+     * The stuck multiplier {@code Entity.checkInsideBlocks} leaves behind for a box: cells from
+     * {@code floor(min + eps)} to {@code floor(max - eps)}, iterated x, y, z, last stuck block wins.
+     * Vanilla uses {@code eps = 1e-7}; pre-1.13 clients (and prismarine) contract the box by 0.001.
+     */
+    public int stuckAt(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, double eps) {
+        int result = STUCK_NONE;
+        int i0 = floor(minX + eps);
+        int i1 = floor(maxX - eps);
+        int j0 = floor(minY + eps);
+        int j1 = floor(maxY - eps);
+        int k0 = floor(minZ + eps);
+        int k1 = floor(maxZ - eps);
+        for (int x = i0; x <= i1; x++) {
+            for (int y = j0; y <= j1; y++) {
+                for (int z = k0; z <= k1; z++) {
+                    int id = id(x, y, z);
+                    if (id == ClientWorld.UNLOADED) {
+                        continue;
+                    }
+                    int f = table.flags(id);
+                    if ((f & BlockTable.STUCK) != 0) {
+                        result = (f & BlockTable.BERRY) != 0 ? STUCK_BERRY : STUCK_WEB;
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
     private static int floor(double v) {
         int i = (int) v;
         return v < i ? i - 1 : i;
+    }
+
+    private static int ceil(double v) {
+        int i = (int) v;
+        return v > i ? i + 1 : i;
     }
 }

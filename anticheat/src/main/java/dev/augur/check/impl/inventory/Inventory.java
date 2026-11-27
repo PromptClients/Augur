@@ -208,6 +208,132 @@ public final class Inventory {
     }
 
     /**
+     * Clicking in a container the client cannot have opened yet: the click names the new window id
+     * before the client answered the transaction ping that precedes OPEN_WINDOW. Stealers that
+     * guess the next window id, or act on the server's packet before the client processes it, do
+     * this; a vanilla client can only click in a screen it has opened.
+     */
+    public static final class Unseen extends Check {
+        public Unseen(PlayerData data, CheckConfig config) {
+            super(data, "Inventory", "Unseen", config, 2.0, 0.02);
+        }
+
+        @Override
+        public void onClick(Actions.Click c) {
+            if (c.container && c.containerSeq >= 0 && c.ackedSeq < c.containerSeq && !c.windowIdReused) {
+                flag(1.0, json.begin().put("window", c.windowId).put("acked", c.ackedSeq)
+                        .put("openSeq", c.containerSeq).end());
+            }
+        }
+    }
+
+    /**
+     * ChestStealer reaction: time from the earliest moment a container could have been on screen
+     * (the answer to the ping before OPEN_WINDOW) to its first click. Measured between two
+     * client-to-server packets, so downstream latency cancels out. Humans need to see the screen and
+     * move the mouse (well over 100 ms); stealers click within a frame. One fast opening can be a lag
+     * burst, so the check wants 3 of the last 5 container sessions under the limit.
+     */
+    public static final class StealReaction extends Check {
+        private final double maxMillis;
+        private final boolean[] fast = new boolean[5];
+        private int count;
+        private int next;
+
+        public StealReaction(PlayerData data, CheckConfig config) {
+            super(data, "ChestStealer", "Reaction", config, 2.0, 0.01);
+            this.maxMillis = config.getDouble("reaction-millis", 75.0);
+        }
+
+        @Override
+        public void onClick(Actions.Click c) {
+            if (!c.container || !c.firstInContainer || c.containerVisibleNanos == 0L) {
+                return;
+            }
+            double ms = (c.nanos - c.containerVisibleNanos) / 1.0E6;
+            fast[next] = ms < maxMillis;
+            next = (next + 1) % fast.length;
+            count = Math.min(count + 1, fast.length);
+            int n = 0;
+            for (int i = 0; i < count; i++) {
+                if (fast[i]) {
+                    n++;
+                }
+            }
+            if (telemetryEnabled()) {
+                telemetry(json.begin().put("ms", ms, 1).put("fast", n).put("of", count).end());
+            }
+            if (fast[(next + fast.length - 1) % fast.length] && n >= 3) {
+                flag(1.0, json.begin().put("ms", ms, 1).put("fast", n).put("of", count).end());
+            }
+        }
+    }
+
+    /**
+     * ChestStealer / InventoryManager bursts: many quick-moves of <em>different</em> item types in
+     * one frame, with nothing between them on the stream (no transaction answer, all within 5 ms).
+     * Vanilla's only multi-slot burst, shift + double-click, quick-moves slots holding the same item
+     * as the one just moved. Moving different items needs the mouse to travel between slots; even
+     * Mouse Tweaks' shift-drag sweeps take a frame per slot, so six slots of three item types inside
+     * 5 ms is a frame-level dump, not a hand.
+     */
+    public static final class StealBurst extends Check {
+        private static final long BURST_NANOS = 5_000_000L;
+        private long burstStart;
+        private final int minClicks;
+        private long lastNanos;
+        private boolean pongSince = true;
+        private int clicks;
+        private final int[] types = new int[8];
+        private int distinct;
+        private boolean flagged;
+
+        public StealBurst(PlayerData data, CheckConfig config) {
+            super(data, "ChestStealer", "Burst", config, 2.0, 0.02);
+            this.minClicks = config.getInt("burst-clicks", 6);
+        }
+
+        @Override
+        public void onPong(boolean known, boolean inOrder) {
+            pongSince = true;
+        }
+
+        @Override
+        public void onClick(Actions.Click c) {
+            if (c.mode != 1) {
+                return;
+            }
+            boolean continues = !pongSince && c.nanos - burstStart < BURST_NANOS;
+            pongSince = false;
+            lastNanos = c.nanos;
+            if (!continues) {
+                burstStart = c.nanos;
+                clicks = 0;
+                distinct = 0;
+                flagged = false;
+            }
+            clicks++;
+            if (c.itemType != 0) {
+                boolean seen = false;
+                for (int i = 0; i < distinct; i++) {
+                    if (types[i] == c.itemType) {
+                        seen = true;
+                        break;
+                    }
+                }
+                if (!seen && distinct < types.length) {
+                    types[distinct++] = c.itemType;
+                }
+            }
+            if (!flagged && clicks >= minClicks && distinct >= 3 && !data.isExempt()) {
+                flagged = true;
+                flag(1.0, json.begin().put("clicks", clicks).put("itemTypes", distinct)
+                        .put("container", c.container).end());
+            }
+        }
+    }
+
+    /**
      * Click pacing inside inventories: auto-armor / stealers / cleaners quick-move a different slot
      * on every single client tick. Humans move the mouse between slots. Same-tick bursts are
      * ignored: vanilla shift + double-click quick-moves every matching slot in one frame.
