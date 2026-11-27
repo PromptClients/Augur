@@ -572,15 +572,20 @@ public final class PlayerData {
     private final int[] pushNextId = new int[PUSH_TRACK];
     private final double[] pushNext = new double[PUSH_TRACK * 6];
     private final double[] pushTmp = new double[2];
-    private final double[] pushSingles = new double[16];
-    private final double[] pushCur = new double[4];
+    /** Push vectors (x, z pairs) from this tick's and the previous tick's candidate positions. */
+    private final double[] pushCur = new double[6];
+    private final double[] pushPrv = new double[6];
 
     /**
      * Vanilla {@code Entity.push(Entity)} on the client: every player whose hitbox intersects ours
      * pushes us by {@code 0.05 * d / sqrt(m) * min(1, 1/sqrt(m))} away from its centre (d = our
      * offset from it, m = its larger horizontal component, no push below 0.01), once from our own
-     * aiStep at the end of the last tick and once from its aiStep. Candidates use both
-     * interpolation views of this and the previous tick.
+     * aiStep at the end of the last tick and once from its aiStep.
+     *
+     * <p>The client renders the other player somewhere between the late and early interpolation
+     * views. When it brushes past, both ends of that segment can be outside the 0.6 overlap while the
+     * client's real view, in between, overlaps. Candidates are therefore taken at both ends and at the
+     * point of the segment closest to us, for this tick and the previous one.</p>
      * @return whether any player may overlap us
      */
     private boolean fillPushes(PredictionContext p) {
@@ -600,7 +605,7 @@ public final class PlayerData {
             double ex = e.earlyViewX();
             double ey = e.earlyViewY();
             double ez = e.earlyViewZ();
-            if (Math.min(Math.abs(lx - pushOx), Math.abs(ex - pushOx)) > 1.5 || Math.min(Math.abs(lz - pushOz), Math.abs(ez - pushOz)) > 1.5) {
+            if (Math.min(Math.abs(lx - pushOx), Math.abs(ex - pushOx)) > 2.0 || Math.min(Math.abs(lz - pushOz), Math.abs(ez - pushOz)) > 2.0) {
                 continue;
             }
             if (next < PUSH_TRACK) {
@@ -621,44 +626,66 @@ public final class PlayerData {
                     break;
                 }
             }
-            // Pushes from this tick's positions (the remote player's aiStep) ...
-            int cur = 0;
-            if (pushVector(ex, ey, ez)) {
-                pushCur[cur++] = pushTmp[0];
-                pushCur[cur++] = pushTmp[1];
-            }
-            if (pushVector(lx, ly, lz)) {
-                pushCur[cur++] = pushTmp[0];
-                pushCur[cur++] = pushTmp[1];
-            }
-            // ... and from the previous tick's (our own aiStep after the last move).
-            int singles = 0;
-            for (int k = 0; k < cur; k++) {
-                pushSingles[singles++] = pushCur[k];
-            }
+            // This tick's view (the remote player's aiStep) and the previous tick's (our own aiStep
+            // after the last move). Slot 0 is the closest point of the segment, 1 and 2 its ends.
+            int cur = segmentPushes(lx, ly, lz, ex, ey, ez, pushCur);
+            int prv = 0;
             if (prev >= 0) {
                 int o = prev * 6;
-                for (int v = 0; v < 2; v++) {
-                    if (pushVector(pushPrev[o + v * 3], pushPrev[o + v * 3 + 1], pushPrev[o + v * 3 + 2])) {
-                        double px = pushTmp[0];
-                        double pz = pushTmp[1];
-                        pushSingles[singles++] = px;
-                        pushSingles[singles++] = pz;
-                        for (int k = 0; k < cur; k += 2) {
-                            p.addPush(px + pushCur[k], pz + pushCur[k + 1]);
-                        }
-                    }
+                prv = segmentPushes(pushPrev[o + 3], pushPrev[o + 4], pushPrev[o + 5],
+                        pushPrev[o], pushPrev[o + 1], pushPrev[o + 2], pushPrv);
+            }
+            // Most likely first (both pushes from the closest points), then the rest.
+            for (int a = 0; a < Math.max(cur, prv); a++) {
+                if (a < cur && a < prv) {
+                    p.addPush(pushPrv[2 * a] + pushCur[2 * a], pushPrv[2 * a + 1] + pushCur[2 * a + 1]);
+                }
+                if (a < cur) {
+                    p.addPush(2.0 * pushCur[2 * a], 2.0 * pushCur[2 * a + 1]);
+                    p.addPush(pushCur[2 * a], pushCur[2 * a + 1]);
+                }
+                if (a < prv) {
+                    p.addPush(2.0 * pushPrv[2 * a], 2.0 * pushPrv[2 * a + 1]);
+                    p.addPush(pushPrv[2 * a], pushPrv[2 * a + 1]);
                 }
             }
-            for (int k = 0; k < singles; k += 2) {
-                p.addPush(pushSingles[k], pushSingles[k + 1]);
-                p.addPush(2.0 * pushSingles[k], 2.0 * pushSingles[k + 1]);
+            for (int a = 0; a < prv; a++) {
+                for (int b = 0; b < cur; b++) {
+                    p.addPush(pushPrv[2 * a] + pushCur[2 * b], pushPrv[2 * a + 1] + pushCur[2 * b + 1]);
+                }
             }
         }
         System.arraycopy(pushNextId, 0, pushPrevId, 0, next);
         System.arraycopy(pushNext, 0, pushPrev, 0, next * 6);
         pushPrevCount = next;
         return p.pushCount > 0 || entities.anyPlayerNear(pushOx, pushOy, pushOz, 0.65, 1.9);
+    }
+
+    /**
+     * Pushes from a player rendered somewhere on the segment late (a) to early (b): at the segment
+     * point closest to us, then at both ends. Writes x/z pairs into {@code out}.
+     * @return number of pushes written
+     */
+    private int segmentPushes(double ax, double ay, double az, double bx, double by, double bz, double[] out) {
+        double sx = bx - ax;
+        double sz = bz - az;
+        double len2 = sx * sx + sz * sz;
+        double t = len2 > 1.0E-12 ? ((pushOx - ax) * sx + (pushOz - az) * sz) / len2 : 0.0;
+        t = Math.max(0.0, Math.min(1.0, t));
+        int n = 0;
+        if (pushVector(ax + sx * t, ay + (by - ay) * t, az + sz * t)) {
+            out[n++] = pushTmp[0];
+            out[n++] = pushTmp[1];
+        }
+        if (t > 1.0E-6 && pushVector(ax, ay, az)) {
+            out[n++] = pushTmp[0];
+            out[n++] = pushTmp[1];
+        }
+        if (t < 1.0 - 1.0E-6 && pushVector(bx, by, bz)) {
+            out[n++] = pushTmp[0];
+            out[n++] = pushTmp[1];
+        }
+        return n / 2;
     }
 
     private double pushOx;

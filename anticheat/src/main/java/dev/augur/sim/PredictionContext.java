@@ -79,7 +79,7 @@ public final class PredictionContext {
      * vanilla's {@code Entity.push(Entity)} against the possible interpolated positions of each
      * overlapping player, once or twice (the local player's and the remote player's aiStep).
      */
-    public static final int MAX_PUSHES = 16;
+    public static final int MAX_PUSHES = 24;
     public final double[] pushX = new double[MAX_PUSHES];
     public final double[] pushZ = new double[MAX_PUSHES];
     public int pushCount;
