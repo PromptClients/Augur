@@ -30,9 +30,23 @@ public final class Simulation extends Check {
     @Override
     public void onPrediction(PredictionResult r, FlyingContext c) {
         if (!r.predicted) {
+            if (r.noPositionOffset > r.threshold && !data.isExempt()) {
+                // A status / rotation packet in a tick where every legal hypothesis moves.
+                double weight = r.noPositionOffset >= strong ? 1.0 : (r.noPositionOffset >= 0.02 ? 0.5 : 0.25);
+                lastViolationTick = c.tick;
+                flag(weight, json.begin()
+                        .put("kind", "no-position")
+                        .put("offset", r.noPositionOffset, 5)
+                        .put("ox", r.offsetX, 5).put("oy", r.offsetY, 5).put("oz", r.offsetZ, 5)
+                        .put("px", r.predictedX, 4).put("py", r.predictedY, 4).put("pz", r.predictedZ, 4)
+                        .put("ground", r.reportedOnGround)
+                        .put("predGround", r.predictedOnGround)
+                        .put("input", r.input.toString())
+                        .end());
+            }
             return;
         }
-        double limit = r.threshold + (r.pushPossible ? 0.1 : 0.0);
+        double limit = r.threshold;
         boolean violation = r.offset > limit;
         if (telemetryEnabled() && (violation || r.offset > 1.0E-4 || ++telemetryCounter >= telemetryEvery)) {
             telemetryCounter = 0;
@@ -105,6 +119,8 @@ public final class Simulation extends Check {
                 .put("glideUsed", r.glideUsed)
                 .put("boosts", r.boostsUsed)
                 .put("overFluid", r.overFluid)
+                .put("push", r.pushUsed, 4)
+                .put("pushNear", r.pushPossible)
                 .put("attacks", c.attacksThisTick)
                 .put("hyp", r.hypotheses);
     }

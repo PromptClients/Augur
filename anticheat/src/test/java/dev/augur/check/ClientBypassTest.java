@@ -1,0 +1,380 @@
+package dev.augur.check;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.augur.alert.AlertSink;
+import dev.augur.config.AugurConfig;
+import dev.augur.data.Actions;
+import dev.augur.data.PlayerData;
+import dev.augur.data.TransactionTracker;
+import dev.augur.sim.CollisionSpace;
+import dev.augur.sim.PhysicsParams;
+import dev.augur.sim.SimState;
+import dev.augur.sim.Simulator;
+import dev.augur.sim.TestSupport;
+import dev.augur.sim.TickInput;
+import dev.augur.world.BlockTable;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Bypass techniques taken from open-source clients (docs/research/open-source-clients.md), each
+ * against its vanilla counterpart. The client walks with exact vanilla physics so the engine
+ * explains every legitimate tick.
+ */
+class ClientBypassTest {
+
+    static final class Sink implements AlertSink {
+        final List<String> violations = new ArrayList<>();
+        final List<String> details = new ArrayList<>();
+
+        @Override
+        public void violation(PlayerData data, Check check, double vl, boolean alert, String detailsJson) {
+            violations.add(check.name() + "/" + check.type());
+            details.add(check.name() + "/" + check.type() + " " + detailsJson);
+        }
+
+        @Override
+        public void telemetry(PlayerData data, String source, String detailsJson) {
+        }
+
+        @Override
+        public boolean telemetryEnabled() {
+            return false;
+        }
+
+        long count(String key) {
+            return violations.stream().filter(v -> v.equals(key)).count();
+        }
+    }
+
+    private BlockTable previous;
+    private long nanos = 1_000_000_000L;
+    private int pingId;
+
+    private final SimState s = new SimState();
+    private final TickInput in = new TickInput();
+    private final Simulator sim = new Simulator();
+    private final CollisionSpace cs = new CollisionSpace();
+    /** Extra velocity added before each simulated tick (vanilla entity push, or a cheat's boost). */
+    private double addVx;
+    private double addVz;
+
+    @BeforeEach
+    void installTable() {
+        previous = BlockTable.get();
+        BlockTable.Builder b = BlockTable.builder(2, "test");
+        b.air(0);
+        b.solid(1, 0.6F);
+        BlockTable.install(b.build());
+    }
+
+    @AfterEach
+    void restoreTable() {
+        BlockTable.install(previous);
+    }
+
+    private PlayerData player(Sink sink) {
+        PlayerData d = new PlayerData(UUID.randomUUID(), "t", null, AugurConfig.defaults(), sink);
+        d.setTestEntityId(1);
+        TestSupport.loadFloor(d.world, 1);
+        s.x = 0.5;
+        s.y = 64.0;
+        s.z = 0.5;
+        s.vx = 0.0;
+        s.vy = -0.0784000015258789;
+        s.vz = 0.0;
+        s.onGround = true;
+        in.forward = 1;
+        in.yaw = 0.0F;
+        d.handleFlying(true, s.x, s.y, s.z, true, 0F, 0F, true, nanos);
+        return d;
+    }
+
+    private void tick(PlayerData d) {
+        tick(d, () -> { });
+    }
+
+    private void tick(PlayerData d, Runnable actions) {
+        int id = TransactionTracker.TAG | (++pingId);
+        d.onTransactionSent(id, nanos);
+        d.handlePong(id, nanos + 1);
+        actions.run();
+        nanos += 50_000_000L;
+        cs.gather(d.world, BlockTable.get(), false, s.x - 3, s.y - 3, s.z - 3, s.x + 3, s.y + 5, s.z + 3,
+                s.x - 1, s.y - 1, s.z - 1, s.x + 1, s.y + 2, s.z + 1);
+        if (s.z > 20.0) {
+            in.yaw = 180.0F;
+        } else if (s.z < -20.0) {
+            in.yaw = 0.0F;
+        }
+        s.vx += addVx;
+        s.vz += addVz;
+        sim.tick(s, in, PhysicsParams.DEFAULT, cs, Simulator.HEIGHT_STANDING);
+        d.handleFlying(true, s.x, s.y, s.z, true, in.yaw, 0F, s.onGround, nanos);
+    }
+
+    private void walk(PlayerData d, int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            tick(d);
+        }
+    }
+
+    // ---- Dig/Sequence ----------------------------------------------------------------------
+
+    @Test
+    void vanillaDigSequencesPass() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        walk(d, 10);
+        tick(d, () -> d.handleDig(Actions.DIG_START, 3, 64, 3, 1, 1));
+        tick(d);
+        tick(d, () -> d.handleDig(Actions.DIG_FINISH, 3, 64, 3, 1, 2));
+        tick(d, () -> d.handleDig(Actions.DIG_START, 4, 64, 3, 1, 3));
+        tick(d, () -> d.handleDig(Actions.DIG_CANCEL, 4, 64, 3, 0, 0));
+        // A dig that ended silently on the client (block gone) is followed by a new START only.
+        tick(d, () -> d.handleDig(Actions.DIG_START, 5, 64, 3, 1, 4));
+        tick(d, () -> d.handleDig(Actions.DIG_START, 6, 64, 3, 1, 5));
+        tick(d, () -> d.handleDig(Actions.DIG_FINISH, 6, 64, 3, 1, 6));
+        assertEquals(0, sink.count("Dig/Sequence"), sink.details.toString());
+    }
+
+    @Test
+    void finishingPacketsWithoutAnOpenDigFlag() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        walk(d, 10);
+        int predicted = d.world.predictedCount();
+        // Velocity "duplicate exempt": STOP at the own feet block, never started.
+        tick(d, () -> d.handleDig(Actions.DIG_FINISH, 0, 64, 1, 0, 1));
+        assertEquals(predicted, d.world.predictedCount(), "an invalid STOP must not predict air");
+        // NoWeb: START + ABORT + STOP on the same block in one tick.
+        tick(d, () -> {
+            d.handleDig(Actions.DIG_START, 2, 64, 2, 0, 2);
+            d.handleDig(Actions.DIG_CANCEL, 2, 64, 2, 0, 0);
+            d.handleDig(Actions.DIG_FINISH, 2, 64, 2, 0, 3);
+        });
+        // Speed-mine "bypass": ABORT for the block above the one being finished.
+        tick(d, () -> {
+            d.handleDig(Actions.DIG_START, 3, 64, 3, 1, 4);
+            d.handleDig(Actions.DIG_FINISH, 3, 64, 3, 1, 5);
+            d.handleDig(Actions.DIG_CANCEL, 3, 65, 3, 1, 0);
+        });
+        assertEquals(3, sink.count("Dig/Sequence"), sink.details.toString());
+    }
+
+    // ---- no-position packets -----------------------------------------------------------------
+
+    @Test
+    void statusPacketWhileMovingFlags() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        walk(d, 20);
+        assertEquals(0, sink.count("Simulation/Offset"), sink.details.toString());
+        for (int i = 0; i < 3; i++) {
+            // The client keeps walking but claims it did not move (cancelled movement packet).
+            int id = TransactionTracker.TAG | (++pingId);
+            d.onTransactionSent(id, nanos);
+            d.handlePong(id, nanos + 1);
+            nanos += 50_000_000L;
+            d.handleFlying(false, 0, 0, 0, false, 0F, 0F, true, nanos);
+            walk(d, 6);
+        }
+        assertTrue(sink.details.stream().anyMatch(v -> v.contains("no-position")), sink.details.toString());
+    }
+
+    @Test
+    void statusPacketWhileStandingPasses() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        in.forward = 0;
+        walk(d, 10);
+        for (int i = 0; i < 20; i++) {
+            int id = TransactionTracker.TAG | (++pingId);
+            d.onTransactionSent(id, nanos);
+            d.handlePong(id, nanos + 1);
+            nanos += 50_000_000L;
+            d.handleFlying(false, 0, 0, 0, i % 2 == 0, (float) i, 0F, true, nanos);
+        }
+        assertEquals(0, sink.count("Simulation/Offset"), sink.details.toString());
+    }
+
+    // ---- BadPackets/UseWhileUsing -----------------------------------------------------------
+
+    private static void serverUse(PlayerData d, boolean raised, int remaining, boolean mainHand) {
+        d.refreshBukkitState(false, null, false, 0.1, false, 0.6, 3.0, 4.0, 0, raised, 20,
+                remaining, mainHand, false);
+    }
+
+    @Test
+    void reSentUseWhileBlockingFlags() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        walk(d, 10);
+        tick(d, () -> d.handleUseItem(false, 1, 0F, 0F));
+        serverUse(d, true, 71990, false);
+        for (int i = 0; i < 4; i++) {
+            walk(d, 1);
+            // Re-sent every two ticks to restart the anticheat's slowdown clock.
+            tick(d, () -> d.handleUseItem(false, 2, 0F, 0F));
+        }
+        assertTrue(sink.count("BadPackets/UseWhileUsing") >= 3, sink.details.toString());
+    }
+
+    @Test
+    void offhandUseSurvivesSlotSwitchingAndStillFlags() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        walk(d, 10);
+        tick(d, () -> d.handleUseItem(false, 1, 0F, 0F));
+        serverUse(d, true, 71990, false);
+        // Slot-switch NoSlow: a main-hand slot change does not end an offhand use.
+        tick(d, () -> {
+            d.handleHeldSlot(1);
+            d.handleHeldSlot(2);
+            d.handleHeldSlot(0);
+        });
+        tick(d, () -> d.handleUseItem(false, 2, 0F, 0F));
+        assertEquals(1, sink.count("BadPackets/UseWhileUsing"), sink.details.toString());
+    }
+
+    @Test
+    void releasedOrFinishedUsesPass() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        walk(d, 10);
+        // Shield: release, then raise again.
+        tick(d, () -> d.handleUseItem(false, 1, 0F, 0F));
+        serverUse(d, true, 71990, false);
+        tick(d, () -> d.handleDig(Actions.DIG_RELEASE_USE, 0, 0, 0, 0, 0));
+        tick(d, () -> d.handleUseItem(false, 2, 0F, 0F));
+        tick(d, () -> d.handleDig(Actions.DIG_RELEASE_USE, 0, 0, 0, 0, 0));
+        serverUse(d, false, 0, true);
+        // Food: the client finishes a round trip before the server and starts the next bite.
+        tick(d, () -> d.handleUseItem(true, 3, 0F, 0F));
+        serverUse(d, true, 1, true);
+        tick(d, () -> d.handleUseItem(true, 4, 0F, 0F));
+        // Main-hand use ended by a slot change.
+        serverUse(d, true, 30, true);
+        tick(d, () -> d.handleHeldSlot(4));
+        tick(d, () -> d.handleUseItem(true, 5, 0F, 0F));
+        assertEquals(0, sink.count("BadPackets/UseWhileUsing"), sink.details.toString());
+    }
+
+    // ---- BadPackets/SlotBurst ---------------------------------------------------------------
+
+    @Test
+    void threeSlotChangesInOneTickFlag() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        walk(d, 10);
+        for (int i = 0; i < 4; i++) {
+            tick(d, () -> {
+                d.handleHeldSlot(1);
+                d.handleHeldSlot(2);
+                d.handleHeldSlot(0);
+            });
+        }
+        tick(d);
+        assertTrue(sink.count("BadPackets/SlotBurst") >= 3, sink.details.toString());
+    }
+
+    @Test
+    void twoSlotChangesInOneTickPass() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        walk(d, 10);
+        for (int i = 0; i < 6; i++) {
+            final int slot = i % 2 == 0 ? 3 : 0;
+            tick(d, () -> {
+                d.handleHeldSlot(slot + 1);
+                d.handleHeldSlot(slot);
+            });
+        }
+        tick(d);
+        assertEquals(0, sink.count("BadPackets/SlotBurst"), sink.details.toString());
+    }
+
+    // ---- BadPackets/FallFlying --------------------------------------------------------------
+
+    @Test
+    void fallFlyingWithoutElytraOrEveryTickFlags() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        walk(d, 30);
+        serverUse(d, false, 0, true);  // no elytra on the server
+        d.handleStartFallFlying();
+        assertEquals(1, sink.count("BadPackets/FallFlying"), sink.details.toString());
+
+        Sink sink2 = new Sink();
+        PlayerData e = player(sink2);
+        walk(e, 30);
+        e.refreshBukkitState(false, null, false, 0.1, false, 0.6, 3.0, 4.0, 0, false, 20, 0, true, true);
+        e.handleFlying(true, s.x, s.y + 1.0, s.z, false, 0F, 0F, false, nanos += 50_000_000L);
+        e.handleStartFallFlying();
+        e.handleFlying(true, s.x, s.y + 0.9, s.z, false, 0F, 0F, false, nanos += 50_000_000L);
+        e.handleStartFallFlying();   // the very next tick: no jump-key press in between
+        assertEquals(1, sink2.count("BadPackets/FallFlying"), sink2.details.toString());
+    }
+
+    // ---- entity push ------------------------------------------------------------------------
+
+    /** Vanilla Entity.push on the local player from a player at (ox, oz), applied twice per tick. */
+    private void vanillaPush(double ox, double oz) {
+        double dx = ox - s.x;
+        double dz = oz - s.z;
+        addVx = 0.0;
+        addVz = 0.0;
+        if (Math.abs(dx) >= 0.6 || Math.abs(dz) >= 0.6) {
+            return;
+        }
+        double m = Math.max(Math.abs(dx), Math.abs(dz));
+        if (m < (double) 0.01F) {
+            return;
+        }
+        m = Math.sqrt(m);
+        dx /= m;
+        dz /= m;
+        double g = Math.min(1.0, 1.0 / m);
+        addVx = -2.0 * dx * g * 0.05000000074505806;
+        addVz = -2.0 * dz * g * 0.05000000074505806;
+    }
+
+    @Test
+    void vanillaPushIsExplainedAndCollideSpeedIsNot() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        d.entities.spawnPlayer(7, 0.75, 64.0, 0.5);
+        in.forward = 0;
+        walk(d, 10);
+        // Standing next to a player whose box overlaps ours: pushed away from it each tick.
+        for (int i = 0; i < 30; i++) {
+            vanillaPush(0.75, 0.5);
+            tick(d);
+        }
+        addVx = 0.0;
+        addVz = 0.0;
+        assertEquals(0, sink.count("Simulation/Offset"), sink.details.toString());
+
+        // "Collide" speed: 0.08 per nearby entity along the look direction while overlapping.
+        Sink sink2 = new Sink();
+        PlayerData e = player(sink2);
+        e.entities.spawnPlayer(7, 0.9, 64.0, 0.5);
+        in.forward = 1;
+        walk(e, 10);
+        for (int i = 0; i < 12; i++) {
+            e.entities.get(7).setPosition(s.x + 0.4, 64.0, s.z);
+            vanillaPush(s.x + 0.4, s.z);
+            addVz += 0.08;  // yaw 0 looks along +z
+            tick(e);
+        }
+        addVx = 0.0;
+        addVz = 0.0;
+        assertTrue(sink2.count("Simulation/Offset") >= 3, sink2.details.toString());
+    }
+}

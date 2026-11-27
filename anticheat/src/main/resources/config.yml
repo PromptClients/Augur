@@ -68,6 +68,11 @@ checks:
     # (exclude-knockback) removes that coupling but costs most of the samples. Calibrate against
     # real players before lowering.
     min-response: 0.45
+    # Early response R0 + R1 (within 50 ms): latency smears an assist's same-tick response into
+    # lag 1, human visuomotor delay leaves both empty. Harness: legit up to ~0.71 but then with
+    # R0 < 0.3; strong assist >= 0.86 with R0 >= 0.5. Both conditions are required.
+    min-early-response: 0.75
+    min-early-r0: 0.3
     min-t: 3.0
 
   aim-linear:
@@ -125,6 +130,7 @@ checks:
     decay-per-second: 0.08
     threshold: 0.003        # blocks; vanilla clients match to ~1e-9, harness bots (prismarine physics) less exactly
     strong-offset: 0.1      # offsets above this add a full VL point per tick
+    push-tolerance: 0.01    # extra blocks allowed on ticks explained by a vanilla entity push (pusher interpolation)
     telemetry-every: 20
 
   groundspoof:              # onGround flag vs. the ground state the explained move produced
@@ -156,6 +162,15 @@ checks:
     enabled: true
     alert-vl: 3.0
     decay-per-second: 0.05
+
+  timer-balance:            # banked ticks spent in a burst (TickBase / timer shift): stream-order balance vs. answer times
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.03
+    balance-window-pongs: 40
+    balance-tolerance: 1.25 # ticks, plus the RTT spread inside the window
+    balance-min-rise: 2.5   # ticks; see TimerBalance (legit bots peak near 2.6 unsmoothed)
+    balance-smooth: 5       # running median over this many answers (rejects single delayed answers)
 
   boatfly:                  # an airborne boat must gain 0.04 blocks/tick of downward speed (no vertical drag)
     enabled: true
@@ -285,11 +300,17 @@ checks:
     alert-vl: 2.0
     decay-per-second: 0.02
 
+  dig-sequence:             # STOP/ABORT for a block with no open dig (velocity/NoWeb dig bypasses, instant re-break)
+    enabled: true
+    alert-vl: 2.0
+    decay-per-second: 0.01
+
   fastplace:                # exactly one placement on each of min-run consecutive ticks (zeroed right-click delay)
     enabled: true
     alert-vl: 2.0
     decay-per-second: 0.05
     min-run: 40
+    max-gaps: 3             # single empty ticks a run may contain (a module skipping a tick on a missed block)
 
   fastuse:                  # the same for item use (FastExp, fast throw)
     enabled: true

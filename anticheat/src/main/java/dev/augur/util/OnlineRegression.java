@@ -143,6 +143,20 @@ public final class OnlineRegression {
         return Math.sqrt(Math.max(0.0, residualVariance * v));
     }
 
+    /** Standard error of {@code sum_k w[k] * coefficient(idx[k])}. */
+    public double standardErrorOfCombination(int[] idx, double[] w) {
+        if (Double.isNaN(residualVariance)) {
+            return Double.NaN;
+        }
+        double v = 0.0;
+        for (int a = 0; a < idx.length; a++) {
+            for (int b = 0; b < idx.length; b++) {
+                v += w[a] * w[b] * inverse(idx[a], idx[b]);
+            }
+        }
+        return Math.sqrt(Math.max(0.0, residualVariance * v));
+    }
+
     private double inverse(int i, int j) {
         return work[i][p + j];
     }

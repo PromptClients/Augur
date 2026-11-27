@@ -13,7 +13,10 @@ import dev.augur.data.PlayerData;
  * go faster. Human clicking (even regular butterfly clicking near 20 CPS) drifts against the tick
  * clock, so some tick soon gets two clicks or none; exactly one interaction in each of 40
  * consecutive ticks is a zeroed delay (FastPlace / FastExp / FastThrow). Ticks with several
- * interactions end a run. This is a supporting signal: modules set to a 2-tick delay pass.</p>
+ * interactions end a run. A run survives a few single empty ticks (a module skips a tick when the
+ * crosshair briefly leaves a block); that gains a human nothing: at 10 CPS most ticks are empty, and
+ * at 20+ CPS some tick soon holds two clicks. Modules set to a 2-tick delay pass (supporting
+ * signal).</p>
  *
  * <p>Ticks are counted by movement packets, so a run is only kept while every tick of it sent one
  * (the player moved or turned each tick, with no idle gap): an idle tick would hide inside an
@@ -24,8 +27,10 @@ public final class FastInteract extends Check {
     private static final long IDLE_GAP_NANOS = 150_000_000L;
     private final boolean placements;
     private final int minRun;
+    private final int maxGaps;
     private long lastTick = Long.MIN_VALUE / 2;
     private int run;
+    private int gaps;
     private long lastNanos;
     private long gapTick = Long.MIN_VALUE / 2;
 
@@ -33,6 +38,7 @@ public final class FastInteract extends Check {
         super(data, name, "Interval", config, 2.0, 0.05);
         this.placements = placements;
         this.minRun = config.getInt("min-run", 40);
+        this.maxGaps = config.getInt("max-gaps", 3);
     }
 
     public static FastInteract place(PlayerData data, CheckConfig config) {
@@ -71,19 +77,31 @@ public final class FastInteract extends Check {
     private void interact(long tick) {
         if (tick == lastTick) {
             run = 0;  // several clicks in one tick: human click timing, not a fixed per-tick repeat
+            gaps = 0;
             return;
         }
-        boolean consecutive = tick - lastTick == 1 && gapTick < lastTick;
-        run = consecutive ? run + 1 : 0;
+        long step = tick - lastTick;
+        boolean noIdle = gapTick < lastTick;
+        if (step == 1 && noIdle) {
+            run++;
+        } else if (step == 2 && noIdle && gaps < maxGaps) {
+            run++;
+            gaps++;
+        } else {
+            run = 0;
+            gaps = 0;
+        }
         lastTick = tick;
         if (run >= minRun && !data.isExempt()) {
-            flag(1.0, json.begin().put("run", run).put("interval", 1).end());
+            flag(1.0, json.begin().put("run", run).put("gaps", gaps).put("interval", 1).end());
             run = 0;
+            gaps = 0;
         }
     }
 
     @Override
     public void onReset() {
         run = 0;
+        gaps = 0;
     }
 }

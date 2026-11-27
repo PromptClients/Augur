@@ -203,6 +203,21 @@ public final class PlayerData {
     private volatile double attackSpeed = 4.0;
     private volatile int knockbackLevel;
     private volatile boolean handRaised;
+    /** Server truth at the last tick end: ticks left of the active item use, its hand, a usable elytra. */
+    private volatile int serverUseRemaining;
+    private volatile boolean serverUseMainHand = true;
+    private volatile boolean elytraUsable;
+    private volatile long elytraUsableNanos = Long.MIN_VALUE / 2;
+    /** Last tick end at which an elytra was held (a right-click can only equip a held elytra). */
+    private volatile long elytraInHandNanos = Long.MIN_VALUE / 2;
+    /** Last SET_SLOT / WINDOW_ITEMS for the player's own inventory (the server changed held items). */
+    private long playerInventoryUpdateNanos = Long.MIN_VALUE / 2;
+    /** Hand of the use the client started last, and whether it ended (release, main-hand slot change) since. */
+    private boolean useHandMain = true;
+    private boolean useEnded = true;
+    private long useArrivalNanos = Long.MIN_VALUE / 2;
+    private long lastUseItemTick = Long.MIN_VALUE / 2;
+    private long lastFallFlyingStartTick = Long.MIN_VALUE / 2;
     private volatile int foodLevel = 20;
     private volatile int testEntityId = -1;
 
@@ -230,6 +245,7 @@ public final class PlayerData {
         this.engagementAngle = config.check("autoclicker").getDouble("engagement-angle", 60.0);
         this.predictionEnabled = config.check("simulation").enabled();
         this.engine = new PredictionEngine(config.check("simulation").getDouble("threshold", 0.003));
+        this.engine.setPushTolerance(config.check("simulation").getDouble("push-tolerance", 0.01));
         this.checks = CheckRegistry.create(this, config);
     }
 
@@ -271,6 +287,7 @@ public final class PlayerData {
 
         c.lastYaw = yaw;
         c.lastPitch = pitch;
+        c.rotationDeltaValid = rotationChanged && rotationInitialised && !teleport;
         if (rotationChanged) {
             if (rotationInitialised && !teleport) {
                 deltaYaw = (double) pYaw - (double) yaw;
@@ -460,7 +477,7 @@ public final class PlayerData {
         p.useItemPossible = useActive || handRaised;
         p.useItemCertain = useActive && handRaised && tick - useStartTick >= 4;
         p.skippedTicksPossible = gap || !lastPacketHadPosition;
-        p.pushPossible = pushPossible();
+        p.pushPossible = fillPushes(p);
         p.needNoInputOffset = inventoryOpenGuess || openWindowId >= 0;
         p.versionCount = clientState.possibleVersions(p.versions);
         p.modifierCount = clientState.possibleModifiers(p.modifiers);
@@ -547,9 +564,131 @@ public final class PlayerData {
         return r;
     }
 
-    private boolean pushPossible() {
-        // Other players overlapping our hitbox push us by up to 0.05 per tick (client-side).
-        return entities.anyPlayerNear(x, y, z, 0.65, 1.9);
+    // Interpolated positions of nearby players in the previous tick (for its end-of-tick push).
+    private static final int PUSH_TRACK = 8;
+    private final int[] pushPrevId = new int[PUSH_TRACK];
+    private final double[] pushPrev = new double[PUSH_TRACK * 6];
+    private int pushPrevCount;
+    private final int[] pushNextId = new int[PUSH_TRACK];
+    private final double[] pushNext = new double[PUSH_TRACK * 6];
+    private final double[] pushTmp = new double[2];
+    private final double[] pushSingles = new double[16];
+    private final double[] pushCur = new double[4];
+
+    /**
+     * Vanilla {@code Entity.push(Entity)} on the client: every player whose hitbox intersects ours
+     * pushes us by {@code 0.05 * d / sqrt(m) * min(1, 1/sqrt(m))} away from its centre (d = our
+     * offset from it, m = its larger horizontal component, no push below 0.01), once from our own
+     * aiStep at the end of the last tick and once from its aiStep. Candidates use both
+     * interpolation views of this and the previous tick.
+     * @return whether any player may overlap us
+     */
+    private boolean fillPushes(PredictionContext p) {
+        // Pushes happen at aiStep time, from where the player stood before this tick's move.
+        pushOx = ctx.lastX;
+        pushOy = ctx.lastY;
+        pushOz = ctx.lastZ;
+        int next = 0;
+        for (int i = 0; i < entities.size(); i++) {
+            TrackedEntity e = entities.at(i);
+            if (!e.player || !e.hasView() || e.id == selfEntityId()) {
+                continue;
+            }
+            double lx = e.viewX();
+            double ly = e.viewY();
+            double lz = e.viewZ();
+            double ex = e.earlyViewX();
+            double ey = e.earlyViewY();
+            double ez = e.earlyViewZ();
+            if (Math.min(Math.abs(lx - pushOx), Math.abs(ex - pushOx)) > 1.5 || Math.min(Math.abs(lz - pushOz), Math.abs(ez - pushOz)) > 1.5) {
+                continue;
+            }
+            if (next < PUSH_TRACK) {
+                pushNextId[next] = e.id;
+                int o = next * 6;
+                pushNext[o] = ex;
+                pushNext[o + 1] = ey;
+                pushNext[o + 2] = ez;
+                pushNext[o + 3] = lx;
+                pushNext[o + 4] = ly;
+                pushNext[o + 5] = lz;
+                next++;
+            }
+            int prev = -1;
+            for (int j = 0; j < pushPrevCount; j++) {
+                if (pushPrevId[j] == e.id) {
+                    prev = j;
+                    break;
+                }
+            }
+            // Pushes from this tick's positions (the remote player's aiStep) ...
+            int cur = 0;
+            if (pushVector(ex, ey, ez)) {
+                pushCur[cur++] = pushTmp[0];
+                pushCur[cur++] = pushTmp[1];
+            }
+            if (pushVector(lx, ly, lz)) {
+                pushCur[cur++] = pushTmp[0];
+                pushCur[cur++] = pushTmp[1];
+            }
+            // ... and from the previous tick's (our own aiStep after the last move).
+            int singles = 0;
+            for (int k = 0; k < cur; k++) {
+                pushSingles[singles++] = pushCur[k];
+            }
+            if (prev >= 0) {
+                int o = prev * 6;
+                for (int v = 0; v < 2; v++) {
+                    if (pushVector(pushPrev[o + v * 3], pushPrev[o + v * 3 + 1], pushPrev[o + v * 3 + 2])) {
+                        double px = pushTmp[0];
+                        double pz = pushTmp[1];
+                        pushSingles[singles++] = px;
+                        pushSingles[singles++] = pz;
+                        for (int k = 0; k < cur; k += 2) {
+                            p.addPush(px + pushCur[k], pz + pushCur[k + 1]);
+                        }
+                    }
+                }
+            }
+            for (int k = 0; k < singles; k += 2) {
+                p.addPush(pushSingles[k], pushSingles[k + 1]);
+                p.addPush(2.0 * pushSingles[k], 2.0 * pushSingles[k + 1]);
+            }
+        }
+        System.arraycopy(pushNextId, 0, pushPrevId, 0, next);
+        System.arraycopy(pushNext, 0, pushPrev, 0, next * 6);
+        pushPrevCount = next;
+        return p.pushCount > 0 || entities.anyPlayerNear(pushOx, pushOy, pushOz, 0.65, 1.9);
+    }
+
+    private double pushOx;
+    private double pushOy;
+    private double pushOz;
+
+    /** Push on us from a player standing at (ox, oy, oz), into pushTmp; false if the boxes do not intersect. */
+    private boolean pushVector(double ox, double oy, double oz) {
+        double dx = ox - pushOx;
+        double dz = oz - pushOz;
+        // Player boxes are 0.6 wide and at most 1.8 high (1/4096 position grid slack).
+        if (Math.abs(dx) >= 0.6 + 2.5E-4 || Math.abs(dz) >= 0.6 + 2.5E-4 || oy >= pushOy + 1.8 || oy + 1.8 <= pushOy) {
+            return false;
+        }
+        double m = Math.max(Math.abs(dx), Math.abs(dz));
+        if (m < (double) 0.01F) {
+            return false;
+        }
+        m = Math.sqrt(m);
+        dx /= m;
+        dz /= m;
+        double g = 1.0 / m;
+        if (g > 1.0) {
+            g = 1.0;
+        }
+        dx *= g * (double) 0.05F;
+        dz *= g * (double) 0.05F;
+        pushTmp[0] = -dx;
+        pushTmp[1] = -dz;
+        return true;
     }
 
     public void handleAttack(int targetId, long now) {
@@ -698,6 +837,28 @@ public final class PlayerData {
      * so this tick already glides.
      */
     public void handleStartFallFlying() {
+        // LocalPlayer.aiStep sends START_FALL_FLYING only on a jump-key press (not held the tick
+        // before), while airborne (the onGround it last reported), with a usable elytra in the
+        // chest slot. The elytra may have been equipped by a click or right-click the server has
+        // not processed at its last tick end, so recent inventory activity also allows it.
+        long now = System.nanoTime();
+        long window = rttTicks() + 10L;
+        boolean elytraPossible = elytraUsable
+                || now - elytraUsableNanos < (long) (transactions.medianRttMillis() * 1.0E6) + 1_500_000_000L
+                || tick - lastInventoryActivityTick <= window
+                || (tick - lastUseItemTick <= window && now - elytraInHandNanos < (long) (transactions.medianRttMillis() * 1.0E6) + 1_500_000_000L);
+        boolean repeat = tick - lastFallFlyingStartTick <= 1L;
+        boolean grounded = onGround;
+        lastFallFlyingStartTick = tick;
+        for (Check check : checks) {
+            if (check.enabled()) {
+                check.onStartFallFlying(elytraPossible, grounded, repeat);
+            }
+        }
+        if (!elytraPossible) {
+            // No elytra the client could know of: no glide physics to explain its movement.
+            return;
+        }
         if (glideOffTag >= 0L && transactions.ackedSeq() < glideOffTag + 1L) {
             // A pending clear may be processed before or after this start.
             glideUncertainUntil = tick + rttTicks() + 10L;
@@ -846,10 +1007,14 @@ public final class PlayerData {
         }
     }
 
+    private boolean digOpen;
+    private long digOpenKey;
+
     public void handleDig(int action, int bx, int by, int bz, int face, int sequence) {
         actionThisTick = action == Actions.DIG_START || action == Actions.DIG_FINISH || action == Actions.DIG_CANCEL;
         if (action == Actions.DIG_RELEASE_USE) {
             useActive = false;
+            useEnded = true;
         }
         if (action == Actions.DIG_SWAP_OFFHAND || action == Actions.DIG_DROP || action == Actions.DIG_DROP_ALL) {
             lastInventoryActivityTick = tick;
@@ -860,6 +1025,22 @@ public final class PlayerData {
         } else if (action == Actions.DIG_FINISH || action == Actions.DIG_CANCEL) {
             miningActive = false;
             miningUntilTick = tick + 6L;
+        }
+        // The client's dig state (MultiPlayerGameMode.isDestroying / destroyBlockPos). This model
+        // only ever stays open longer than the client's: the client may also end a dig silently
+        // (block gone), never the other way round, so a STOP or ABORT it rejects is impossible.
+        long digKey = ClientWorld.blockKey(bx, by, bz);
+        boolean validSequence = true;
+        boolean otherOpen = false;
+        if (action == Actions.DIG_START) {
+            digOpen = true;
+            digOpenKey = digKey;
+        } else if (action == Actions.DIG_FINISH || action == Actions.DIG_CANCEL) {
+            validSequence = digOpen && digOpenKey == digKey;
+            otherOpen = digOpen && !validSequence;
+            if (validSequence) {
+                digOpen = false;
+            }
         }
         Actions.Dig d = digs[Math.min(digCount, digs.length - 1)];
         if (digCount < digs.length) {
@@ -880,7 +1061,11 @@ public final class PlayerData {
         d.ppz = prevZ;
         d.sneaking = sneaking;
         d.blockId = world.id(bx, by, bz);
-        if (action == Actions.DIG_FINISH || (action == Actions.DIG_START && clientState.latest().gameMode() == 1)) {
+        d.validSequence = validSequence;
+        d.otherOpen = otherOpen;
+        // A break the vanilla client would not have made is no prediction it can be showing: a
+        // STOP with no open dig (NoWeb / Velocity "dig" bypasses) must not hand the client air.
+        if ((action == Actions.DIG_FINISH && validSequence) || (action == Actions.DIG_START && clientState.latest().gameMode() == 1)) {
             world.predict(bx, by, bz, 0, tick + 20 + rttTicks(), sequence);
         }
         for (Check check : checks) {
@@ -893,8 +1078,24 @@ public final class PlayerData {
 
     public void handleUseItem(boolean mainHand, int sequence, float useYaw, float usePitch) {
         actionThisTick = true;
+        long now = System.nanoTime();
+        // Vanilla's handleKeybinds never calls startUseItem while the player is using an item, so
+        // a USE_ITEM while the server still runs the client's previous use (no release, no
+        // main-hand slot change, not at its natural end, no server-side inventory change) is a
+        // re-sent use: NoSlow modes do this to restart an anticheat's item-use tracking.
+        boolean repeat = useActive && !useEnded && handRaised;
+        int remaining = serverUseRemaining;
+        boolean whileUsing = repeat && remaining > rttTicks() + 4 && playerInventoryUpdateNanos < useArrivalNanos;
+        if (!repeat) {
+            // A re-sent use does not restart the server's use (startUsingItem is a no-op while
+            // using), so it must not restart the slowdown clock either.
+            useStartTick = tick;
+            useHandMain = mainHand;
+            useArrivalNanos = now;
+        }
         useActive = true;
-        useStartTick = tick;
+        useEnded = false;
+        lastUseItemTick = tick;
         Actions.Use u = uses[Math.min(useCount, uses.length - 1)];
         if (useCount < uses.length) {
             useCount++;
@@ -909,6 +1110,9 @@ public final class PlayerData {
         u.preDeltaYaw = deltaYaw;
         u.preDeltaPitch = deltaPitch;
         u.preHadRotation = lastPacketHadRotation;
+        u.whileUsing = whileUsing;
+        u.serverRemaining = remaining;
+        u.activeMainHand = useHandMain;
         for (Check check : checks) {
             if (check.enabled()) {
                 check.onPacketOrder(PacketKind.USE);
@@ -927,7 +1131,12 @@ public final class PlayerData {
         lastClientSlot = slot;
         heldSlot = slot;
         slotChangedTick = tick;
-        useActive = false;
+        if (useHandMain && slot != previous) {
+            // Server and client both stop only a main-hand use on a slot change
+            // (handleSetCarriedItem, LivingEntity.updatingUsingItem); an offhand use continues.
+            useActive = false;
+            useEnded = true;
+        }
         for (Check check : checks) {
             if (check.enabled()) {
                 check.onPacketOrder(PacketKind.SLOT);
@@ -1066,6 +1275,8 @@ public final class PlayerData {
     }
 
     public void onWorldChange() {
+        useActive = false;
+        useEnded = true;
         entities.clear();
         world.clear();
         hasPosition = false;
@@ -1125,6 +1336,9 @@ public final class PlayerData {
 
     /** WINDOW_ITEMS (full contents) for a window. */
     public void onWindowItems(int windowId, int[] types) {
+        if (windowId <= 0) {
+            playerInventoryUpdateNanos = System.nanoTime();
+        }
         if (windowId != openWindowId || windowId <= 0) {
             return;
         }
@@ -1134,6 +1348,9 @@ public final class PlayerData {
 
     /** SET_SLOT for a window. */
     public void onSetSlot(int windowId, int slot, int type) {
+        if (windowId <= 0) {
+            playerInventoryUpdateNanos = System.nanoTime();
+        }
         if (windowId == openWindowId && windowId > 0 && slot >= 0 && slot < containerSize) {
             containerItems[slot] = type;
         }
@@ -1416,6 +1633,27 @@ public final class PlayerData {
     public void refreshBukkitState(boolean exempt, String exemptReason, boolean exemptMovement, double movementSpeed,
                                    boolean serverSprinting, double blockFriction, double entityReach,
                                    double attackSpeed, int knockbackLevel, boolean handRaised, int foodLevel) {
+        refreshBukkitState(exempt, exemptReason, exemptMovement, movementSpeed, serverSprinting, blockFriction,
+                entityReach, attackSpeed, knockbackLevel, handRaised, foodLevel, 0, true, false);
+    }
+
+    /** Main thread: an elytra is in the main hand or offhand (it could be equipped by right-click). */
+    public void setElytraInHand(boolean held) {
+        if (held) {
+            elytraInHandNanos = System.nanoTime();
+        }
+    }
+
+    public void refreshBukkitState(boolean exempt, String exemptReason, boolean exemptMovement, double movementSpeed,
+                                   boolean serverSprinting, double blockFriction, double entityReach,
+                                   double attackSpeed, int knockbackLevel, boolean handRaised, int foodLevel,
+                                   int useRemaining, boolean useMainHand, boolean elytraUsable) {
+        this.serverUseRemaining = useRemaining;
+        this.serverUseMainHand = useMainHand;
+        this.elytraUsable = elytraUsable;
+        if (elytraUsable) {
+            this.elytraUsableNanos = System.nanoTime();
+        }
         this.exempt = exempt;
         this.exemptReason = exemptReason;
         this.exemptMovement = exemptMovement;
@@ -1484,7 +1722,14 @@ public final class PlayerData {
 
     /** Ticks since this player last attacked. */
     public long ticksSinceAttack() {
-        return tick - lastAttackTick;
+        return testAlwaysInCombat ? 0L : tick - lastAttackTick;
+    }
+
+    private boolean testAlwaysInCombat;
+
+    /** Offline replays of recorded human input: judge every tick as a combat tick (worst case). */
+    public void setTestAlwaysInCombat(boolean always) {
+        testAlwaysInCombat = always;
     }
 
     public boolean isSprinting() {

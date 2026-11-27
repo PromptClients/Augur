@@ -50,6 +50,16 @@ public final class PredictionResult {
     /** Best offset among hypotheses with no movement keys pressed (InventoryMove evidence). */
     public double noInputOffset;
 
+    /**
+     * A movement packet without a position (rotation or ground status only) claims the client
+     * moved less than 2e-4 since the last position it sent. How far beyond that the closest
+     * hypothesis moved (NaN if not evaluated): a positive value means no legal input keeps the
+     * player that still (a cancelled movement packet, NoFall that lands with a status packet).
+     */
+    public double noPositionOffset;
+    /** Push from overlapping entities the best hypothesis used (blocks this tick, 0 if none). */
+    public double pushUsed;
+
     // diagnostics
     public double startVx;
     public double startVy;
@@ -99,5 +109,7 @@ public final class PredictionResult {
         hypotheses = 0;
         groundReliable = false;
         noInputOffset = Double.NaN;
+        noPositionOffset = Double.NaN;
+        pushUsed = 0.0;
     }
 }

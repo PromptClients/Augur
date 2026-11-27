@@ -57,6 +57,13 @@ public final class Actions {
         public double ppz;
         public boolean sneaking;
         public int blockId;
+        /**
+         * For STOP / ABORT: the client had an open dig at this block (a START with no STOP or ABORT
+         * since). Vanilla's MultiPlayerGameMode only ever finishes or aborts its own open dig.
+         */
+        public boolean validSequence;
+        /** For STOP / ABORT without a matching dig: another block's dig was open. */
+        public boolean otherOpen;
     }
 
     /** USE_ITEM (right click in air) with the rotation the client used. */
@@ -72,6 +79,12 @@ public final class Actions {
         public double preDeltaYaw;
         public double preDeltaPitch;
         public boolean preHadRotation;
+        /** A use the vanilla client cannot send: the server still runs its previous use. */
+        public boolean whileUsing;
+        /** Server ticks left of the active use at the last tick end. */
+        public int serverRemaining;
+        /** Hand of the use that is (still) active. */
+        public boolean activeMainHand;
     }
 
     /** CLICK_WINDOW. */

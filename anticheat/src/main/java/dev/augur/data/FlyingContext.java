@@ -27,6 +27,8 @@ public final class FlyingContext {
 
     public boolean positionChanged;
     public boolean rotationChanged;
+    /** The rotation delta compares two client rotations (not the first one, not a teleport answer). */
+    public boolean rotationDeltaValid;
     public boolean onGround;
     public boolean lastOnGround;
     /** This packet is the client's answer to a server teleport; deltas are meaningless. */

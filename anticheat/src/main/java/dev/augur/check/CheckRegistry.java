@@ -19,6 +19,7 @@ import dev.augur.check.impl.movement.JumpReset;
 import dev.augur.check.impl.movement.RelaxedMovement;
 import dev.augur.check.impl.movement.Simulation;
 import dev.augur.check.impl.movement.Timer;
+import dev.augur.check.impl.movement.TimerBalance;
 import dev.augur.check.impl.movement.Velocity;
 import dev.augur.check.impl.packet.BadPackets;
 import dev.augur.check.impl.packet.EntityVisibility;
@@ -26,6 +27,7 @@ import dev.augur.check.impl.packet.PacketOrder;
 import dev.augur.check.impl.packet.SprintOrder;
 import dev.augur.check.impl.packet.WithheldTransactions;
 import dev.augur.check.impl.world.BlockInteract;
+import dev.augur.check.impl.world.DigSequence;
 import dev.augur.check.impl.world.FastBreak;
 import dev.augur.check.impl.world.FastInteract;
 import dev.augur.check.impl.world.PlaceMulti;
@@ -69,6 +71,7 @@ public final class CheckRegistry {
             new Velocity(data, config.check("velocity")),
             new JumpReset(data, config.check("jump-reset")),
             new Timer(data, config.check("timer")),
+            new TimerBalance(data, config.check("timer-balance")),
             new BoatFly(data, config.check("boatfly")),
             // packet integrity
             new BadPackets.Pitch(data, config.check("badpackets")),
@@ -81,6 +84,9 @@ public final class CheckRegistry {
             new BadPackets.Teleport(data, config.check("badpackets")),
             new BadPackets.SelfHit(data, config.check("badpackets")),
             new BadPackets.Flood(data, config.check("badpackets")),
+            new BadPackets.UseWhileUsing(data, config.check("badpackets")),
+            new BadPackets.SlotBurst(data, config.check("badpackets")),
+            new BadPackets.FallFlying(data, config.check("badpackets")),
             new EntityVisibility(data, config.check("badpackets")),
             new WithheldTransactions(data, config.check("disabler")),
             new SprintOrder(data, config.check("sprint-reset")),
@@ -97,10 +103,12 @@ public final class CheckRegistry {
             FastInteract.place(data, config.check("fastplace")),
             FastInteract.use(data, config.check("fastuse")),
             new FastBreak(data, config.check("fastbreak")),
+            new DigSequence(data, config.check("dig-sequence")),
             // inventory automation
             new Inventory.Rotate(data, config.check("inventory")),
             new Inventory.Move(data, config.check("inventory")),
             new Inventory.Action(data, config.check("inventory")),
+            new Inventory.Instant(data, config.check("inventory")),
             new Inventory.ClickSpeed(data, config.check("inventory")),
             new Inventory.AutoTotem(data, config.check("autototem")),
             new Inventory.Unseen(data, config.check("inventory")),

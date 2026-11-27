@@ -5,6 +5,7 @@ import dev.augur.config.CheckConfig;
 import dev.augur.data.Actions;
 import dev.augur.data.AttackRecord;
 import dev.augur.data.FlyingContext;
+import dev.augur.data.PacketKind;
 import dev.augur.data.PlayerData;
 import dev.augur.sim.PredictionResult;
 
@@ -92,6 +93,58 @@ public final class Inventory {
             } else {
                 streak = 0;
             }
+        }
+    }
+
+    /**
+     * A screen open for less than one client tick while the player keeps walking: a window click
+     * whose preceding tick had movement keys pressed (the engine's best hypothesis), followed by
+     * CLOSE_WINDOW for that window before the next tick. Opening a screen releases every key, and a
+     * human cannot open it, move the cursor to a slot, click and close it again inside 50 ms.
+     * "Close-swap" InventoryMove modes (close after every click so an anticheat sees the
+     * inventory as closed while moving) and silent auto-armor produce exactly this.
+     */
+    public static final class Instant extends Check {
+        private boolean inputLastTick;
+        private int pendingWindow = Integer.MIN_VALUE;
+
+        public Instant(PlayerData data, CheckConfig config) {
+            super(data, "Inventory", "Instant", config, 3.0, 0.05);
+        }
+
+        @Override
+        public void onPrediction(PredictionResult r, FlyingContext c) {
+            inputLastTick = r.predicted && r.offset <= r.threshold && r.input.hasMovementInput()
+                    && !r.horizontalCollision && c.validDelta && Math.hypot(c.dx, c.dz) >= 0.05
+                    && (Double.isNaN(r.noInputOffset) || r.noInputOffset > r.threshold * 2.0 + 1.0E-3);
+        }
+
+        @Override
+        public void onPacketOrder(int kind) {
+            if (kind == PacketKind.FLYING || kind == PacketKind.TELEPORT_FLYING) {
+                pendingWindow = Integer.MIN_VALUE;
+            }
+        }
+
+        @Override
+        public void onClick(Actions.Click c) {
+            if (inputLastTick && !data.isExempt()) {
+                pendingWindow = c.windowId;
+            }
+        }
+
+        @Override
+        public void onCloseWindow(int windowId) {
+            if (pendingWindow != Integer.MIN_VALUE && windowId == pendingWindow) {
+                pendingWindow = Integer.MIN_VALUE;
+                flag(1.0, json.begin().put("window", windowId).end());
+            }
+        }
+
+        @Override
+        public void onReset() {
+            inputLastTick = false;
+            pendingWindow = Integer.MIN_VALUE;
         }
     }
 

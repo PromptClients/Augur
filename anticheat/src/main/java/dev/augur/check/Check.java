@@ -121,6 +121,14 @@ public abstract class Check {
     public void onEntityAction(int action, boolean duplicate) {
     }
 
+    /**
+     * START_FALL_FLYING from the client. {@code elytraPossible}: the client could know of a usable
+     * elytra in its chest slot; {@code grounded}: its last movement packet reported onGround;
+     * {@code repeat}: it also sent one in this or the previous tick.
+     */
+    public void onStartFallFlying(boolean elytraPossible, boolean grounded, boolean repeat) {
+    }
+
     /** PLAYER_ABILITIES from the client. */
     public void onAbilities(boolean flying) {
     }

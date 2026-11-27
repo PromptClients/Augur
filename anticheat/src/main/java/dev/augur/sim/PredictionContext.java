@@ -71,8 +71,32 @@ public final class PredictionContext {
 
     /** The client may have ticked without sending a packet since the last movement packet. */
     public boolean skippedTicksPossible;
-    /** Another entity overlaps the player and may push it (up to 0.05/tick). */
+    /** Another player's hitbox may overlap ours (diagnostic; the pushes themselves are below). */
     public boolean pushPossible;
+
+    /**
+     * Candidate entity pushes for this tick (blocks/tick added to the start velocity), from
+     * vanilla's {@code Entity.push(Entity)} against the possible interpolated positions of each
+     * overlapping player, once or twice (the local player's and the remote player's aiStep).
+     */
+    public static final int MAX_PUSHES = 16;
+    public final double[] pushX = new double[MAX_PUSHES];
+    public final double[] pushZ = new double[MAX_PUSHES];
+    public int pushCount;
+
+    public void addPush(double px, double pz) {
+        if (pushCount >= MAX_PUSHES || (Math.abs(px) < 1.0E-7 && Math.abs(pz) < 1.0E-7)) {
+            return;
+        }
+        for (int i = 0; i < pushCount; i++) {
+            if (Math.abs(pushX[i] - px) < 1.0E-6 && Math.abs(pushZ[i] - pz) < 1.0E-6) {
+                return;
+            }
+        }
+        pushX[pushCount] = px;
+        pushZ[pushCount] = pz;
+        pushCount++;
+    }
     /** Evaluate the no-movement-keys hypotheses fully (an inventory screen may be open). */
     public boolean needNoInputOffset;
 
@@ -101,6 +125,7 @@ public final class PredictionContext {
         attackSlowdownMin = 0;
         skippedTicksPossible = false;
         pushPossible = false;
+        pushCount = 0;
         needNoInputOffset = false;
         useItemPossible = false;
         useItemCertain = false;

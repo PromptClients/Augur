@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "dev.augur"
-version = "0.1.0"
+version = "0.3.0"
 
 java {
     toolchain {
@@ -39,6 +39,9 @@ tasks.withType<JavaCompile>().configureEach {
 
 tasks.test {
     useJUnitPlatform()
+    // Offline replay of recorded human input (skipped unless set): -Daugur.humanReplay=<dir>
+    System.getProperty("augur.humanReplay")?.let { systemProperty("augur.humanReplay", it) }
+    maxHeapSize = "2g"
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

@@ -50,6 +50,13 @@ public final class PredictionEngine {
     private final PredictionResult result = new PredictionResult();
     private final double threshold;
     private boolean legacyCollision = true;
+    /** Extra tolerance on ticks explained with an entity push (interpolation uncertainty of the pusher). */
+    private double pushTolerance = 0.01;
+    /** Push added to every trial's start velocity during the push pass. */
+    private double pushVX;
+    private double pushVZ;
+    private final SimState pushBest = new SimState();
+    private final TickInput pushInput = new TickInput();
 
     private boolean initialised;
     private int grace;
@@ -78,8 +85,15 @@ public final class PredictionEngine {
     private final int[] stuckCount = new int[2];
     private boolean anyStuck;
 
+    /** Vanilla LocalPlayer.sendPosition: a position is sent once it moved more than 2e-4. */
+    static final double NO_POSITION_EPSILON = 2.0E-4;
+
     public PredictionEngine(double threshold) {
         this.threshold = threshold;
+    }
+
+    public void setPushTolerance(double tolerance) {
+        this.pushTolerance = tolerance;
     }
 
     /** Also accept pre-1.21 collision rules (ViaVersion legacy clients, prismarine-based clients). */
@@ -103,6 +117,8 @@ public final class PredictionEngine {
     public PredictionResult process(PredictionContext c) {
         PredictionResult r = result;
         r.clear();
+        pushVX = 0.0;
+        pushVZ = 0.0;
         r.threshold = threshold;
         r.reportedOnGround = c.onGround;
         r.actualX = c.positionChanged ? c.x - state.x : 0.0;
@@ -282,7 +298,74 @@ public final class PredictionEngine {
             }
         }
         r.pushPossible = c.pushPossible;
-        double limit = threshold + (c.pushPossible ? 0.1 : 0.0) + (c.skippedTicksPossible ? 2.0E-4 : 0.0);
+        double pushSlack = 0.0;
+        if (c.positionChanged && strict > threshold && c.pushCount > 0) {
+            // Entity push (vanilla Entity.push): retry the whole search with each candidate push in
+            // the start velocity, so input choice, friction and collisions see it exactly. A push
+            // only ever points away from the other player's centre and is at most ~0.07 per
+            // application, so speed added along the look direction near players stays visible.
+            strictBest.copyFrom(best);
+            strictInput.copyFrom(bestInput);
+            int v0 = bestVelocity;
+            boolean k0 = bestSkipped;
+            CollisionSpace s0 = bestSpace;
+            boolean g0 = bestGlide;
+            int b0 = bestBoosts;
+            double n0 = strictNoInput;
+            double found = strict;
+            int foundIndex = -1;
+            int fv = v0;
+            boolean fk = k0;
+            CollisionSpace fs = s0;
+            boolean fg = g0;
+            int fb = b0;
+            for (int pi = 0; pi < c.pushCount && found > 1.0E-6; pi++) {
+                pushVX = c.pushX[pi];
+                pushVZ = c.pushZ[pi];
+                double off = search(c, twoViews);
+                if (off < found) {
+                    found = off;
+                    foundIndex = pi;
+                    pushBest.copyFrom(best);
+                    pushInput.copyFrom(bestInput);
+                    fv = bestVelocity;
+                    fk = bestSkipped;
+                    fs = bestSpace;
+                    fg = bestGlide;
+                    fb = bestBoosts;
+                    strictNoInput = Math.min(strictNoInput, bestNoInput);
+                }
+            }
+            if (foundIndex >= 0) {
+                pushVX = c.pushX[foundIndex];
+                pushVZ = c.pushZ[foundIndex];
+                best.copyFrom(pushBest);
+                bestInput.copyFrom(pushInput);
+                bestVelocity = fv;
+                bestSkipped = fk;
+                bestSpace = fs;
+                bestGlide = fg;
+                bestBoosts = fb;
+                bestOffset = found;
+                strict = found;
+                pushSlack = pushTolerance;
+                r.pushUsed = Math.hypot(pushVX, pushVZ);
+            } else {
+                pushVX = 0.0;
+                pushVZ = 0.0;
+                best.copyFrom(strictBest);
+                bestInput.copyFrom(strictInput);
+                bestVelocity = v0;
+                bestSkipped = k0;
+                bestSpace = s0;
+                bestGlide = g0;
+                bestBoosts = b0;
+                bestOffset = strict;
+                strictNoInput = n0;
+            }
+        }
+        double limit = threshold + pushSlack + (c.skippedTicksPossible ? 2.0E-4 : 0.0);
+        r.threshold = threshold + pushSlack;
 
         boolean relaxedFits = false;
         if (c.positionChanged && strict > limit) {
@@ -387,8 +470,17 @@ public final class PredictionEngine {
         r.predictedZ = best.z - state.z;
 
         if (!c.positionChanged) {
-            // Rotation / ground-only packet: the client moved less than 2e-4 since its last
-            // position. Advance velocity with the best hypothesis but keep the known position.
+            // Rotation / ground-only packet: vanilla's sendPosition omits the position only when
+            // the player is within 2e-4 of the last position it sent. The search aimed at that
+            // known position, so the best hypothesis' offset is how far the stillest legal tick
+            // moves; beyond 2e-4 (+ tolerance) the packet is a lie (cancelled movement, NoFall
+            // landing with a status packet). Advance velocity but keep the known position.
+            if (grace == 0) {
+                r.noPositionOffset = Math.max(0.0, bestOffset - NO_POSITION_EPSILON);
+                r.offsetX = state.x - best.x;
+                r.offsetY = state.y - best.y;
+                r.offsetZ = state.z - best.z;
+            }
             double ox = state.x;
             double oy = state.y;
             double oz = state.z;
@@ -511,6 +603,8 @@ public final class PredictionEngine {
                                     hypotheses++;
                                     trial.copyFrom(state);
                                     applyVelocity(c, p, vi);
+                                    trial.vx += pushVX;
+                                    trial.vz += pushVZ;
                                     sim.glideTick(trial, input, p, cs, h, c.pitch, bi, c.prevYaw, c.prevPitch);
                                     double dx = trial.x - tx;
                                     double dy = trial.y - ty;
@@ -720,6 +814,8 @@ public final class PredictionEngine {
         } else if (vi >= 0) {
             applyOne(c, vi);
         }
+        trial.vx += pushVX;
+        trial.vz += pushVZ;
         double h = heightOverride > 0.0 ? heightOverride : (crouch ? Simulator.HEIGHT_CROUCHING : Simulator.HEIGHT_STANDING);
         sim.tick(trial, input, p, cs, h);
         double dx = trial.x - tx;

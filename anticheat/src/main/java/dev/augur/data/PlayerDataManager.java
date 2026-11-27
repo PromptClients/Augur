@@ -106,7 +106,12 @@ public final class PlayerDataManager {
                     attackSpeed != null ? attackSpeed.getValue() : 4.0,
                     knockback,
                     p.isHandRaised(),
-                    p.getFoodLevel());
+                    p.getFoodLevel(),
+                    p.hasActiveItem() ? p.getActiveItemRemainingTime() : 0,
+                    p.getActiveItemHand() != org.bukkit.inventory.EquipmentSlot.OFF_HAND,
+                    elytraUsable(p.getInventory().getChestplate()));
+            data.setElytraInHand(hand.getType() == Material.ELYTRA
+                    || p.getInventory().getItemInOffHand().getType() == Material.ELYTRA);
             data.sendTransaction();
             if (p.hasCooldown(Material.SHIELD)) {
                 data.shieldCooldownTick = Bukkit.getCurrentTick();
@@ -123,6 +128,15 @@ public final class PlayerDataManager {
                 Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd.startsWith("/") ? cmd.substring(1) : cmd);
             }
         }
+    }
+
+    /** ElytraItem.isFlyEnabled: an elytra with at least two durability points left. */
+    private static boolean elytraUsable(ItemStack chest) {
+        if (chest == null || chest.getType() != Material.ELYTRA) {
+            return false;
+        }
+        int damage = chest.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable d ? d.getDamage() : 0;
+        return damage < chest.getType().getMaxDurability() - 1;
     }
 
     private static double frictionBelow(Location loc) {

@@ -27,6 +27,13 @@ import dev.augur.util.OnlineRegression;
  * exponentially forgotten sufficient statistics (~20 s memory) and flagged when {@code R0} is both
  * large and statistically significant.</p>
  *
+ * <p>Under latency the server's estimate of which target frame the client rendered is uncertain
+ * by about a tick, which smears an assist's same-tick response into lag 1. Human visuomotor delay
+ * (3+ ticks) leaves lag 1 empty too, so the early response {@code R0 + R1} (both within 50 ms) is a
+ * second verdict when a real same-tick component is present too ({@code R0 >= 0.3}): in the
+ * harness, legit sessions reach ~0.71 on it only with R0 below 0.3, while a strong assist sits at
+ * 0.86 or more with R0 above 0.5.</p>
+ *
  * <p>Optionally ({@code exclude-knockback}) target motion right after the target was knocked back
  * is excluded: a hit pushes the target along the attacker's own aim, so that motion is partly a
  * consequence of the rotation rather than a stimulus for it. It costs a lot of samples against
@@ -49,6 +56,10 @@ public final class AimSmooth extends Check {
     private final int evaluateEvery;
     private final double minSamples;
     private final double minResponse;
+    private final double minEarlyResponse;
+    private final double minEarlyR0;
+    private static final int[] EARLY_IDX = {IDX_E, IDX_WT0, IDX_WT0 + 1};
+    private static final double[] EARLY_W = {2.0, 1.0, 1.0};
     private final double minT;
     private final double maxError;
     private final double maxVelocity;
@@ -84,6 +95,8 @@ public final class AimSmooth extends Check {
         this.evaluateEvery = config.getInt("evaluate-every", 40);
         this.minSamples = config.getDouble("min-samples", 200);
         this.minResponse = config.getDouble("min-response", 0.45);
+        this.minEarlyResponse = config.getDouble("min-early-response", 0.75);
+        this.minEarlyR0 = config.getDouble("min-early-r0", 0.3);
         this.minT = config.getDouble("min-t", 3.0);
         this.midpoint = config.getBoolean("view-midpoint", false);
         this.maxError = config.getDouble("max-error", 25.0);
@@ -213,7 +226,11 @@ public final class AimSmooth extends Check {
         double self0 = regression.coefficient(IDX_E) + regression.coefficient(IDX_WS0);
         double smoothness = sumAbsVel > 0.0 ? sumAbsAccel / sumAbsVel : Double.NaN;
         double microRate = attacksSeen > 0 ? (double) microCorrections / attacksSeen : Double.NaN;
-        boolean verdict = r0 >= minResponse && t >= minT;
+        double early = r0 + r1;
+        double seEarly = regression.standardErrorOfCombination(EARLY_IDX, EARLY_W);
+        double tEarly = seEarly > 0.0 ? early / seEarly : 0.0;
+        boolean verdict = (r0 >= minResponse && t >= minT)
+                || (early >= minEarlyResponse && r0 >= minEarlyR0 && tEarly >= minT);
 
         if (telemetryEnabled()) {
             telemetry(json.begin()
@@ -221,6 +238,8 @@ public final class AimSmooth extends Check {
                     .put("t", t, 2)
                     .put("r1", r1, 3)
                     .put("r4", r4, 3)
+                    .put("early", early, 3)
+                    .put("tEarly", tEarly, 2)
                     .put("self0", self0, 3)
                     .put("samples", n, 0)
                     .put("knockbackExcluded", excluded)
@@ -233,6 +252,8 @@ public final class AimSmooth extends Check {
             flag(1.0, json.begin()
                     .put("response", r0, 3)
                     .put("t", t, 2)
+                    .put("early", early, 3)
+                    .put("tEarly", tEarly, 2)
                     .put("delayedResponse", r4, 3)
                     .put("samples", n, 0)
                     .put("smoothness", smoothness, 3)
