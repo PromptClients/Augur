@@ -39,12 +39,15 @@ Each release lists the harness results it was validated with. The full scorecard
   counts against answer arrival times, median-smoothed. A vanilla frame stall (a batch of answers,
   then its catch-up ticks in the very next interval) is credited up to 10 ticks; a burst anywhere
   else is not.
-- Engine: **exact vanilla entity push** (`Entity.push`, both aiSteps, interpolation views of this
-  and the previous tick), searched like a velocity hypothesis.
+- Engine: **exact vanilla entity push** (`Entity.push`, both aiSteps, both interpolation bounds of
+  this and the previous tick plus the closest point between them), searched like a velocity
+  hypothesis.
 - Engine: **packets without a position are verified** (the stillest legal tick must stay within
   vanilla's 2e-4), so status-packet NoFall landings are Simulation/Offset `no-position`.
 - Aim/Smooth: second verdict on the response within 50 ms (lag 0 + lag 1, with a real lag-0
-  component), for assists whose same-tick response latency smears into the next tick.
+  component), for assists whose same-tick response latency smears into the next tick. Both
+  verdicts now need a positive 200 ms response (real tracking has one; a legit bot in water
+  produced a coupling artifact without it).
 - Harness: 14 profiles, 12 techniques plus 2 legit counterparts. `collidespeed`, `velocity_dig`,
   `noslow_reuse`, `noslow_switch`, `nofall_status`, `noweb_dig`, `rebreak`, `elytra_spam`,
   `tickbase`, `invmove_swap`, `criticals_packet`, `clicker_lognormal` (research only, not gated);
@@ -69,6 +72,8 @@ Each release lists the harness results it was validated with. The full scorecard
   slot holds a usable elytra.
 
 ### Fixed
+- Backtrack/Stale counted every attack of a catch-up burst (several ticks of attacks arriving
+  together after a stall); attacks within 100 ms now count once.
 - BadPackets/DuplicateRotation flagged the first rotation packet of a session (found by the
   real-player replay).
 - The fastplace bot's detection could exceed 30 s when its crosshair missed a block for a tick.

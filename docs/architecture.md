@@ -100,8 +100,9 @@ against it. The details matter at 1e-9 precision:
   ticks;
 - **entity pushes** (`Entity.push`): every player whose hitbox may intersect ours pushes us away
   from its centre by `0.05 * d / sqrt(m) * min(1, 1/sqrt(m))` per application. Our own `aiStep`
-  and the other player's both apply it, using its interpolation views of this tick and the
-  previous one. A push only enters the search when the tick is otherwise unexplained, then the
+  and the other player's both apply it. Candidate positions are both interpolation bounds of this
+  tick and the previous one, plus the point between them closest to us (a player brushing past
+  can overlap in between while both bounds are outside the box). A push only enters the search when the tick is otherwise unexplained, then the
   whole search reruns with each candidate in the start velocity. Before 0.3.0 any player within
   0.65 blocks bought 0.1 b/t of tolerance in every direction, which "collide" speed modes
   exploited;

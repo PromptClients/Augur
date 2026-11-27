@@ -26,7 +26,11 @@ them beat or weakened Augur 0.2.0:
   `Entity.push`, read from the server jar's bytecode: away from the other player, at most ~0.07
   per application, applied by both players' `aiStep`. A first version computed the push from the
   *new* position instead of the start-of-tick position, and the unit test caught it. A legit bot
-  that fights body to body (`legit_crowd`) now gets real vanilla pushes and stays clean.
+  that fights body to body (`legit_crowd`) gets real vanilla pushes and stays clean. The first
+  full run still flagged two legit opponents, and legit Simulation offsets had doubled. The cause
+  was players *brushing past* each other: both of Augur's interpolation bounds were outside the
+  0.6 overlap while the client's real view between them overlapped. Adding the segment's closest
+  point as a candidate brought the offsets back to the 0.2.0 level.
 - **NoSlow "re-use"** re-sends USE_ITEM every two ticks. Each one restarted Augur's item-use
   clock, so NoSlow never became certain. **NoSlow "slot switch"** spams slot changes during an
   *offhand* use. Augur ended the use on any slot change, but vanilla only ends main-hand uses.

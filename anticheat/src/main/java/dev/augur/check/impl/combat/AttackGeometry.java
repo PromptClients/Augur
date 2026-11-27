@@ -129,6 +129,13 @@ public final class AttackGeometry {
      * i.e. it held back entity packets while still answering pings.
      */
     public static final class Backtrack extends Base {
+        /**
+         * Attacks arriving within this span count once: a client catching up after a stall sends
+         * several ticks' attacks together, all aimed at the same frozen view.
+         */
+        private static final long BURST_NANOS = 100_000_000L;
+        private long lastFlagNanos = Long.MIN_VALUE / 2;
+
         public Backtrack(PlayerData data, CheckConfig config) {
             super(data, "Backtrack", "Stale", config, 3.0);
         }
@@ -167,7 +174,8 @@ public final class AttackGeometry {
                 return;
             }
             int back = olderHit(this, a, c, data);
-            if (back > 0) {
+            if (back > 0 && a.nanos - lastFlagNanos >= BURST_NANOS) {
+                lastFlagNanos = a.nanos;
                 flag(back >= 4 ? 1.0 : 0.5, json.begin().put("snapshotsBack", back).end());
             }
         }

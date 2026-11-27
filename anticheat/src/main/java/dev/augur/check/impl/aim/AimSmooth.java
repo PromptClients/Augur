@@ -58,6 +58,7 @@ public final class AimSmooth extends Check {
     private final double minResponse;
     private final double minEarlyResponse;
     private final double minEarlyR0;
+    private final double minDelayed;
     private static final int[] EARLY_IDX = {IDX_E, IDX_WT0, IDX_WT0 + 1};
     private static final double[] EARLY_W = {2.0, 1.0, 1.0};
     private final double minT;
@@ -97,6 +98,7 @@ public final class AimSmooth extends Check {
         this.minResponse = config.getDouble("min-response", 0.45);
         this.minEarlyResponse = config.getDouble("min-early-response", 0.75);
         this.minEarlyR0 = config.getDouble("min-early-r0", 0.3);
+        this.minDelayed = config.getDouble("min-delayed-response", 0.2);
         this.minT = config.getDouble("min-t", 3.0);
         this.midpoint = config.getBoolean("view-midpoint", false);
         this.maxError = config.getDouble("max-error", 25.0);
@@ -229,8 +231,12 @@ public final class AimSmooth extends Check {
         double early = r0 + r1;
         double seEarly = regression.standardErrorOfCombination(EARLY_IDX, EARLY_W);
         double tEarly = seEarly > 0.0 ? early / seEarly : 0.0;
-        boolean verdict = (r0 >= minResponse && t >= minT)
-                || (early >= minEarlyResponse && r0 >= minEarlyR0 && tEarly >= minT);
+        // Real tracking, human or assisted, still responds after 200 ms (lag 4). A large same-tick
+        // "response" without that is coupling (e.g. self-motion the model attributes to the
+        // target), not aim.
+        boolean tracking = r4 >= minDelayed;
+        boolean verdict = tracking && ((r0 >= minResponse && t >= minT)
+                || (early >= minEarlyResponse && r0 >= minEarlyR0 && tEarly >= minT));
 
         if (telemetryEnabled()) {
             telemetry(json.begin()

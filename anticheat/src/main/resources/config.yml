@@ -73,6 +73,10 @@ checks:
     # R0 < 0.3; strong assist >= 0.86 with R0 >= 0.5. Both conditions are required.
     min-early-response: 0.75
     min-early-r0: 0.3
+    # Both verdicts also need a positive response at 200 ms (lag 4): real tracking (human or
+    # assisted) has one. Harness: strong assist >= 0.44; a legit bot in water reached a lag-0
+    # value of 0.57 with -0.17 at 200 ms (coupling, not aim).
+    min-delayed-response: 0.2
     min-t: 3.0
 
   aim-linear:

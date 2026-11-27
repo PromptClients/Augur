@@ -23,14 +23,14 @@ Augur 0.3.0 registers 69 checks per player. Thresholds live in `anticheat/src/ma
 
 | check | what it catches |
 |---|---|
-| Aim/Smooth | Aim assist through reaction latency: the immediate (lag-0) rotation response to target motion. Humans have ~150–250 ms of visuomotor delay; an assist responds in the same tick. A second verdict uses the response within 50 ms (lag 0 + lag 1), because latency smears an assist's response by about a tick. |
+| Aim/Smooth | Aim assist through reaction latency: the immediate (lag-0) rotation response to target motion. Humans have ~150–250 ms of visuomotor delay; an assist responds in the same tick. A second verdict uses the response within 50 ms (lag 0 + lag 1), because latency smears an assist's response by about a tick. Both verdicts need a positive response at 200 ms too: real tracking has one, coupling artifacts do not. |
 | Aim/Snap | Silent aim in both alignments: a large rotation into the attack that snaps straight back, with an accuracy spike or a GCD break. |
 | Aim/Sensitivity, Aim/Linear | Rotations off the recovered mouse-sensitivity grid; zero-pitch sweeps and constant steps. |
 | AutoClicker/Distribution | Randomised clickers: no double-clicks or hesitations, platykurtic tick intervals, near-quantisation-floor variance. |
 | TriggerBot/Latency | Crosshair-entry latency of attacks (from the exact view ray per tick) plus the miss-swing rate. Humans react in 3–5 ticks or spam at air; a trigger fires in 0–1 ticks and never misses. |
 | Reach/A | Transaction-compensated interpolated-hitbox ray trace, > 3.00 + 0.05. |
 | Hitbox/Aim | No possible view ray (exact tick rotation, eye on the interpolation segment) intersects any hitbox the client could have been rendering. |
-| Backtrack/Stale | The attack misses every acknowledged hitbox but hits a *few snapshots older* one: the client delayed entity updates while still answering pings. |
+| Backtrack/Stale | The attack misses every acknowledged hitbox but hits a *few snapshots older* one: the client delayed entity updates while still answering pings. Attacks arriving within 100 ms count once (a stalled client catches up several ticks of attacks against one frozen view). |
 | WallHit/Blocks | Every view ray reaching the target hits a block outline first (in both client-world views; cobwebs count, as in vanilla's pick). |
 | MultiAura/Targets | Two different entities attacked in one client tick. |
 | NoSwing/Attack | An attack not followed by its arm swing in the same tick. |
