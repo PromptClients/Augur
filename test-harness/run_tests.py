@@ -56,7 +56,13 @@ DEFAULT_PROFILES = ["legit", "legit_timed", "reach", "aimassist", "aimassist_str
                     "legit_build", "scaffold", "surround", "fastplace", "fastbreak",
                     "legit_crystal", "crystalaura", "legit_shield", "autoblock",
                     "legit_web", "noweb", "legit_water", "jesus", "legit_loot", "stealer",
-                    "legit_wtap", "sprintreset", "pingspoof", "legit_elytra", "elytrafly"]
+                    "legit_wtap", "sprintreset", "pingspoof", "legit_elytra", "elytrafly",
+                    # techniques from open-source clients' bypass modes (docs/research)
+                    "legit_crowd", "collidespeed", "velocity_dig", "noslow_reuse", "noslow_switch",
+                    "legit_fall", "nofall_status", "noweb_dig", "rebreak", "elytra_spam", "tickbase",
+                    "invmove_swap", "criticals_packet"]
+# Run on request only (not part of the pass/fail gate): techniques Augur does not separate reliably.
+RESEARCH_PROFILES = ["clicker_lognormal", "jumpreset"]
 IS_WINDOWS = os.name == "nt"
 
 

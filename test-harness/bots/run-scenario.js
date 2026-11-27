@@ -255,9 +255,10 @@ async function main () {
     if (s % 10 === 1) {
       // Elytra bots: launch from 30 blocks up (they glide back down, land, and launch again).
       for (const p of pairs) {
-        if (p.profile.task === 'elytra') {
+        if (p.profile.task === 'elytra' || p.profile.drop) {
           const { x, z } = p.arena
-          await rcon.command(`tp ${p.subject.name} ${x - 2} ${groundY + 30} ${z}`)
+          const up = p.profile.drop || 30
+          await rcon.command(`tp ${p.subject.name} ${x - 2} ${groundY + up} ${z}`)
         }
       }
     }

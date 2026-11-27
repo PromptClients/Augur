@@ -7,7 +7,7 @@ const { Vec3 } = require('vec3')
 const { MouseRotation } = require('./mouse')
 const { TargetView } = require('./target-view')
 const { HumanAim, BezierAimAssist } = require('./aim')
-const { HumanClicker, RandomizedClicker } = require('./clicker')
+const { HumanClicker, RandomizedClicker, LogNormalClicker } = require('./clicker')
 const { Tasks } = require('./tasks')
 
 const EYE = 1.62
@@ -77,6 +77,16 @@ class CombatBot {
     this.arenaInfo = null        // arena extras (chest position, ...)
     this.wtapTicks = 0
     this.usingItem = false
+    // technique switches (see profiles.js / docs/research/open-source-clients.md)
+    this.balance = 0             // tick-base: banked ticks
+    this.tbCounter = 0
+    this.velDigPending = false   // velocity "dig" bypass: duplicates + STOP next tick
+    this.digSeq = 5000
+    this.airTopY = null          // highest point of the current fall (status-packet NoFall)
+    this.statusLandPending = false
+    this.forceJump = false
+    this.critTicks = 0
+    this.critPrevY = null
 
     const hp = profile.humanAim || {}
     this.humanAim = new HumanAim(rng, hp)
@@ -84,7 +94,9 @@ class CombatBot {
     this.assist = profile.aim === 'assist' ? new BezierAimAssist(rng, profile.assist) : null
     this.clicker = profile.clicker === 'random'
       ? new RandomizedClicker(rng, { minCps: profile.cps[0], maxCps: profile.cps[1] })
-      : new HumanClicker(rng, profile.clickerOptions)
+      : profile.clicker === 'lognormal'
+        ? new LogNormalClicker(rng, { minCps: profile.cps[0], maxCps: profile.cps[1] })
+        : new HumanClicker(rng, profile.clickerOptions)
     this.aimHeight = rng.uniform(1.05, 1.5)
     this.aimOffsetX = rng.gaussian(0, 0.08)
     this.aimOffsetZ = rng.gaussian(0, 0.08)
@@ -172,16 +184,41 @@ class CombatBot {
     const simulate = physics.simulatePlayer.bind(physics)
     physics.simulatePlayer = (state, world) => {
       this.controlRef = state.control
+      if (this.active && this.cheat.tickBase && this._tickBaseSkip(state)) {
+        // Tick base charging: this client tick never happens (a slowed game timer). Nothing moves
+        // and nothing is sent; pings are still answered on time.
+        this.stats.cheatTicks++
+        return state
+      }
+      // Vanilla Entity.push: once from our own aiStep (the target as rendered last tick) ...
+      const pushA = this.active ? this._pushVector(state.pos) : null
       try {
         this._preTick(state)
       } catch (e) {
         this.log(`${this.name} tick error: ${e.stack}`)
       }
+      if (this.active) {
+        // ... and once from the other player's aiStep (after this tick's interpolation step).
+        const pushB = this._pushVector(state.pos)
+        for (const p of [pushA, pushB]) {
+          if (p) {
+            state.vel.x += p.x
+            state.vel.z += p.z
+          }
+        }
+        if (this.cheat.collideSpeed) this._collideBoost(state)
+        if (this.cheat.elytraSpam && !state.onGround) {
+          // START_FALL_FLYING before the movement packet (and again after it), without an elytra.
+          this._write('entity_action', { entityId: this.bot.entity.id, actionId: 8, jumpBoost: 0 })
+          this.stats.cheatTicks++
+        }
+      }
       const before = state.pos.clone()
-      if (this.active && this.cheat.noWeb && state.isInWeb) {
+      if (this.active && (this.cheat.noWeb || this.cheat.noWebDig) && state.isInWeb) {
         // NoWeb: ignore the cobweb multiplier the last tick left behind.
         state.isInWeb = false
         this.stats.cheatTicks++
+        if (this.cheat.noWebDig) this._webDigSpam(state)
       }
       // Vanilla scales movement impulses by 0.2 while an item is in use (prismarine does not);
       // reuse prismarine's sneak multiplier for that one step (arenas without edges).
@@ -202,10 +239,99 @@ class CombatBot {
       }
       try {
         this._tamperMovement(state, world, before, simulate)
+        if (this.active) this._afterSimulate(state, before)
       } catch (e) {
         this.log(`${this.name} tamper error: ${e.stack}`)
       }
       return result
+    }
+  }
+
+  /** Push on us from the opponent as this client renders it (vanilla Entity.push), or null. */
+  _pushVector (pos) {
+    const v = this.view
+    if (!v.initialised) return null
+    let dx = v.x - pos.x
+    let dz = v.z - pos.z
+    if (Math.abs(dx) >= 0.6 || Math.abs(dz) >= 0.6 || v.y >= pos.y + 1.8 || v.y + 1.8 <= pos.y) return null
+    let m = Math.max(Math.abs(dx), Math.abs(dz))
+    if (m < Math.fround(0.01)) return null
+    m = Math.sqrt(m)
+    dx /= m
+    dz /= m
+    const g = Math.min(1, 1 / m)
+    return { x: -dx * g * 0.05000000074505806, z: -dz * g * 0.05000000074505806 }
+  }
+
+  /** "Collide" speed: 0.08 b/t per entity within a 0.5-inflated box, along the look direction. */
+  _collideBoost (state) {
+    const c = state.control
+    if (!(c.forward || c.back || c.left || c.right)) return
+    const v = this.view
+    if (!v.initialised) return
+    const reach = 0.3 + 0.5 + 0.3
+    if (Math.abs(v.x - state.pos.x) < reach && Math.abs(v.z - state.pos.z) < reach && Math.abs(v.y - state.pos.y) < 1.8 + 1.0) {
+      const l = geo.lookVector(this.sendYaw, 0)
+      state.vel.x += l.x * 0.08
+      state.vel.z += l.z * 0.08
+      this.stats.cheatTicks++
+    }
+  }
+
+  /** NoWeb "dig" mode: START + ABORT + STOP on the cobweb every tick it touches one. */
+  _webDigSpam (state) {
+    for (const dy of [0, 1]) {
+      const pos = new Vec3(Math.floor(state.pos.x), Math.floor(state.pos.y) + dy, Math.floor(state.pos.z))
+      const b = this.bot.blockAt(pos)
+      if (b && b.name === 'cobweb') {
+        const loc = { x: pos.x, y: pos.y, z: pos.z }
+        this._write('block_dig', { status: 0, location: loc, face: 0, sequence: ++this.digSeq })
+        this._write('block_dig', { status: 1, location: loc, face: 0, sequence: 0 })
+        this._write('block_dig', { status: 2, location: loc, face: 0, sequence: ++this.digSeq })
+        return
+      }
+    }
+  }
+
+  _oppDistance (pos) {
+    const v = this.view
+    if (!v.initialised) return Infinity
+    return Math.hypot(v.x - pos.x, v.z - pos.z)
+  }
+
+  /** Tick base: skip every 10th tick (0.9x) while the opponent is near but out of reach. */
+  _tickBaseSkip (state) {
+    const d = this._oppDistance(state.pos)
+    const max = this.cheat.tickBase.max || 3
+    if (d > 3.4 && d < 8 && this.balance < max && ++this.tbCounter % 10 === 0) {
+      this.balance++
+      return true
+    }
+    return false
+  }
+
+  /** Landing / air effects that act on the physics result. */
+  _afterSimulate (state, before) {
+    const c = this.cheat
+    if (c.elytraSpam && !state.onGround) {
+      // Glide-like slow descent the client claims elytra physics for.
+      if (state.pos.y - before.y < -0.15) {
+        state.pos.y = before.y - 0.15
+        state.vel.y = -0.15
+      }
+      this._write('entity_action', { entityId: this.bot.entity.id, actionId: 8, jumpBoost: 0 })
+    }
+    if (!state.onGround) {
+      this.airTopY = this.airTopY === null ? Math.max(before.y, state.pos.y) : Math.max(this.airTopY, state.pos.y)
+    } else {
+      if (c.noFallStatus && this.airTopY !== null && this.airTopY - state.pos.y >= 2.5) {
+        // NoFall (status packet): the landing tick's movement packet becomes a ground-status
+        // packet without a position, then jump off the landing spot next tick.
+        this.statusLandPending = true
+        this.forceJump = true
+        this.stats.cheatTicks++
+      }
+      this.airTopY = null
     }
   }
 
@@ -241,6 +367,23 @@ class CombatBot {
         params = Object.assign({}, params, { onGround: true, flags: { onGround: true } })
         this.stats.cheatTicks++
       }
+      if (this.active && this.cheat.critRewound && (name === 'position' || name === 'position_look' || name === 'look' || name === 'flying') && this.bot.entity) {
+        // Packet criticals ("rewound" style): after two ground ticks, report tiny hops of
+        // +0.003 then about +0.001 with onGround=false while actually standing.
+        const hasPos = name === 'position' || name === 'position_look'
+        const y = hasPos ? params.y : this.critPrevY
+        this.critTicks = this.bot.entity.onGround && this.critPrevY !== null && y <= this.critPrevY ? this.critTicks + 1 : 0
+        if (hasPos) this.critPrevY = params.y
+        if (this.critTicks >= 2) {
+          params = Object.assign({}, params, { onGround: false, flags: { onGround: false } })
+          if (hasPos) params.y += this.critTicks === 2 ? 0.003 : Math.max(0, 0.001 - 1e-10 * this.critTicks)
+          this.stats.cheatTicks++
+        }
+      }
+      if (this.statusLandPending && (name === 'position' || name === 'position_look')) {
+        this.statusLandPending = false
+        return write('flying', { onGround: true, flags: { onGround: true } })
+      }
       if (name === 'position' || name === 'position_look') {
         this.lastSentPos = { x: params.x, y: params.y, z: params.z }
       }
@@ -255,6 +398,15 @@ class CombatBot {
       if (!this.bot.entity || packet.entityId !== this.bot.entity.id) return
       this.stats.velocityPackets++
       this.kbPending = true
+      if (this.cheat.velocityDig && this.active) {
+        // Velocity "duplicate exempt" bypass: drop the knockback (keep the current motion), then
+        // next tick resend the position 4x and a STOP_DESTROY_BLOCK at the feet.
+        const v = this.bot.entity.velocity
+        packet.velocity = { x: v.x * 8000, y: v.y * 8000, z: v.z * 8000 }
+        this.velDigPending = true
+        this.stats.cheatTicks++
+        return
+      }
       if (horizontal !== 1 || vertical !== 1) {
         packet.velocity = {
           x: packet.velocity.x * horizontal,
@@ -302,6 +454,22 @@ class CombatBot {
       this.view.reset()
       this._applyRotation(state, this.mouse.yaw, this.mouse.pitch)
       return
+    }
+    if (this.velDigPending) {
+      this.velDigPending = false
+      const p = this.lastSentPos || state.pos
+      for (let i = 0; i < 4; i++) {
+        this._write('position_look', {
+          x: p.x, y: p.y, z: p.z, yaw: this.sendYaw, pitch: this.sendPitch,
+          onGround: state.onGround, flags: { onGround: state.onGround }
+        })
+      }
+      this._write('block_dig', {
+        status: 2,
+        location: { x: Math.floor(p.x), y: Math.floor(p.y), z: Math.floor(p.z) },
+        face: 0,
+        sequence: ++this.digSeq
+      })
     }
     if (this._inventoryTick(state)) {
       // The world keeps ticking behind the screen: entities still interpolate.
@@ -359,7 +527,8 @@ class CombatBot {
     let shield = null
     if (this.tasks && this.profile.task === 'shield') {
       shield = this.tasks.shieldTick(state, engaged)
-      this.usingItem = this.tasks.blocking
+      // NoSlow modes keep blocking server-side without the 0.2x slowdown.
+      this.usingItem = this.tasks.blocking && !this.cheat.noSlowReuse && !this.cheat.noSlowSwitch
       if (!shield.allowClicks) clicks = 0
       if (shield.releaseAround && clicks > 0) {
         // AutoBlock: lower the shield, hit, raise it again, all in this tick.
@@ -434,6 +603,25 @@ class CombatBot {
   _inventoryTick (state) {
     const c = this.cheat
     const p = this.profile
+    if (c.invSwap) {
+      // "Close-swap" inventory move: quick-move a slot and close the inventory in the same tick,
+      // every 1.5 s, while walking and fighting normally.
+      if (this.tickCount % 30 === 0) {
+        this._write('window_click', {
+          windowId: 0,
+          stateId: this.bot.inventory.stateId ?? 0,
+          slot: 35,
+          mouseButton: 0,
+          mode: 1,
+          changedSlots: [],
+          cursorItem: this.Item.toNotch(null)
+        })
+        this._write('close_window', { windowId: 0 })
+        this.stats.clicksInv = (this.stats.clicksInv || 0) + 1
+        this.stats.cheatTicks++
+      }
+      return false
+    }
     if (this.popPending && p.totem) {
       this.popPending = false
       if (c.autoTotem) {
@@ -568,6 +756,18 @@ class CombatBot {
         this.stats.cheatTicks++
       } else if (!state.onGround && state.vel.y < 0 && this.tickCount % 60 < 30 && this.rng.chance(0.5)) {
         this.hover = 20
+      }
+    }
+    if (c.tickBase && this.balance > 0 && this._oppDistance(state.pos) <= 3.4) {
+      // Tick base: spend the banked ticks at once to close the gap first.
+      const n = this.balance
+      this.balance = 0
+      for (let i = 0; i < n; i++) {
+        const p = state.pos
+        this._write('position', { x: p.x, y: p.y, z: p.z, onGround: state.onGround, flags: { onGround: state.onGround } })
+        this.lastSentPos = { x: p.x, y: p.y, z: p.z }
+        simulate(state, world)
+        this.stats.extraTicks++
       }
     }
     if (c.timer && c.timer > 1 && this.tickCount % Math.round(1 / (c.timer - 1)) === 0) {
@@ -766,6 +966,10 @@ class CombatBot {
       if (jump) this.stats.cheatTicks++
     }
     this.kbPending = false
+    if (this.forceJump) {
+      this.forceJump = false
+      jump = state.onGround
+    }
     bot.setControlState('jump', jump)
     if (jump && state) state.jumpQueued = true
   }

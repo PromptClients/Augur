@@ -307,6 +307,75 @@ const PROFILES = {
   // ---- transaction withholding ----
   pingspoof: Object.assign({}, legitBase, {
     code: 'pspoof', legit: false, cheat: { pingSpoof: 1500 }, expected: ['Disabler/Transaction']
+  }),
+
+  // ---- techniques from open-source clients' anticheat bypass modes (docs/research) ----
+  // Each reproduces what one published mode sends; names describe the technique.
+  legit_crowd: Object.assign({}, legitBase, {
+    // Fights body to body: hitboxes overlap and vanilla entity pushing applies every tick.
+    code: 'lcrowd', spacing: [0.2, 0.9], spacingControl: { forward: 0.05, back: 0.1, sprint: 0.8 }, expected: []
+  }),
+  collidespeed: Object.assign({}, legitBase, {
+    // Speed "collide" mode: +0.08 b/t along the look direction per nearby entity.
+    code: 'collide', legit: false, spacing: [0.2, 0.9], spacingControl: { forward: 0.05, back: 0.1, sprint: 0.8 },
+    cheat: { collideSpeed: true }, expected: ['Simulation/Offset']
+  }),
+  velocity_dig: Object.assign({}, legitBase, {
+    // Velocity "duplicate exempt" mode: drop knockback, resend the position 4x, STOP at the feet.
+    code: 'veldig', legit: false, cheat: { velocityDig: true },
+    expected: ['Dig/Sequence', 'BadPackets/DuplicateRotation', 'Velocity/Horizontal', 'Simulation/Offset']
+  }),
+  noslow_reuse: Object.assign({}, legitBase, {
+    // NoSlow "re-use" mode: re-send USE_ITEM every 2 ticks while blocking, no 0.2x slowdown.
+    code: 'nsreuse', legit: false, task: 'shield', arena: 'flat', items: 'shield',
+    cheat: { noSlowReuse: true }, expected: ['BadPackets/UseWhileUsing', 'NoSlow/ItemUse']
+  }),
+  noslow_switch: Object.assign({}, legitBase, {
+    // NoSlow "slot switch" mode with an offhand shield: three slot packets per tick.
+    code: 'nsswitch', legit: false, task: 'shield', arena: 'flat', items: 'shield',
+    cheat: { noSlowSwitch: true }, expected: ['BadPackets/SlotBurst', 'NoSlow/ItemUse']
+  }),
+  legit_fall: Object.assign({}, legitBase, {
+    // Dropped from 8 blocks every 10 s: plain landings (fall damage taken).
+    code: 'lfall', arena: 'flat', drop: 8, expected: []
+  }),
+  nofall_status: Object.assign({}, legitBase, {
+    // NoFall "status" mode: the landing tick sends a ground-status packet without its position.
+    code: 'nfstat', legit: false, arena: 'flat', drop: 8, cheat: { noFallStatus: true },
+    expected: ['Simulation/Offset', 'GroundSpoof/NoFall']
+  }),
+  noweb_dig: Object.assign({}, legitBase, {
+    // NoWeb "dig" mode: START + ABORT + STOP on the web every tick, web ignored.
+    code: 'nwdig', legit: false, arena: 'web', jumpChance: 0.04, cheat: { noWebDig: true },
+    expected: ['Dig/Sequence', 'NoWeb/Stuck', 'Simulation/Offset']
+  }),
+  rebreak: Object.assign({}, legitBase, {
+    // SpeedMine "instant" mode: re-place a mined block and finish it with a lone STOP.
+    code: 'rebreak', legit: false, task: 'build', arena: 'build', opponent: 'opponent_passive', items: 'build',
+    cheat: { rebreak: true }, expected: ['Dig/Sequence']
+  }),
+  elytra_spam: Object.assign({}, legitBase, {
+    // Elytra fly mode: START_FALL_FLYING twice per airborne tick without an elytra, slow descent.
+    code: 'espam', legit: false, arena: 'flat', jumpChance: 0.25, cheat: { elytraSpam: true },
+    expected: ['BadPackets/FallFlying', 'Simulation/Offset']
+  }),
+  tickbase: Object.assign({}, legitBase, {
+    // Tick base: bank up to 3 ticks at 0.9x while out of reach, spend them at once on approach.
+    code: 'tbase', legit: false, spacing: [2.6, 4.4], cheat: { tickBase: { max: 3 } },
+    expected: ['Timer/Balance', 'Timer/Clock']
+  }),
+  invmove_swap: Object.assign({}, legitBase, {
+    // Inventory move "close swap": click and close the inventory in the same tick, while moving.
+    code: 'invswap', legit: false, cheat: { invSwap: true }, expected: ['Inventory/Instant']
+  }),
+  clicker_lognormal: Object.assign({}, legitBase, {
+    // "Human" autoclicker: i.i.d. log-normal intervals (sigma 0.45) at 11-14 CPS, human aim.
+    code: 'lnclick', legit: false, clicker: 'lognormal', cps: [11, 14], expected: ['AutoClicker/Distribution']
+  }),
+  criticals_packet: Object.assign({}, legitBase, {
+    // Packet criticals ("rewound" style): +0.003 / +0.001 hops with onGround=false while standing.
+    code: 'crit', legit: false, cheat: { critRewound: true },
+    expected: ['Simulation/Offset', 'GroundSpoof/NoGround']
   })
 }
 

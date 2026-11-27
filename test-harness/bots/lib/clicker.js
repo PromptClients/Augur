@@ -86,4 +86,46 @@ class RandomizedClicker {
   }
 }
 
-module.exports = { HumanClicker, RandomizedClicker }
+/**
+ * Log-normal "human" autoclicker in the style of public clients' human click timing: independent
+ * log-normal intervals (sigma 0.45, mean on a CPS drawn per combo from a range), at most two clicks
+ * per tick, a combo ends after 250 ms without engagement. Unlike a human, intervals are i.i.d.:
+ * no tempo drift, no fatigue, no serial structure.
+ */
+class LogNormalClicker {
+  constructor (rng, { minCps = 11, maxCps = 14, sigma = 0.45, maxPerTick = 2 } = {}) {
+    this.rng = rng
+    this.minCps = minCps
+    this.maxCps = maxCps
+    this.sigma = sigma
+    this.maxPerTick = maxPerTick
+    this.next = null
+    this.cps = minCps
+    this.lastEngaged = -Infinity
+  }
+
+  _interval () {
+    const mu = Math.log(1000 / this.cps) - this.sigma * this.sigma / 2
+    return Math.min(1000, Math.max(10, Math.exp(mu + this.sigma * this.rng.gaussian(0, 1))))
+  }
+
+  tick (now, engaged) {
+    if (!engaged) {
+      if (now - this.lastEngaged > 250) this.next = null
+      return 0
+    }
+    this.lastEngaged = now
+    if (this.next === null) {
+      this.cps = this.rng.uniform(this.minCps, this.maxCps)
+      this.next = now
+    }
+    let clicks = 0
+    while (this.next <= now) {
+      clicks++
+      this.next += this._interval()
+    }
+    return Math.min(clicks, this.maxPerTick)
+  }
+}
+
+module.exports = { HumanClicker, RandomizedClicker, LogNormalClicker }

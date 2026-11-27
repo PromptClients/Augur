@@ -183,6 +183,7 @@ class Tasks {
   _buildTick (state) {
     const c = this.cheat
     if (this.dig) return this._digTick(state)
+    if (this.rebreak && !this.aimPoint) return this._rebreakTick(state)
     if (c.surround) return this._surroundTick(state)
     if (c.scaffold) return this._scaffoldTick(state)
     if (c.fastPlace) return this._fastPlaceTick(state)
@@ -296,9 +297,48 @@ class Tasks {
       this._swing()
       this.dig = null
       this.stats.blocks++
+      if (this.cheat.rebreak) this.rebreak = { pos: d.pos.clone(), stage: 'place', ticks: 0, left: 4 }
       return true
     }
     this._swing()
+    return true
+  }
+
+  /**
+   * Instant re-break: after mining a block legitimately, put a block back in the same spot and
+   * send a lone STOP_DESTROY_BLOCK for it. The vanilla server still holds the old dig start
+   * (destroyPos is never cleared) and breaks it at once.
+   */
+  _rebreakTick (state) {
+    const rb = this.rebreak
+    rb.ticks++
+    this.cb._applyRotation(state, this.cb.mouse.yaw, this.cb.mouse.pitch)
+    this._stand()
+    const here = this.bot.blockAt(rb.pos)
+    if (rb.stage === 'place') {
+      if (rb.ticks > 60 || rb.left <= 0) {
+        this.rebreak = null
+        return true
+      }
+      if (here && here.name === 'cobblestone') {
+        rb.stage = 'stop'
+        rb.ticks = 0
+        return true
+      }
+      if (here && here.name === 'air' && rb.ticks % 10 === 1) {
+        const below = rb.pos.offset(0, -1, 0)
+        this.aimPoint = { kind: 'place', block: below, point: below.offset(0.5, 1.0, 0.5), ticks: 0 }
+      }
+      return true
+    }
+    // stage 'stop': the lone STOP (with the swing a finishing dig sends).
+    this._select(1)
+    this._digPacket(2, rb.pos, 1)
+    this._swing()
+    this.stats.cheatTicks++
+    rb.left--
+    rb.stage = 'place'
+    rb.ticks = 0
     return true
   }
 
@@ -516,6 +556,24 @@ class Tasks {
    * key is released the client sends RELEASE_USE_ITEM and still drops the clicks.
    */
   shieldTick (state, engaged) {
+    const r = this._shieldDecide(state, engaged)
+    if (this.blocking && this.cheat.noSlowReuse && this.cb.tickCount % 2 === 0) {
+      // NoSlow "re-use": send USE_ITEM again every two ticks while already blocking.
+      this.pendingUse = true
+      this.stats.cheatTicks++
+    }
+    if (this.blocking && this.cheat.noSlowSwitch) {
+      // NoSlow "slot switch": slot+1, slot+2 and back inside the tick (an offhand use continues).
+      const s = this.bot.quickBarSlot || 0
+      this.cb._write('held_item_slot', { slotId: s % 8 + 1 })
+      this.cb._write('held_item_slot', { slotId: s % 7 + 2 })
+      this.cb._write('held_item_slot', { slotId: s })
+      this.stats.cheatTicks++
+    }
+    return r
+  }
+
+  _shieldDecide (state, engaged) {
     const cb = this.cb
     if (this.cheat.autoBlock) {
       if (!this.blocking && engaged) this._startBlock()
