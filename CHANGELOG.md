@@ -46,8 +46,11 @@ Each release lists the harness results it was validated with. The full scorecard
   vanilla's 2e-4), so status-packet NoFall landings are Simulation/Offset `no-position`.
 - Aim/Smooth: second verdict on the response within 50 ms (lag 0 + lag 1, with a real lag-0
   component), for assists whose same-tick response latency smears into the next tick. Both
-  verdicts now need a positive 200 ms response (real tracking has one; a legit bot in water
-  produced a coupling artifact without it).
+  verdicts now need a positive 200 ms response, and the lag-0 verdict a response that persists
+  into lag 1 (an assist re-aims every tick). Legit bots produced a coupling artifact (in water)
+  and a one-tick misalignment (falling) without them.
+- BadPackets/Entity alerts on two proofs within ~12 s (alert-vl 1.75; 2.0 could not be reached
+  after any decay).
 - Harness: 14 profiles, 12 techniques plus 2 legit counterparts. `collidespeed`, `velocity_dig`,
   `noslow_reuse`, `noslow_switch`, `nofall_status`, `noweb_dig`, `rebreak`, `elytra_spam`,
   `tickbase`, `invmove_swap`, `criticals_packet`, `clicker_lognormal` (research only, not gated);

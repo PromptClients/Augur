@@ -25,7 +25,8 @@ import dev.augur.data.PlayerData;
  */
 public final class EntityVisibility extends Check {
     public EntityVisibility(PlayerData data, CheckConfig config) {
-        super(data, "BadPackets", "Entity", config, 2.0, 0.02);
+        // Every violation is a proof; two within ~12 s alert (2.0 was unreachable after decay).
+        super(data, "BadPackets", "Entity", config, 1.75, 0.02);
     }
 
     @Override

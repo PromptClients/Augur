@@ -77,6 +77,10 @@ checks:
     # assisted) has one. Harness: strong assist >= 0.44; a legit bot in water reached a lag-0
     # value of 0.57 with -0.17 at 200 ms (coupling, not aim).
     min-delayed-response: 0.2
+    # The lag-0 verdict also needs the response to persist (lag 0 + 1 >= this): an assist re-aims
+    # every tick. Harness: strong assist >= 0.67; a legit falling bot had 0.56 at lag 0 but 0.17
+    # over lags 0-1 (a one-tick misalignment).
+    min-persist: 0.5
     min-t: 3.0
 
   aim-linear:

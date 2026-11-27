@@ -23,7 +23,7 @@ Augur 0.3.0 registers 69 checks per player. Thresholds live in `anticheat/src/ma
 
 | check | what it catches |
 |---|---|
-| Aim/Smooth | Aim assist through reaction latency: the immediate (lag-0) rotation response to target motion. Humans have ~150–250 ms of visuomotor delay; an assist responds in the same tick. A second verdict uses the response within 50 ms (lag 0 + lag 1), because latency smears an assist's response by about a tick. Both verdicts need a positive response at 200 ms too: real tracking has one, coupling artifacts do not. |
+| Aim/Smooth | Aim assist through reaction latency: the immediate (lag-0) rotation response to target motion. Humans have ~150–250 ms of visuomotor delay; an assist responds in the same tick. A second verdict uses the response within 50 ms (lag 0 + lag 1), because latency smears an assist's response by about a tick. Both verdicts need a positive response at 200 ms too, and the lag-0 verdict a response that persists into lag 1 (an assist re-aims every tick): real tracking has both, coupling and timing artifacts do not. |
 | Aim/Snap | Silent aim in both alignments: a large rotation into the attack that snaps straight back, with an accuracy spike or a GCD break. |
 | Aim/Sensitivity, Aim/Linear | Rotations off the recovered mouse-sensitivity grid; zero-pitch sweeps and constant steps. |
 | AutoClicker/Distribution | Randomised clickers: no double-clicks or hesitations, platykurtic tick intervals, near-quantisation-floor variance. |

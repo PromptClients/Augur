@@ -59,6 +59,7 @@ public final class AimSmooth extends Check {
     private final double minEarlyResponse;
     private final double minEarlyR0;
     private final double minDelayed;
+    private final double minPersist;
     private static final int[] EARLY_IDX = {IDX_E, IDX_WT0, IDX_WT0 + 1};
     private static final double[] EARLY_W = {2.0, 1.0, 1.0};
     private final double minT;
@@ -99,6 +100,7 @@ public final class AimSmooth extends Check {
         this.minEarlyResponse = config.getDouble("min-early-response", 0.75);
         this.minEarlyR0 = config.getDouble("min-early-r0", 0.3);
         this.minDelayed = config.getDouble("min-delayed-response", 0.2);
+        this.minPersist = config.getDouble("min-persist", 0.5);
         this.minT = config.getDouble("min-t", 3.0);
         this.midpoint = config.getBoolean("view-midpoint", false);
         this.maxError = config.getDouble("max-error", 25.0);
@@ -235,7 +237,9 @@ public final class AimSmooth extends Check {
         // "response" without that is coupling (e.g. self-motion the model attributes to the
         // target), not aim.
         boolean tracking = r4 >= minDelayed;
-        boolean verdict = tracking && ((r0 >= minResponse && t >= minT)
+        // An assist recomputes its aim every tick, so its response persists into lag 1. A lag-0
+        // "response" cancelled at lag 1 is a one-tick timing misalignment, not tracking.
+        boolean verdict = tracking && ((r0 >= minResponse && early >= minPersist && t >= minT)
                 || (early >= minEarlyResponse && r0 >= minEarlyR0 && tEarly >= minT));
 
         if (telemetryEnabled()) {

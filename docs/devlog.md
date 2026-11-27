@@ -72,6 +72,17 @@ counts: 8.2 hours were replayed through the rotation checks with every tick judg
 - **A bug the bots missed**: BadPackets/DuplicateRotation fired on the first rotation of every
   session. ([human-data.md](research/human-data.md))
 
+**Last calibration pass.** The first full run with every fix in caught all 114 cheat sessions
+within 30 s, but two legit sessions alerted, both on tails of 0.2.0 checks.
+- **Aim/Smooth in water.** A legit bot in water showed a large same-tick "response" with a
+  *negative* response at 200 ms. Real tracking always responds at 200 ms, so that is now required. The next run turned up a
+  legit falling bot whose lag-0 response was cancelled one tick later. An assist re-aims every
+  tick, so its response persists, and that is required too.
+- **Crystal aura.** One session placed only two crystals. Both were proven ID predictions, but
+  VL decayed just short of the 2.0 alert. Two proofs now alert (1.75).
+- **Backtrack.** Four attacks arrived in the same millisecond after the bot process stalled, all
+  aimed at one frozen view. Catch-up bursts now count once.
+
 **What didn't work.** LiquidBounce's "human" clicker (independent log-normal intervals) does
 differ from the bots' human clicker, but there's no real PvP click data to set a safe line, so
 AutoClicker was left alone and the profile is documented as undetected. The Aim/Smooth "early
