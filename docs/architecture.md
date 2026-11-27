@@ -1,0 +1,130 @@
+# Architecture
+
+Everything runs on each player's Netty event loop. PacketEvents delivers both inbound decode and
+outbound encode for a channel there, so per-player state needs no locks. The main thread only
+refreshes a few Bukkit values (game mode, attributes, hand state, the active item's remaining use
+time and hand, whether the chest slot holds a usable elytra, food, shield cooldown), sends one
+transaction per tick, and relays a few pieces of server truth (shield blocking at attack time, break
+speed at dig start, fish bites) to the player's event loop.
+
+- **Transactions** (`TransactionTracker`): a tagged Play PING goes out each tick. When the client
+  answers ping N, it has processed everything sent before ping N. Every server-side fact is
+  tagged with the last ping sent before it.
+- **Entity visibility** (`PlayerData.entityVisibility`): every spawn and removal of every entity
+  type is tagged the same way, so for any entity id Augur knows whether the client cannot have seen
+  it yet, could have, or has certainly removed it.
+- **Keepalive ordering**: the vanilla client answers KEEP_ALIVE on its network thread and PING on
+  its main thread at the start of the next frame. A keepalive reply therefore proves every earlier
+  ping is queued and will be answered within one frame of ticks.
+- **Client world replica** (`world/ClientWorld`): rebuilt per player from chunk, block-change and
+  multi-block-change packets, exactly as that client saw them. A block change stays *pending* (old
+  and new state both possible) until the ping after it is answered. The player's own placements and
+  breaks are client predictions held until the server's block-changed acknowledgement for that
+  sequence, then handed over to the server's state like any pending change.
+- **Block table** (`world/BlockTable`, `NmsBlockTableLoader`): built once at startup by reading the
+  server's own block registry by reflection (Paper runs Mojang-mapped). It holds collision and
+  outline shapes, friction, speed and jump factors, fluid heights and movement tags for all 26,684
+  states, with no hand-maintained shape list. The 240 states whose shape depends on context are
+  marked uncertain.
+- **Lag-compensated client state** (`sim/ClientState`): attributes, effects, abilities and game mode
+  are versioned. Each version becomes possible when the ping before it is acknowledged and certain
+  when the ping after it is. It also models the vanilla sprint-modifier desync: attribute packets
+  replace the modifier set the client's `setSprinting` maintains, so short W-taps can leave a client
+  sprinting without the speed modifier. The elytra flag is tracked the same way: the client sets it
+  itself when it sends START_FALL_FLYING, and server metadata replaces it when processed.
+- **Prediction engine** (`sim/Simulator`, `sim/PredictionEngine`): see below.
+- **Entity reconstruction** (`TrackedEntity`): positions are decoded on the client's 1/4096 grid.
+  Vanilla's 3-step interpolation is simulated under early and late transaction-timing bounds, and
+  raw snapshots are kept for backtrack analysis.
+- **Container model**: OPEN_WINDOW, WINDOW_ITEMS and SET_SLOT are mirrored per player, so each
+  click knows which item type it touched and when the screen could first have been on the client.
+- **Client action state** (`PlayerData`):
+  - **Digs.** The dig model mirrors `MultiPlayerGameMode`: START opens a dig on a block, and only a
+    STOP or ABORT for that block closes it. The model only ever stays open longer than the client's
+    (the client can also end a dig silently), so a STOP or ABORT it rejects is impossible. A
+    rejected STOP never becomes a client prediction of air.
+  - **Item use.** A re-sent USE_ITEM while the server still runs the previous use does not restart
+    the use clock, and a slot change only ends a *main-hand* use, as in vanilla.
+  - **Elytra starts.** START_FALL_FLYING only enables glide physics when the client could know of a
+    usable elytra: the server reports one, or one was there in the last round trip plus 1.5 s, or a
+    recent inventory click could have equipped it, or a recent right-click while holding an elytra.
+- **Checks** extend `Check` and implement hooks: movement, prediction, attack and attack-resolved,
+  place, dig, use, slot, click, close, entity action, pong, keepalive, teleport, totem pop, vehicle
+  move, inbound packet rate and relayed server truth, plus a packet-order stream. `SameTickCheck`
+  is the base for invariants about the order of packets inside one client tick: it only flags when
+  the engine proves the segment between two movement packets is a single tick. VL decays linearly,
+  and a flag becomes an *alert* at the check's `alert-vl`.
+- **Alerts** go to `plugins/Augur/alerts.jsonl`, one JSON object per violation, with `alert: true`
+  once VL crosses the threshold. They also go to the console and to throttled staff chat
+  (`augur.alerts`). Optional `telemetry.jsonl` records every check's metrics for tuning.
+  `/augur [player]` shows ping, recovered sensitivity and VLs. Optional punishments run a console
+  command at a per-check `punish-vl` (off by default); BadPackets/Flood can disconnect on its own.
+
+## The prediction engine
+
+`Simulator` reproduces one client tick of vanilla 1.21.1 movement. It follows
+`LocalPlayer.aiStep`, `LivingEntity.aiStep/travel`, `Entity.move/collide`,
+`Player.maybeBackOffFromEdge` and the block callbacks, decompiled from the server jar and checked
+against it. The details matter at 1e-9 precision:
+
+- vanilla's 65,536-entry float sine table, float friction, speed and jump arithmetic, and the
+  `0.98F` drag;
+- `VoxelShape.collideX` epsilons and collision order (Z before X when |x| < |z|);
+- the **1.21 step-up algorithm** (`collectCandidateStepUpHeights`). Paper's server code still uses
+  the older algorithm, which is one reason Augur does not simply mirror the server;
+- supporting-block selection, `getOnPos` fence and wall rules, soul sand speed factors, slime and
+  bed bounces, slime step slowdown, ladders, sneak edge back-off, negligible-velocity zeroing, and
+  the jump and sprint-jump boosts;
+- **cobwebs and sweet berry bushes**: the stuck multiplier the previous tick's
+  `checkInsideBlocks` left behind (0.25/0.05/0.25, or 0.5/0.25/0.5 with Weaving; 0.8/0.75/0.8)
+  scales the next move and zeroes the velocity;
+- **honey** wall slides (`HoneyBlock.doSlideMovement`) and its speed/jump factors;
+- **the exact fluid boundary**: physics only switch to fluid when the start-of-tick box (deflated
+  0.001) reaches a water or lava surface (own height, or full when the same fluid is above).
+  Standing next to or on top of water is simulated, so walking on water is caught;
+- **pose**: `updatePlayerPose` forces a crouch (and its slowdown) under a low ceiling, and the
+  0.6-high fall-flying pose applies from the tick after an elytra start until the tick after it ends;
+- **elytra**: the fall-flying branch of `travel` (pitch-scaled gravity, dive acceleration, lift,
+  turn toward the look direction, 0.99/0.98 drag), with firework rocket boosts applied at the end of
+  the previous tick using that tick's look, as `FireworkRocketEntity.tick` does after the player;
+- the vanilla client's tick structure: what happens before movement (attacks, the 0.6× sprint-hit
+  slowdown, knockback) and what is sent after it.
+
+`PredictionEngine` enumerates every hypothesis a legitimate client could have acted on:
+
+- the 9 key combinations and jump;
+- sprint, sneak and crouch state around toggles, and forced crouching;
+- item use, and sprint-hit slowdowns (worked out from attack strength, target type and
+  knockback level);
+- knockback and explosion velocity whose transaction window covers the tick, plus skipped idle
+  ticks;
+- **entity pushes** (`Entity.push`): every player whose hitbox may intersect ours pushes us away
+  from its centre by `0.05 * d / sqrt(m) * min(1, 1/sqrt(m))` per application. Our own `aiStep`
+  and the other player's both apply it, using its interpolation views of this tick and the
+  previous one. A push only enters the search when the tick is otherwise unexplained, then the
+  whole search reruns with each candidate in the start velocity. Before 0.3.0 any player within
+  0.65 blocks bought 0.1 b/t of tolerance in every direction, which "collide" speed modes
+  exploited;
+- every possible server-state version and sprint-modifier state;
+- old and new block states around pending block changes and unacknowledged predictions;
+- cobweb contact under the vanilla and the pre-1.13 (0.001) tolerance;
+- gliding or not around elytra starts and stops in flight, both poses, and 0..n rocket boosts
+  while a rocket spawned at the player may still be alive on the client.
+
+It takes the hypothesis closest to the reported position. A vanilla client matches to floating
+point. Unit tests run thousands of random-input ticks over slabs, walls, ice, cobwebs, berry
+bushes, low ceilings, honey walls and elytra glides with rockets, with a worst offset below 1e-9.
+
+**Packets without a position** (rotation-only or status-only) are verified too. Vanilla's
+`sendPosition` omits the position only while the player is within 2e-4 of the last position it
+sent, so the stillest legal hypothesis must stay inside that bound. A status packet in a tick
+where physics must move the player, such as a NoFall landing, is Simulation/Offset (`no-position`).
+
+When nothing fits, targeted relaxations name the cheat: no mandatory sprint-hit slowdown
+(KeepSprint), no item-use slowdown (NoSlow), sprinting without forward input (OmniSprint), a jump
+in mid-air (AirJump), no cobweb slowdown (NoWeb), or ignored knockback. The state is re-anchored to
+the reported position every tick, so one unexplained tick never cascades. The velocity carried out
+of an unexplained tick is an estimate, so small offsets in the three ticks after a violation count
+as weak evidence (at most 0.25 VL each).
+
+See also: [checks](checks.md), [harness](harness.md), [limitations](limitations.md).
