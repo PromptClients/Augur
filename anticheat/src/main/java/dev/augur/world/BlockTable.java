@@ -1,0 +1,229 @@
+package dev.augur.world;
+
+import java.util.Arrays;
+
+/**
+ * Immutable per-block-state properties, indexed by the global block state id that the server
+ * writes into chunk and block-change packets.
+ *
+ * <p>The production table is built once at startup from the server's own block registry
+ * ({@link NmsBlockTableLoader}), so collision shapes, friction and jump/speed factors are exactly
+ * the vanilla values for every one of the ~27k states, with no hand-maintained shape list. Unit
+ * tests build small synthetic tables with {@link Builder}.</p>
+ *
+ * <p>Shapes are flattened arrays of boxes in block-local coordinates:
+ * {@code [minX, minY, minZ, maxX, maxY, maxZ, minX, ...]}.</p>
+ */
+public final class BlockTable {
+    public static final int AIR = 1;
+    /** Collision shape is exactly the unit cube. */
+    public static final int FULL_COLLISION = 1 << 1;
+    /** No collision boxes at all. */
+    public static final int NO_COLLISION = 1 << 2;
+    /** Shape depends on context we do not model (entity, position offset, block entity). */
+    public static final int DYNAMIC = 1 << 3;
+    public static final int CLIMBABLE = 1 << 4;
+    public static final int WATER = 1 << 5;
+    public static final int LAVA = 1 << 6;
+    public static final int SLIME = 1 << 7;
+    public static final int HONEY = 1 << 8;
+    public static final int BED = 1 << 9;
+    /** Cobweb / sweet berry bush: multiplies movement (stuck speed). */
+    public static final int STUCK = 1 << 10;
+    public static final int SCAFFOLDING = 1 << 11;
+    public static final int BUBBLE_COLUMN = 1 << 12;
+    /** Fences (tag), special-cased by {@code Entity.getOnPos} for small offsets. */
+    public static final int FENCE = 1 << 13;
+    /** Walls and fence gates, special-cased by {@code Entity.getOnPos} for every offset. */
+    public static final int WALL_GATE = 1 << 20;
+    public static final int TRAPDOOR = 1 << 14;
+    public static final int POWDER_SNOW = 1 << 15;
+    /** Interaction (outline) shape is exactly the unit cube. */
+    public static final int FULL_OUTLINE = 1 << 16;
+    /** Replaceable by placement (air, grass, fluids...). */
+    public static final int REPLACEABLE = 1 << 17;
+    /** Any fluid state (incl. waterlogged blocks). */
+    public static final int FLUID = 1 << 18;
+    /** Block applies special movement we do not simulate (soul sand bubble, magma column...). */
+    public static final int SPECIAL_MOVEMENT = 1 << 19;
+
+    private static final double[] UNIT_CUBE = {0, 0, 0, 1, 1, 1};
+    private static final double[] NONE = new double[0];
+
+    private static volatile BlockTable active = defaultTable();
+
+    private final int size;
+    private final int[] flags;
+    private final float[] friction;
+    private final float[] speedFactor;
+    private final float[] jumpFactor;
+    private final double[][] collision;
+    private final double[][] outline;
+    private final String source;
+    private final int fullCubeId;
+
+    private BlockTable(Builder b) {
+        this.size = b.size;
+        this.flags = b.flags;
+        this.friction = b.friction;
+        this.speedFactor = b.speedFactor;
+        this.jumpFactor = b.jumpFactor;
+        this.collision = b.collision;
+        this.outline = b.outline;
+        this.source = b.source;
+        int cube = -1;
+        for (int i = 0; i < size && cube < 0; i++) {
+            if ((flags[i] & (FULL_COLLISION | DYNAMIC)) == FULL_COLLISION) {
+                cube = i;
+            }
+        }
+        this.fullCubeId = cube;
+    }
+
+    /** Some solid full-cube state id (used to model the client's predicted block placements), or -1. */
+    public int fullCubeId() {
+        return fullCubeId;
+    }
+
+    /** The table currently in use. */
+    public static BlockTable get() {
+        return active;
+    }
+
+    public static void install(BlockTable table) {
+        active = table;
+    }
+
+    public boolean known(int id) {
+        return id >= 0 && id < size;
+    }
+
+    public int size() {
+        return size;
+    }
+
+    public String source() {
+        return source;
+    }
+
+    /** Unknown ids are reported as {@link #DYNAMIC} so callers stay conservative. */
+    public int flags(int id) {
+        return known(id) ? flags[id] : DYNAMIC;
+    }
+
+    public float friction(int id) {
+        return known(id) ? friction[id] : 0.6F;
+    }
+
+    public float speedFactor(int id) {
+        return known(id) ? speedFactor[id] : 1.0F;
+    }
+
+    public float jumpFactor(int id) {
+        return known(id) ? jumpFactor[id] : 1.0F;
+    }
+
+    /** Collision boxes in block-local coordinates (never null). */
+    public double[] collision(int id) {
+        if (!known(id)) {
+            return UNIT_CUBE;
+        }
+        double[] c = collision[id];
+        return c == null ? NONE : c;
+    }
+
+    /** Interaction/outline boxes in block-local coordinates (never null). */
+    public double[] outline(int id) {
+        if (!known(id)) {
+            return UNIT_CUBE;
+        }
+        double[] c = outline[id];
+        return c == null ? NONE : c;
+    }
+
+    public static Builder builder(int size, String source) {
+        return new Builder(size, source);
+    }
+
+    /**
+     * Minimal table used until the NMS loader runs (and when it fails): id 0 is air, every other
+     * id is an unknown, dynamic full cube. Prediction treats dynamic blocks as uncertain.
+     */
+    static BlockTable defaultTable() {
+        Builder b = new Builder(1, "default");
+        b.set(0, AIR | NO_COLLISION | REPLACEABLE, 0.6F, 1.0F, 1.0F, null, null);
+        return b.build();
+    }
+
+    public static final class Builder {
+        private final int size;
+        private final int[] flags;
+        private final float[] friction;
+        private final float[] speedFactor;
+        private final float[] jumpFactor;
+        private final double[][] collision;
+        private final double[][] outline;
+        private final String source;
+
+        private Builder(int size, String source) {
+            this.size = size;
+            this.source = source;
+            this.flags = new int[size];
+            this.friction = new float[size];
+            this.speedFactor = new float[size];
+            this.jumpFactor = new float[size];
+            this.collision = new double[size][];
+            this.outline = new double[size][];
+            Arrays.fill(friction, 0.6F);
+            Arrays.fill(speedFactor, 1.0F);
+            Arrays.fill(jumpFactor, 1.0F);
+            Arrays.fill(flags, DYNAMIC);
+        }
+
+        /**
+         * @param collisionBoxes flattened block-local boxes, or null for none
+         * @param outlineBoxes   flattened block-local boxes, or null for none
+         */
+        public Builder set(int id, int stateFlags, float stateFriction, float stateSpeed, float stateJump,
+                           double[] collisionBoxes, double[] outlineBoxes) {
+            int f = stateFlags;
+            if (collisionBoxes == null || collisionBoxes.length == 0) {
+                f |= NO_COLLISION;
+                collisionBoxes = null;
+            } else if (isUnitCube(collisionBoxes)) {
+                f |= FULL_COLLISION;
+                collisionBoxes = UNIT_CUBE;
+            }
+            if (outlineBoxes != null && isUnitCube(outlineBoxes)) {
+                f |= FULL_OUTLINE;
+                outlineBoxes = UNIT_CUBE;
+            } else if (outlineBoxes != null && outlineBoxes.length == 0) {
+                outlineBoxes = null;
+            }
+            flags[id] = f;
+            friction[id] = stateFriction;
+            speedFactor[id] = stateSpeed;
+            jumpFactor[id] = stateJump;
+            collision[id] = collisionBoxes;
+            outline[id] = outlineBoxes;
+            return this;
+        }
+
+        /** Convenience for tests: a solid unit cube with the given friction. */
+        public Builder solid(int id, float stateFriction) {
+            return set(id, 0, stateFriction, 1.0F, 1.0F, UNIT_CUBE.clone(), UNIT_CUBE.clone());
+        }
+
+        public Builder air(int id) {
+            return set(id, AIR | REPLACEABLE, 0.6F, 1.0F, 1.0F, null, null);
+        }
+
+        public BlockTable build() {
+            return new BlockTable(this);
+        }
+
+        private static boolean isUnitCube(double[] b) {
+            return b.length == 6 && b[0] == 0 && b[1] == 0 && b[2] == 0 && b[3] == 1 && b[4] == 1 && b[5] == 1;
+        }
+    }
+}

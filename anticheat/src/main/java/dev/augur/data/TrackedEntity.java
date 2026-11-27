@@ -1,0 +1,317 @@
+package dev.augur.data;
+
+import dev.augur.util.AABB;
+
+/**
+ * One entity as seen by one observing player, reconstructed from the packets the server sent to
+ * that player.
+ *
+ * <p>Positions are decoded exactly like the vanilla client ({@code VecDeltaCodec}: relative moves
+ * are applied on a 1/4096 grid). Every time a transaction ping is sent and the position changed
+ * since the previous ping, a snapshot {@code (seq, x, y, z)} is stored. "Position as of ping N"
+ * is the newest snapshot with {@code seq <= N}: once the client acknowledges ping N it has
+ * applied at least that position.</p>
+ *
+ * <p>Vanilla clients do not render (or ray-trace against) the raw position: every update restarts a
+ * 3-step interpolation ({@code LivingEntity.lerpTo}). We simulate that interpolation once per
+ * observer client tick under two bounding assumptions about when in-flight updates were
+ * processed:</p>
+ * <ul>
+ *   <li><b>late</b>: an update is applied only once it is acknowledged (ping N sent after it was
+ *       answered);</li>
+ *   <li><b>early</b>: an update is applied as soon as it could have been (the ping before it was
+ *       answered).</li>
+ * </ul>
+ * <p>The client's real view lies between the two.</p>
+ */
+public final class TrackedEntity {
+    public static final int SNAPSHOTS = 64;
+    /** Vanilla {@code LivingEntity} interpolation steps for move/teleport packets. */
+    public static final int LERP_STEPS = 3;
+
+    public final int id;
+    public final boolean player;
+    /** Entity type key without namespace ("player", "end_crystal", ...). */
+    public final String type;
+    public final double width;
+    public final double height;
+
+    // Latest position the server sent (decoded like the client) and its version.
+    private double x;
+    private double y;
+    private double z;
+    private long version;
+    private boolean dirty = true;
+
+    private final long[] snapSeq = new long[SNAPSHOTS];
+    private final long[] snapVersion = new long[SNAPSHOTS];
+    private final double[] snapX = new double[SNAPSHOTS];
+    private final double[] snapY = new double[SNAPSHOTS];
+    private final double[] snapZ = new double[SNAPSHOTS];
+    private int snapHead;
+    private int snapSize;
+
+    private final View late = new View();
+    private final View early = new View();
+
+    // Raw targets resolved on the last view advance.
+    private double lateTargetX;
+    private double lateTargetY;
+    private double lateTargetZ;
+    private double earlyTargetX;
+    private double earlyTargetY;
+    private double earlyTargetZ;
+
+    int listIndex = -1;
+
+    /**
+     * Observer client tick until which this entity's motion is dominated by knockback the server
+     * just applied. Knockback from the observer's own hit pushes the target along the observer's
+     * aim, so that motion is not independent of the observer's rotation.
+     */
+    public long knockbackUntilTick = Long.MIN_VALUE;
+
+    /** Transaction sequence of the last ping sent before this entity's spawn packet. */
+    public long spawnSeq;
+
+    /** Interpolated client view under one timing assumption. */
+    static final class View {
+        boolean initialised;
+        long targetVersion = Long.MIN_VALUE;
+        double x;
+        double y;
+        double z;
+        double tx;
+        double ty;
+        double tz;
+        int steps;
+
+        void advance(long version, double px, double py, double pz) {
+            if (!initialised) {
+                x = tx = px;
+                y = ty = py;
+                z = tz = pz;
+                targetVersion = version;
+                steps = 0;
+                initialised = true;
+                return;
+            }
+            if (version != targetVersion) {
+                tx = px;
+                ty = py;
+                tz = pz;
+                targetVersion = version;
+                steps = LERP_STEPS;
+            }
+            if (steps > 0) {
+                x += (tx - x) / steps;
+                y += (ty - y) / steps;
+                z += (tz - z) / steps;
+                steps--;
+            }
+        }
+    }
+
+    public TrackedEntity(int id, boolean player, double width, double height, double x, double y, double z) {
+        this(id, player ? "player" : "unknown", player, width, height, x, y, z);
+    }
+
+    public TrackedEntity(int id, String type, boolean player, double width, double height, double x, double y, double z) {
+        this.id = id;
+        this.type = type;
+        this.player = player;
+        this.width = width;
+        this.height = height;
+        this.x = x;
+        this.y = y;
+        this.z = z;
+    }
+
+    /** Absolute position update (spawn / teleport / position sync). */
+    public void setPosition(double x, double y, double z) {
+        this.x = x;
+        this.y = y;
+        this.z = z;
+        this.version++;
+        this.dirty = true;
+    }
+
+    /** Relative move, given the PacketEvents-decoded delta in blocks. */
+    public void relativeMove(double deltaX, double deltaY, double deltaZ) {
+        this.x = decodeRelative(this.x, deltaX);
+        this.y = decodeRelative(this.y, deltaY);
+        this.z = decodeRelative(this.z, deltaZ);
+        this.version++;
+        this.dirty = true;
+    }
+
+    /** Mirrors {@code VecDeltaCodec.decode}: base is snapped to the 1/4096 grid before adding. */
+    static double decodeRelative(double base, double delta) {
+        long raw = Math.round(delta * 4096.0);
+        if (raw == 0L) {
+            return base;
+        }
+        return (Math.round(base * 4096.0) + raw) / 4096.0;
+    }
+
+    /** Called when a transaction ping with sequence {@code seq} is sent to the observer. */
+    public void onPingSent(long seq) {
+        if (!dirty && snapSize > 0) {
+            return;
+        }
+        snapSeq[snapHead] = seq;
+        snapVersion[snapHead] = version;
+        snapX[snapHead] = x;
+        snapY[snapHead] = y;
+        snapZ[snapHead] = z;
+        snapHead = (snapHead + 1) % SNAPSHOTS;
+        if (snapSize < SNAPSHOTS) {
+            snapSize++;
+        }
+        dirty = false;
+    }
+
+    private int snapIndex(int age) {
+        return (snapHead - 1 - age + SNAPSHOTS) % SNAPSHOTS;
+    }
+
+    /** Snapshot index of the newest snapshot with {@code seq <= target}; the oldest if none. -1 if empty. */
+    private int indexAtOrBefore(long target) {
+        for (int age = 0; age < snapSize; age++) {
+            int i = snapIndex(age);
+            if (snapSeq[i] <= target) {
+                return i;
+            }
+        }
+        return snapSize > 0 ? snapIndex(snapSize - 1) : -1;
+    }
+
+    /**
+     * Advances both simulated client views by one observer client tick.
+     *
+     * @param ackedSeq newest ping the observer acknowledged
+     * @param sentSeq  newest ping sent to the observer
+     */
+    public void advanceView(long ackedSeq, long sentSeq) {
+        int li = indexAtOrBefore(ackedSeq);
+        long lateVersion;
+        if (li >= 0) {
+            lateTargetX = snapX[li];
+            lateTargetY = snapY[li];
+            lateTargetZ = snapZ[li];
+            lateVersion = snapVersion[li];
+        } else {
+            lateTargetX = x;
+            lateTargetY = y;
+            lateTargetZ = z;
+            lateVersion = version;
+        }
+        late.advance(lateVersion, lateTargetX, lateTargetY, lateTargetZ);
+
+        long earlyVersion;
+        if (ackedSeq + 1 > sentSeq || li < 0) {
+            earlyTargetX = x;
+            earlyTargetY = y;
+            earlyTargetZ = z;
+            earlyVersion = version;
+        } else {
+            int ei = indexAtOrBefore(ackedSeq + 1);
+            earlyTargetX = snapX[ei];
+            earlyTargetY = snapY[ei];
+            earlyTargetZ = snapZ[ei];
+            earlyVersion = snapVersion[ei];
+        }
+        early.advance(earlyVersion, earlyTargetX, earlyTargetY, earlyTargetZ);
+    }
+
+    /**
+     * Union of every hitbox the observer's client could have been ray-tracing against right now:
+     * the late and early interpolated views, plus the raw targets they are converging on (covers
+     * clients whose interpolation ran ahead of the simulation, e.g. after idle ticks).
+     *
+     * @return false if nothing is known about the entity yet
+     */
+    public boolean buildCandidateBox(boolean includeRawTargets, AABB out) {
+        out.clear();
+        if (!late.initialised) {
+            out.unionEntity(x, y, z, width, height);
+            return true;
+        }
+        out.unionEntity(late.x, late.y, late.z, width, height);
+        out.unionEntity(early.x, early.y, early.z, width, height);
+        if (includeRawTargets) {
+            out.unionEntity(lateTargetX, lateTargetY, lateTargetZ, width, height);
+            out.unionEntity(earlyTargetX, earlyTargetY, earlyTargetZ, width, height);
+        }
+        return true;
+    }
+
+    /**
+     * Hitbox at a raw snapshot older than what the client has acknowledged: {@code olderBy}
+     * snapshots before the newest one with {@code seq <= ackedSeq}. Used to recognise backtrack
+     * (the client shows entities older than it admits to having processed).
+     *
+     * @return false if there is no such snapshot
+     */
+    public boolean olderBox(long ackedSeq, int olderBy, AABB out) {
+        int age = -1;
+        for (int a = 0; a < snapSize; a++) {
+            if (snapSeq[snapIndex(a)] <= ackedSeq) {
+                age = a;
+                break;
+            }
+        }
+        if (age < 0 || age + olderBy >= snapSize) {
+            return false;
+        }
+        int i = snapIndex(age + olderBy);
+        out.setEntity(snapX[i], snapY[i], snapZ[i], width, height);
+        return true;
+    }
+
+    public double x() {
+        return x;
+    }
+
+    public double y() {
+        return y;
+    }
+
+    public double z() {
+        return z;
+    }
+
+    public boolean hasView() {
+        return late.initialised;
+    }
+
+    /** Late (acknowledged-only) interpolated view. */
+    public double viewX() {
+        return late.x;
+    }
+
+    public double viewY() {
+        return late.y;
+    }
+
+    public double viewZ() {
+        return late.z;
+    }
+
+    /** Early (as-soon-as-possible) interpolated view. */
+    public double earlyViewX() {
+        return early.x;
+    }
+
+    public double earlyViewY() {
+        return early.y;
+    }
+
+    public double earlyViewZ() {
+        return early.z;
+    }
+
+    public int snapshotCount() {
+        return snapSize;
+    }
+}

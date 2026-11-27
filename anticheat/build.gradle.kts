@@ -1,0 +1,71 @@
+plugins {
+    java
+    id("com.gradleup.shadow") version "8.3.5"
+}
+
+group = "dev.augur"
+version = "0.1.0"
+
+java {
+    toolchain {
+        languageVersion.set(JavaLanguageVersion.of(21))
+    }
+}
+
+repositories {
+    mavenCentral()
+    maven("https://repo.papermc.io/repository/maven-public/")
+    maven("https://repo.codemc.io/repository/maven-releases/")
+}
+
+dependencies {
+    compileOnly("io.papermc.paper:paper-api:1.21.1-R0.1-SNAPSHOT")
+    // Bundled by the Paper server at runtime; needed explicitly for unit tests.
+    compileOnly("it.unimi.dsi:fastutil:8.5.6")
+    testImplementation("it.unimi.dsi:fastutil:8.5.6")
+    testImplementation("io.papermc.paper:paper-api:1.21.1-R0.1-SNAPSHOT")
+    implementation("com.github.retrooper:packetevents-spigot:2.14.0")
+
+    testImplementation(platform("org.junit:junit-bom:5.11.3"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.encoding = "UTF-8"
+    options.release.set(21)
+    options.compilerArgs.addAll(listOf("-Xlint:all,-processing,-serial", "-Werror"))
+}
+
+tasks.test {
+    useJUnitPlatform()
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
+
+tasks.processResources {
+    filesMatching("plugin.yml") {
+        expand("version" to project.version)
+    }
+}
+
+tasks.jar {
+    archiveClassifier.set("thin")
+}
+
+tasks.shadowJar {
+    archiveClassifier.set("")
+    archiveFileName.set("Augur-${project.version}.jar")
+    // PacketEvents is shaded and relocated so it can never collide with another plugin's copy.
+    relocate("com.github.retrooper.packetevents", "dev.augur.shaded.packetevents.api")
+    relocate("io.github.retrooper.packetevents", "dev.augur.shaded.packetevents.impl")
+    // PacketEvents ships its own Adventure; relocate it away from Paper's bundled Adventure.
+    relocate("net.kyori", "dev.augur.shaded.kyori")
+    exclude("META-INF/maven/**")
+}
+
+tasks.build {
+    dependsOn(tasks.shadowJar)
+}

@@ -1,0 +1,57 @@
+package dev.augur.data;
+
+/**
+ * Mutable per-movement-packet context handed to checks. One instance per player is reused for
+ * every packet, so checks must copy anything they keep.
+ */
+public final class FlyingContext {
+    public long tick;
+    public long nanos;
+
+    public double x;
+    public double y;
+    public double z;
+    public double lastX;
+    public double lastY;
+    public double lastZ;
+    public double dx;
+    public double dy;
+    public double dz;
+
+    public double yaw;
+    public double pitch;
+    public double lastYaw;
+    public double lastPitch;
+    public double deltaYaw;
+    public double deltaPitch;
+
+    public boolean positionChanged;
+    public boolean rotationChanged;
+    public boolean onGround;
+    public boolean lastOnGround;
+    /** This packet is the client's answer to a server teleport; deltas are meaningless. */
+    public boolean teleport;
+    /** dx/dy/dz describe real client movement since the previous packet. */
+    public boolean validDelta;
+
+    /** Attacks and swings received since the previous movement packet (i.e. during this client tick). */
+    public int attacksThisTick;
+    public int swingsThisTick;
+
+    public long ackedSeq;
+    public long sentSeq;
+
+    /**
+     * Combat target as the client was rendering it when it chose this packet's rotation: the
+     * (late) interpolated view <em>before</em> this tick's interpolation step.
+     */
+    public boolean targetViewKnown;
+    public int targetId;
+    public double targetViewX;
+    public double targetViewY;
+    public double targetViewZ;
+    /** Early-bound view of the same target (centre), for estimators that prefer the midpoint. */
+    public double targetEarlyX;
+    public double targetEarlyY;
+    public double targetEarlyZ;
+}

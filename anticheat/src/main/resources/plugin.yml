@@ -1,0 +1,15 @@
+name: Augur
+version: '${version}'
+main: dev.augur.AugurPlugin
+api-version: '1.21'
+description: Packet-level combat anticheat (aim, reach, autoclicker, velocity).
+commands:
+  augur:
+    description: Show Augur player status.
+    usage: /augur [player]
+    permission: augur.command
+permissions:
+  augur.command:
+    default: op
+  augur.alerts:
+    default: op

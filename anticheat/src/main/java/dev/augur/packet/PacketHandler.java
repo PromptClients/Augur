@@ -1,0 +1,448 @@
+package dev.augur.packet;
+
+import com.github.retrooper.packetevents.event.PacketListenerAbstract;
+import com.github.retrooper.packetevents.event.PacketListenerPriority;
+import com.github.retrooper.packetevents.event.PacketReceiveEvent;
+import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.event.UserDisconnectEvent;
+import com.github.retrooper.packetevents.protocol.ConnectionState;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
+import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
+import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
+import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.player.InteractionHand;
+import com.github.retrooper.packetevents.protocol.player.User;
+import com.github.retrooper.packetevents.protocol.world.Location;
+import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.util.Vector3f;
+import com.github.retrooper.packetevents.util.Vector3i;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClickWindow;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCloseWindow;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientHeldItemChange;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerAbilities;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerBlockPlacement;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPong;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientUseItem;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChangeGameState;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChunkData;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEffect;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityPositionSync;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMoveAndRotation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityStatus;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerExplosion;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerHeldItemChange;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenWindow;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerAbilities;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRemoveEntityEffect;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUnloadChunk;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
+import dev.augur.data.Actions;
+import dev.augur.data.PlayerData;
+import dev.augur.data.PlayerDataManager;
+import dev.augur.data.TrackedEntity;
+import dev.augur.data.TransactionTracker;
+import dev.augur.sim.PhysicsParams;
+import dev.augur.world.EntitySizes;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Single PacketEvents listener. Runs at MONITOR priority and never modifies or cancels packets.
+ * Wrappers are constructed only for packet types we consume; everything else returns after a
+ * reference comparison.
+ */
+public final class PacketHandler extends PacketListenerAbstract {
+    private final PlayerDataManager players;
+
+    public PacketHandler(PlayerDataManager players) {
+        super(PacketListenerPriority.MONITOR);
+        this.players = players;
+    }
+
+    private static boolean consumedInbound(PacketTypeCommon type) {
+        return type == PacketType.Play.Client.INTERACT_ENTITY
+                || type == PacketType.Play.Client.ANIMATION
+                || type == PacketType.Play.Client.PONG
+                || type == PacketType.Play.Client.ENTITY_ACTION
+                || type == PacketType.Play.Client.TELEPORT_CONFIRM
+                || type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT
+                || type == PacketType.Play.Client.PLAYER_DIGGING
+                || type == PacketType.Play.Client.USE_ITEM
+                || type == PacketType.Play.Client.HELD_ITEM_CHANGE
+                || type == PacketType.Play.Client.CLICK_WINDOW
+                || type == PacketType.Play.Client.CLOSE_WINDOW
+                || type == PacketType.Play.Client.PLAYER_ABILITIES;
+    }
+
+    @Override
+    public void onPacketReceive(PacketReceiveEvent event) {
+        if (event.isCancelled() || event.getConnectionState() != ConnectionState.PLAY) {
+            return;
+        }
+        PacketTypeCommon type = event.getPacketType();
+        boolean flying = WrapperPlayClientPlayerFlying.isFlying(type);
+        if (!flying && !consumedInbound(type)) {
+            return;
+        }
+        PlayerData data = players.getOrCreate(event.getUser());
+        if (data == null) {
+            return;
+        }
+        long now = System.nanoTime();
+
+        if (flying) {
+            WrapperPlayClientPlayerFlying f = new WrapperPlayClientPlayerFlying(event);
+            Location loc = f.getLocation();
+            boolean pos = f.hasPositionChanged();
+            boolean rot = f.hasRotationChanged();
+            data.handleFlying(pos, pos ? loc.getX() : 0.0, pos ? loc.getY() : 0.0, pos ? loc.getZ() : 0.0,
+                    rot, rot ? loc.getYaw() : 0.0F, rot ? loc.getPitch() : 0.0F, f.isOnGround(), now);
+        } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
+            WrapperPlayClientInteractEntity w = new WrapperPlayClientInteractEntity(event);
+            if (w.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
+                data.handleAttack(w.getEntityId(), now);
+            } else {
+                data.handleInteract(w.getEntityId());
+            }
+        } else if (type == PacketType.Play.Client.ANIMATION) {
+            data.handleSwing(now);
+        } else if (type == PacketType.Play.Client.PONG) {
+            data.handlePong(new WrapperPlayClientPong(event).getId(), now);
+        } else if (type == PacketType.Play.Client.ENTITY_ACTION) {
+            WrapperPlayClientEntityAction w = new WrapperPlayClientEntityAction(event);
+            switch (w.getAction()) {
+                case START_SPRINTING -> data.handleSprint(true);
+                case STOP_SPRINTING -> data.handleSprint(false);
+                case START_SNEAKING -> data.handleSneak(true);
+                case STOP_SNEAKING -> data.handleSneak(false);
+                case START_FLYING_WITH_ELYTRA -> data.handleStartFallFlying();
+                default -> {
+                }
+            }
+        } else if (type == PacketType.Play.Client.TELEPORT_CONFIRM) {
+            data.handleTeleportConfirm();
+        } else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
+            WrapperPlayClientPlayerBlockPlacement w = new WrapperPlayClientPlayerBlockPlacement(event);
+            Vector3i p = w.getBlockPosition();
+            Vector3f cursor = w.getCursorPosition();
+            int face = w.getFaceId();
+            data.handlePlace(p.getX(), p.getY(), p.getZ(), face >= 0 && face < 6 ? face : -1,
+                    cursor.getX(), cursor.getY(), cursor.getZ(), w.getHand() == InteractionHand.MAIN_HAND,
+                    w.getInsideBlock().orElse(false), w.getSequence(), now);
+        } else if (type == PacketType.Play.Client.PLAYER_DIGGING) {
+            WrapperPlayClientPlayerDigging w = new WrapperPlayClientPlayerDigging(event);
+            int action = switch (w.getAction()) {
+                case START_DIGGING -> Actions.DIG_START;
+                case CANCELLED_DIGGING -> Actions.DIG_CANCEL;
+                case FINISHED_DIGGING -> Actions.DIG_FINISH;
+                case DROP_ITEM_STACK -> Actions.DIG_DROP_ALL;
+                case DROP_ITEM -> Actions.DIG_DROP;
+                case RELEASE_USE_ITEM -> Actions.DIG_RELEASE_USE;
+                case SWAP_ITEM_WITH_OFFHAND -> Actions.DIG_SWAP_OFFHAND;
+                default -> -1;
+            };
+            if (action >= 0) {
+                Vector3i p = w.getBlockPosition();
+                int face = w.getBlockFaceId();
+                data.handleDig(action, p.getX(), p.getY(), p.getZ(), face >= 0 && face < 6 ? face : -1, w.getSequence());
+            }
+        } else if (type == PacketType.Play.Client.USE_ITEM) {
+            WrapperPlayClientUseItem w = new WrapperPlayClientUseItem(event);
+            data.handleUseItem(w.getHand() == InteractionHand.MAIN_HAND, w.getSequence(), w.getYaw(), w.getPitch());
+        } else if (type == PacketType.Play.Client.HELD_ITEM_CHANGE) {
+            data.handleHeldSlot(new WrapperPlayClientHeldItemChange(event).getSlot());
+        } else if (type == PacketType.Play.Client.CLICK_WINDOW) {
+            WrapperPlayClientClickWindow w = new WrapperPlayClientClickWindow(event);
+            boolean totem = false;
+            int changed = 0;
+            Optional<Map<Integer, ItemStack>> slots = w.getSlots();
+            if (slots.isPresent()) {
+                Map<Integer, ItemStack> map = slots.get();
+                changed = map.size();
+                ItemStack offhand = map.get(45);
+                totem = w.getWindowId() == 0 && offhand != null && !offhand.isEmpty()
+                        && offhand.getType() == ItemTypes.TOTEM_OF_UNDYING;
+            }
+            int mode = w.getWindowClickType() == null ? -1 : w.getWindowClickType().ordinal();
+            data.handleClick(w.getWindowId(), w.getSlot(), w.getButton(), mode, totem, changed, now);
+        } else if (type == PacketType.Play.Client.CLOSE_WINDOW) {
+            data.handleCloseWindow(new WrapperPlayClientCloseWindow(event).getWindowId());
+        } else if (type == PacketType.Play.Client.PLAYER_ABILITIES) {
+            data.handleAbilities(new WrapperPlayClientPlayerAbilities(event).isFlying());
+        }
+    }
+
+    private static boolean consumedOutbound(PacketTypeCommon type) {
+        return type == PacketType.Play.Server.PING
+                || type == PacketType.Play.Server.ENTITY_RELATIVE_MOVE
+                || type == PacketType.Play.Server.ENTITY_RELATIVE_MOVE_AND_ROTATION
+                || type == PacketType.Play.Server.ENTITY_TELEPORT
+                || type == PacketType.Play.Server.ENTITY_POSITION_SYNC
+                || type == PacketType.Play.Server.ENTITY_VELOCITY
+                || type == PacketType.Play.Server.SPAWN_ENTITY
+                || type == PacketType.Play.Server.SPAWN_PLAYER
+                || type == PacketType.Play.Server.DESTROY_ENTITIES
+                || type == PacketType.Play.Server.PLAYER_POSITION_AND_LOOK
+                || type == PacketType.Play.Server.RESPAWN
+                || type == PacketType.Play.Server.JOIN_GAME
+                || type == PacketType.Play.Server.EXPLOSION
+                || type == PacketType.Play.Server.CHUNK_DATA
+                || type == PacketType.Play.Server.UNLOAD_CHUNK
+                || type == PacketType.Play.Server.BLOCK_CHANGE
+                || type == PacketType.Play.Server.MULTI_BLOCK_CHANGE
+                || type == PacketType.Play.Server.ENTITY_EFFECT
+                || type == PacketType.Play.Server.REMOVE_ENTITY_EFFECT
+                || type == PacketType.Play.Server.UPDATE_ATTRIBUTES
+                || type == PacketType.Play.Server.PLAYER_ABILITIES
+                || type == PacketType.Play.Server.CHANGE_GAME_STATE
+                || type == PacketType.Play.Server.ENTITY_STATUS
+                || type == PacketType.Play.Server.ENTITY_METADATA
+                || type == PacketType.Play.Server.OPEN_WINDOW
+                || type == PacketType.Play.Server.CLOSE_WINDOW
+                || type == PacketType.Play.Server.HELD_ITEM_CHANGE;
+    }
+
+    @Override
+    public void onPacketSend(PacketSendEvent event) {
+        if (event.isCancelled() || event.getConnectionState() != ConnectionState.PLAY) {
+            return;
+        }
+        PacketTypeCommon type = event.getPacketType();
+        if (!consumedOutbound(type)) {
+            return;
+        }
+        PlayerData data = players.getOrCreate(event.getUser());
+        if (data == null) {
+            return;
+        }
+        long seq = data.transactions.sentSeq();
+
+        if (type == PacketType.Play.Server.PING) {
+            int id = new WrapperPlayServerPing(event).getId();
+            if (TransactionTracker.isOurs(id)) {
+                data.onTransactionSent(id, System.nanoTime());
+            }
+        } else if (type == PacketType.Play.Server.ENTITY_RELATIVE_MOVE) {
+            WrapperPlayServerEntityRelativeMove w = new WrapperPlayServerEntityRelativeMove(event);
+            TrackedEntity e = data.entities.get(w.getEntityId());
+            if (e != null) {
+                e.relativeMove(w.getDeltaX(), w.getDeltaY(), w.getDeltaZ());
+            }
+        } else if (type == PacketType.Play.Server.ENTITY_RELATIVE_MOVE_AND_ROTATION) {
+            WrapperPlayServerEntityRelativeMoveAndRotation w = new WrapperPlayServerEntityRelativeMoveAndRotation(event);
+            TrackedEntity e = data.entities.get(w.getEntityId());
+            if (e != null) {
+                e.relativeMove(w.getDeltaX(), w.getDeltaY(), w.getDeltaZ());
+            }
+        } else if (type == PacketType.Play.Server.ENTITY_TELEPORT) {
+            WrapperPlayServerEntityTeleport w = new WrapperPlayServerEntityTeleport(event);
+            TrackedEntity e = data.entities.get(w.getEntityId());
+            if (e != null) {
+                Vector3d p = w.getPosition();
+                e.setPosition(p.getX(), p.getY(), p.getZ());
+            }
+        } else if (type == PacketType.Play.Server.ENTITY_POSITION_SYNC) {
+            WrapperPlayServerEntityPositionSync w = new WrapperPlayServerEntityPositionSync(event);
+            TrackedEntity e = data.entities.get(w.getId());
+            if (e != null) {
+                Vector3d p = w.getValues().getPosition();
+                e.setPosition(p.getX(), p.getY(), p.getZ());
+            }
+        } else if (type == PacketType.Play.Server.ENTITY_VELOCITY) {
+            WrapperPlayServerEntityVelocity w = new WrapperPlayServerEntityVelocity(event);
+            if (w.getEntityId() == data.selfEntityId()) {
+                Vector3d v = w.getVelocity();
+                data.onSelfVelocity(v.getX(), v.getY(), v.getZ());
+            } else {
+                data.onEntityVelocity(w.getEntityId());
+            }
+        } else if (type == PacketType.Play.Server.SPAWN_ENTITY) {
+            WrapperPlayServerSpawnEntity w = new WrapperPlayServerSpawnEntity(event);
+            EntityType et = w.getEntityType();
+            Vector3d p = w.getPosition();
+            TrackedEntity spawned = null;
+            if (EntityTypes.PLAYER.equals(et)) {
+                spawned = data.entities.spawnPlayer(w.getEntityId(), p.getX(), p.getY(), p.getZ());
+            } else if (et != null) {
+                String key = et.getName().getKey();
+                double[] size = EntitySizes.get(key);
+                if (size != null) {
+                    spawned = data.entities.spawn(w.getEntityId(), key, false, size[0], size[1], p.getX(), p.getY(), p.getZ());
+                }
+            }
+            if (spawned != null) {
+                spawned.spawnSeq = seq;
+            }
+        } else if (type == PacketType.Play.Server.SPAWN_PLAYER) {
+            WrapperPlayServerSpawnPlayer w = new WrapperPlayServerSpawnPlayer(event);
+            Vector3d p = w.getPosition();
+            data.entities.spawnPlayer(w.getEntityId(), p.getX(), p.getY(), p.getZ()).spawnSeq = seq;
+        } else if (type == PacketType.Play.Server.DESTROY_ENTITIES) {
+            for (int id : new WrapperPlayServerDestroyEntities(event).getEntityIds()) {
+                data.entities.remove(id);
+            }
+        } else if (type == PacketType.Play.Server.PLAYER_POSITION_AND_LOOK) {
+            data.onServerTeleport();
+        } else if (type == PacketType.Play.Server.EXPLOSION) {
+            WrapperPlayServerExplosion w = new WrapperPlayServerExplosion(event);
+            Vector3d m = w.getKnockback();
+            if (m != null) {
+                data.onExplosion(m.getX(), m.getY(), m.getZ());
+            } else {
+                data.onExplosion(0.0, 0.0, 0.0);
+            }
+        } else if (type == PacketType.Play.Server.CHUNK_DATA) {
+            User user = event.getUser();
+            data.world.setDimension(user.getMinWorldHeight(), user.getTotalWorldHeight());
+            WrapperPlayServerChunkData w = new WrapperPlayServerChunkData(event);
+            data.world.loadColumn(w.getColumn().getX(), w.getColumn().getZ(), w.getColumn().getChunks());
+        } else if (type == PacketType.Play.Server.UNLOAD_CHUNK) {
+            WrapperPlayServerUnloadChunk w = new WrapperPlayServerUnloadChunk(event);
+            data.world.unloadColumn(w.getChunkX(), w.getChunkZ());
+        } else if (type == PacketType.Play.Server.BLOCK_CHANGE) {
+            WrapperPlayServerBlockChange w = new WrapperPlayServerBlockChange(event);
+            Vector3i p = w.getBlockPosition();
+            data.world.setBlock(p.getX(), p.getY(), p.getZ(), w.getBlockId(), seq);
+        } else if (type == PacketType.Play.Server.MULTI_BLOCK_CHANGE) {
+            WrapperPlayServerMultiBlockChange w = new WrapperPlayServerMultiBlockChange(event);
+            for (WrapperPlayServerMultiBlockChange.EncodedBlock b : w.getBlocks()) {
+                data.world.setBlock(b.getX(), b.getY(), b.getZ(), b.getBlockId(), seq);
+            }
+        } else if (type == PacketType.Play.Server.ENTITY_EFFECT) {
+            WrapperPlayServerEntityEffect w = new WrapperPlayServerEntityEffect(event);
+            if (w.getEntityId() == data.selfEntityId()) {
+                String key = w.getPotionType().getName().getKey();
+                int amp = w.getEffectAmplifier() + 1;
+                data.clientState.update(p -> p.withEffect(key, amp), seq, false);
+            }
+        } else if (type == PacketType.Play.Server.REMOVE_ENTITY_EFFECT) {
+            WrapperPlayServerRemoveEntityEffect w = new WrapperPlayServerRemoveEntityEffect(event);
+            if (w.getEntityId() == data.selfEntityId()) {
+                String key = w.getPotionType().getName().getKey();
+                data.clientState.update(p -> p.withEffect(key, 0), seq, false);
+            }
+        } else if (type == PacketType.Play.Server.UPDATE_ATTRIBUTES) {
+            WrapperPlayServerUpdateAttributes w = new WrapperPlayServerUpdateAttributes(event);
+            if (w.getEntityId() == data.selfEntityId()) {
+                applyAttributes(data, w, seq);
+            }
+        } else if (type == PacketType.Play.Server.PLAYER_ABILITIES) {
+            WrapperPlayServerPlayerAbilities w = new WrapperPlayServerPlayerAbilities(event);
+            boolean mayFly = w.isFlightAllowed();
+            boolean flyingNow = w.isFlying();
+            data.clientState.update(p -> p.withAbilities(mayFly, flyingNow), seq, false);
+        } else if (type == PacketType.Play.Server.CHANGE_GAME_STATE) {
+            WrapperPlayServerChangeGameState w = new WrapperPlayServerChangeGameState(event);
+            if (w.getReason() == WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE) {
+                int mode = Math.round(w.getValue());
+                data.clientState.update(p -> p.withGameMode(mode), seq, false);
+            }
+        } else if (type == PacketType.Play.Server.ENTITY_STATUS) {
+            WrapperPlayServerEntityStatus w = new WrapperPlayServerEntityStatus(event);
+            if (w.getEntityId() == data.selfEntityId() && w.getStatus() == 35) {
+                data.onTotemPop();
+            }
+        } else if (type == PacketType.Play.Server.ENTITY_METADATA) {
+            WrapperPlayServerEntityMetadata w = new WrapperPlayServerEntityMetadata(event);
+            if (w.getEntityId() == data.selfEntityId()) {
+                for (EntityData<?> d : w.getEntityMetadata()) {
+                    if (d.getIndex() == 0 && d.getValue() instanceof Byte b) {
+                        data.onSelfFlags((b & 0x08) != 0, (b & 0x80) != 0);
+                    }
+                }
+            }
+        } else if (type == PacketType.Play.Server.OPEN_WINDOW) {
+            data.onOpenWindow(new WrapperPlayServerOpenWindow(event).getContainerId());
+        } else if (type == PacketType.Play.Server.CLOSE_WINDOW) {
+            data.onServerCloseWindow();
+        } else if (type == PacketType.Play.Server.HELD_ITEM_CHANGE) {
+            data.onServerHeldSlot(new WrapperPlayServerHeldItemChange(event).getSlot());
+        } else {
+            // JOIN_GAME / RESPAWN
+            data.onWorldChange();
+            data.clientState.update(PhysicsParams::clearEffects, seq, false);
+        }
+    }
+
+    private static void applyAttributes(PlayerData data, WrapperPlayServerUpdateAttributes w, long seq) {
+        for (WrapperPlayServerUpdateAttributes.Property prop : w.getProperties()) {
+            String key = prop.getAttribute() != null ? prop.getAttribute().getName().toString() : "";
+            int dot = Math.max(key.lastIndexOf('.'), key.lastIndexOf(':'));
+            String name = dot >= 0 ? key.substring(dot + 1) : key;
+            if (name.equals("movement_speed")) {
+                int nAdd = 0;
+                int nBase = 0;
+                int nTotal = 0;
+                boolean sprintMod = false;
+                double[] add = new double[prop.getModifiers().size()];
+                double[] base = new double[add.length];
+                double[] total = new double[add.length];
+                for (WrapperPlayServerUpdateAttributes.PropertyModifier m : prop.getModifiers()) {
+                    String id = m.getName() != null ? m.getName().toString() : String.valueOf(m.getUUID());
+                    if (id.endsWith("sprinting") || "662a6b8d-da3e-4c1c-8813-96ea6097278d".equals(id)) {
+                        sprintMod = true;
+                        continue;
+                    }
+                    switch (m.getOperation()) {
+                        case ADDITION -> add[nAdd++] = m.getAmount();
+                        case MULTIPLY_BASE -> base[nBase++] = m.getAmount();
+                        default -> total[nTotal++] = m.getAmount();
+                    }
+                }
+                double baseValue = prop.getValue();
+                double[] fa = java.util.Arrays.copyOf(add, nAdd);
+                double[] fb = java.util.Arrays.copyOf(base, nBase);
+                double[] ft = java.util.Arrays.copyOf(total, nTotal);
+                boolean sm = sprintMod;
+                data.clientState.update(p -> p.withSpeed(baseValue, fa, fb, ft, sm), seq, true);
+            } else {
+                double value = computeSimple(prop);
+                data.clientState.update(p -> p.withAttribute(name, value), seq, false);
+            }
+        }
+    }
+
+    /** Full attribute value (base + modifiers) for attributes the engine reads directly. */
+    private static double computeSimple(WrapperPlayServerUpdateAttributes.Property prop) {
+        double d = prop.getValue();
+        for (WrapperPlayServerUpdateAttributes.PropertyModifier m : prop.getModifiers()) {
+            if (m.getOperation() == WrapperPlayServerUpdateAttributes.PropertyModifier.Operation.ADDITION) {
+                d += m.getAmount();
+            }
+        }
+        double e = d;
+        for (WrapperPlayServerUpdateAttributes.PropertyModifier m : prop.getModifiers()) {
+            if (m.getOperation() == WrapperPlayServerUpdateAttributes.PropertyModifier.Operation.MULTIPLY_BASE) {
+                e += d * m.getAmount();
+            }
+        }
+        for (WrapperPlayServerUpdateAttributes.PropertyModifier m : prop.getModifiers()) {
+            if (m.getOperation() == WrapperPlayServerUpdateAttributes.PropertyModifier.Operation.MULTIPLY_TOTAL) {
+                e *= 1.0 + m.getAmount();
+            }
+        }
+        return e;
+    }
+
+    @Override
+    public void onUserDisconnect(UserDisconnectEvent event) {
+        players.remove(event.getUser());
+    }
+}

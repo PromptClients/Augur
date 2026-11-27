@@ -1,0 +1,48 @@
+package dev.augur.sim;
+
+/** One hypothesis about what the client did during a tick. */
+public final class TickInput {
+    /** -1, 0 or 1 (back / none / forward). */
+    public int forward;
+    /** -1, 0 or 1 (right / none / left), like {@code leftImpulse}. */
+    public int strafe;
+    public boolean jump;
+    public boolean sprint;
+    /** The movement_speed attribute currently includes the sprint modifier. */
+    public boolean sprintModifier;
+    /** Crouching pose: impulses scaled by the sneaking_speed attribute. */
+    public boolean sneakSlow;
+    /** Shift key held: edge back-off and no slime/bed bounce. */
+    public boolean shiftDown;
+    /** Using an item: impulses scaled by 0.2. */
+    public boolean useItem;
+    /** Number of 0.6x horizontal slowdowns applied by attacks before the move. */
+    public int attackSlowdowns;
+    /** Yaw used for movement (the tick's rotation). */
+    public float yaw;
+
+    public void copyFrom(TickInput o) {
+        forward = o.forward;
+        strafe = o.strafe;
+        jump = o.jump;
+        sprint = o.sprint;
+        sprintModifier = o.sprintModifier;
+        sneakSlow = o.sneakSlow;
+        shiftDown = o.shiftDown;
+        useItem = o.useItem;
+        attackSlowdowns = o.attackSlowdowns;
+        yaw = o.yaw;
+    }
+
+    public boolean hasMovementInput() {
+        return forward != 0 || strafe != 0;
+    }
+
+    @Override
+    public String toString() {
+        return "f" + forward + " s" + strafe + (jump ? " jump" : "") + (sprint ? " sprint" : "")
+                + (sprintModifier != sprint ? " mod=" + sprintModifier : "") + (sneakSlow ? " sneak" : "")
+                + (shiftDown ? " shift" : "") + (useItem ? " use" : "")
+                + (attackSlowdowns > 0 ? " hit" + attackSlowdowns : "");
+    }
+}

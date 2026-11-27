@@ -1,0 +1,327 @@
+package dev.augur.check.impl.world;
+
+import dev.augur.check.Check;
+import dev.augur.config.CheckConfig;
+import dev.augur.data.Actions;
+import dev.augur.data.FlyingContext;
+import dev.augur.data.PlayerData;
+import dev.augur.util.Vec3;
+import dev.augur.world.BlockTable;
+import dev.augur.world.ClientWorld;
+import dev.augur.world.RayCaster;
+
+/**
+ * Geometry of block placement and digging (scaffold, nuker, ghost hand, far place, fake rotations).
+ *
+ * <p>Vanilla picks blocks once per frame: from {@code getEyePosition(partialTick)} (somewhere on the
+ * segment between the previous two tick positions, at the standing or crouching eye height) along
+ * {@code calculateViewVector} of the <em>current</em> rotation (LocalPlayer does not interpolate
+ * its view rotation), against block outline shapes, up to the block interaction range. The rotation
+ * of that tick is the one in the next movement packet. So for every placement:</p>
+ * <ul>
+ *   <li><b>Face</b>: the clicked face must face the eye (you cannot click the far side of a block);</li>
+ *   <li><b>Reach</b>: the clicked point must be within range of some possible eye position;</li>
+ *   <li><b>Ray</b>: a ray from some possible eye position along the tick's view vector must hit the
+ *       clicked block first, without another block's outline in front of it, and on a full block the
+ *       reported cursor must equal where that ray hits (vanilla sends the exact hit point).</li>
+ * </ul>
+ */
+public final class BlockInteract {
+    private static final double[] EYE_HEIGHTS = {1.62F, 1.27F};
+
+    private BlockInteract() {
+    }
+
+    /** Shared geometry helpers. */
+    abstract static class Base extends Check {
+        protected final RayCaster ray = new RayCaster();
+        protected final Vec3 look = new Vec3();
+        protected final double tolerance;
+        protected final double range;
+
+        Base(PlayerData data, String name, String type, CheckConfig config, double alertVl) {
+            super(data, name, type, config, alertVl, 0.05);
+            this.tolerance = config.getDouble("tolerance", 0.0005);
+            this.range = config.getDouble("range", 4.5);
+        }
+
+        protected boolean tableReady() {
+            return BlockTable.get().size() > 1;
+        }
+
+        /** Union of outline boxes of a block in world coordinates into out[6]; false if empty. */
+        protected static boolean outlineBounds(int id, int x, int y, int z, double[] out) {
+            double[] b = BlockTable.get().outline(id);
+            if (b.length == 0) {
+                return false;
+            }
+            out[0] = Double.MAX_VALUE;
+            out[1] = Double.MAX_VALUE;
+            out[2] = Double.MAX_VALUE;
+            out[3] = -Double.MAX_VALUE;
+            out[4] = -Double.MAX_VALUE;
+            out[5] = -Double.MAX_VALUE;
+            for (int i = 0; i < b.length; i += 6) {
+                out[0] = Math.min(out[0], x + b[i]);
+                out[1] = Math.min(out[1], y + b[i + 1]);
+                out[2] = Math.min(out[2], z + b[i + 2]);
+                out[3] = Math.max(out[3], x + b[i + 3]);
+                out[4] = Math.max(out[4], y + b[i + 4]);
+                out[5] = Math.max(out[5], z + b[i + 5]);
+            }
+            return true;
+        }
+
+        /** Which side of the clicked face's plane the eye range lies; true if every eye is behind it. */
+        protected static boolean faceHidden(int face, double[] box, double minEx, double minEy, double minEz,
+                                            double maxEx, double maxEy, double maxEz, double tol) {
+            return switch (face) {
+                case 0 -> minEy > box[1] + tol;   // DOWN: eye must be below the bottom
+                case 1 -> maxEy < box[4] - tol;   // UP: eye must be above the top
+                case 2 -> minEz > box[2] + tol;   // NORTH (-Z)
+                case 3 -> maxEz < box[5] - tol;   // SOUTH (+Z)
+                case 4 -> minEx > box[0] + tol;   // WEST (-X)
+                case 5 -> maxEx < box[3] - tol;   // EAST (+X)
+                default -> false;
+            };
+        }
+    }
+
+    /** Placement checks; one instance reports all three types through distinct checks below. */
+    public static final class PlaceFace extends Base {
+        private final double[] box = new double[6];
+
+        public PlaceFace(PlayerData data, CheckConfig config) {
+            super(data, "Place", "Face", config, 3.0);
+        }
+
+        @Override
+        public void onPlace(Actions.Place p) {
+            if (!tableReady() || data.isExempt() || p.face < 0) {
+                return;
+            }
+            int id = p.clickedId;
+            if (id == ClientWorld.UNLOADED || !outlineBounds(id, p.x, p.y, p.z, box)) {
+                return;
+            }
+            double minEx = Math.min(p.px, p.ppx);
+            double maxEx = Math.max(p.px, p.ppx);
+            double minEy = Math.min(p.py, p.ppy) + EYE_HEIGHTS[1];
+            double maxEy = Math.max(p.py, p.ppy) + EYE_HEIGHTS[0];
+            double minEz = Math.min(p.pz, p.ppz);
+            double maxEz = Math.max(p.pz, p.ppz);
+            // An eye inside the block can see any of its faces.
+            if (maxEx >= box[0] && minEx <= box[3] && maxEy >= box[1] && minEy <= box[4] && maxEz >= box[2] && minEz <= box[5]) {
+                return;
+            }
+            if (faceHidden(p.face, box, minEx, minEy, minEz, maxEx, maxEy, maxEz, 0.03)) {
+                flag(1.0, json.begin().put("face", p.face).put("eyeY", maxEy, 3).put("blockY", p.y).end());
+            }
+        }
+    }
+
+    public static final class PlaceReach extends Base {
+        public PlaceReach(PlayerData data, CheckConfig config) {
+            super(data, "Place", "Reach", config, 3.0);
+        }
+
+        @Override
+        public void onPlace(Actions.Place p) {
+            if (data.isExempt() || p.face < 0) {
+                return;
+            }
+            double hx = p.x + p.cursorX;
+            double hy = p.y + p.cursorY;
+            double hz = p.z + p.cursorZ;
+            double best = Double.MAX_VALUE;
+            for (double eye : EYE_HEIGHTS) {
+                best = Math.min(best, dist(p.px, p.py + eye, p.pz, hx, hy, hz));
+                best = Math.min(best, dist(p.ppx, p.ppy + eye, p.ppz, hx, hy, hz));
+            }
+            if (best > range + 0.03) {
+                flag(Math.min(2.0, 1.0 + (best - range)), json.begin().put("distance", best, 3).put("range", range, 2).end());
+            }
+        }
+
+        private static double dist(double ax, double ay, double az, double bx, double by, double bz) {
+            double dx = ax - bx;
+            double dy = ay - by;
+            double dz = az - bz;
+            return Math.sqrt(dx * dx + dy * dy + dz * dz);
+        }
+    }
+
+    /**
+     * The tick's view ray must hit the clicked block (on a full block: at the reported cursor).
+     * Scaffolds that place with fake or stale rotations, and ghost-hand placement through blocks,
+     * fail this.
+     */
+    public static final class PlaceRay extends Base {
+        private final double[] box = new double[6];
+
+        public PlaceRay(PlayerData data, CheckConfig config) {
+            super(data, "Place", "Rotation", config, 3.0);
+        }
+
+        @Override
+        public void onPlaceResolved(Actions.Place p, FlyingContext c) {
+            if (!tableReady() || data.isExempt() || p.face < 0 || p.clickedId == ClientWorld.UNLOADED) {
+                return;
+            }
+            if (!outlineBounds(p.clickedId, p.x, p.y, p.z, box)) {
+                return;
+            }
+            RayCaster.viewVector((float) c.yaw, (float) c.pitch, look);
+            double bestMiss = Double.MAX_VALUE;
+            double bestCursorErr = Double.MAX_VALUE;
+            boolean hitBlock = false;
+            boolean obstructed = false;
+            boolean full = (BlockTable.get().flags(p.clickedId) & BlockTable.FULL_OUTLINE) != 0;
+            double cx = p.x + p.cursorX;
+            double cy = p.y + p.cursorY;
+            double cz = p.z + p.cursorZ;
+            BlockTable table = BlockTable.get();
+            for (double eye : EYE_HEIGHTS) {
+                for (int s = 0; s <= 4; s++) {
+                    double f = s / 4.0;
+                    double ex = p.ppx + (p.px - p.ppx) * f;
+                    double ey = p.ppy + (p.py - p.ppy) * f + eye;
+                    double ez = p.ppz + (p.pz - p.ppz) * f;
+                    bestMiss = Math.min(bestMiss, missDistance(ex, ey, ez));
+                    double tc = ray.intersect(ex, ey, ez, look.x, look.y, look.z, box[0], box[1], box[2], box[3], box[4], box[5]);
+                    if (tc < 0.0 || tc > range + 0.5) {
+                        continue;
+                    }
+                    double t = ray.clip(data.world, table, false, ex, ey, ez, look.x, look.y, look.z, range + 0.5);
+                    boolean clicked = t >= 0.0 && ray.hitX == p.x && ray.hitY == p.y && ray.hitZ == p.z;
+                    if (!clicked && t >= 0.0 && t < tc - 1.0E-3) {
+                        // Another block is in front in the newest view; try the oldest view too.
+                        double t2 = ray.clip(data.world, table, true, ex, ey, ez, look.x, look.y, look.z, range + 0.5);
+                        clicked = t2 >= 0.0 && ray.hitX == p.x && ray.hitY == p.y && ray.hitZ == p.z;
+                        if (clicked) {
+                            t = t2;
+                        } else if (t2 >= 0.0 && t2 < tc - 1.0E-3 && !ray.hitUnloaded) {
+                            obstructed = true;
+                            continue;
+                        }
+                    }
+                    hitBlock = true;
+                    if (clicked && full) {
+                        double hx = ex + look.x * t;
+                        double hy = ey + look.y * t;
+                        double hz = ez + look.z * t;
+                        double err = Math.sqrt((hx - cx) * (hx - cx) + (hy - cy) * (hy - cy) + (hz - cz) * (hz - cz));
+                        bestCursorErr = Math.min(bestCursorErr, err);
+                    } else {
+                        bestCursorErr = 0.0;
+                    }
+                }
+            }
+            if (!hitBlock) {
+                if (obstructed) {
+                    flag(1.0, json.begin().put("reason", "through-block").end());
+                } else if (bestMiss > 0.05) {
+                    // Not looking at the clicked block from any possible eye position.
+                    flag(1.0, json.begin().put("reason", "not-looking").put("miss", bestMiss, 3)
+                            .put("pitch", c.pitch, 2).end());
+                }
+                return;
+            }
+            // The cursor lies on the segment of hit points; sampling 5 eye positions bounds the
+            // error by the hit-point spacing, so tolerate a fraction of the eye movement on top.
+            double move = Math.sqrt((p.px - p.ppx) * (p.px - p.ppx) + (p.py - p.ppy) * (p.py - p.ppy)
+                    + (p.pz - p.ppz) * (p.pz - p.ppz));
+            if (full && bestCursorErr > tolerance + move * 0.25 + 1.0E-4) {
+                flag(1.0, json.begin().put("reason", "cursor").put("error", bestCursorErr, 5).end());
+            }
+        }
+
+        /** Distance from the view ray (from an eye) to the clicked block's outline bounds. */
+        private double missDistance(double ex, double ey, double ez) {
+            // closest point on the box to the ray, approximated by sampling along the ray
+            double best = Double.MAX_VALUE;
+            for (int i = 0; i <= 45; i++) {
+                double t = i * 0.1;
+                double px = ex + look.x * t;
+                double py = ey + look.y * t;
+                double pz = ez + look.z * t;
+                double dx = Math.max(Math.max(box[0] - px, 0.0), px - box[3]);
+                double dy = Math.max(Math.max(box[1] - py, 0.0), py - box[4]);
+                double dz = Math.max(Math.max(box[2] - pz, 0.0), pz - box[5]);
+                best = Math.min(best, Math.sqrt(dx * dx + dy * dy + dz * dz));
+            }
+            return best;
+        }
+    }
+
+    /** Placing against a cell with no outline (air or fluid): impossible to target in vanilla. */
+    public static final class PlaceAir extends Base {
+        public PlaceAir(PlayerData data, CheckConfig config) {
+            super(data, "Place", "Air", config, 3.0);
+        }
+
+        @Override
+        public void onPlace(Actions.Place p) {
+            if (!tableReady() || data.isExempt() || p.face < 0) {
+                return;
+            }
+            int early = data.world.id(p.x, p.y, p.z);
+            int late = data.world.idLate(p.x, p.y, p.z);
+            if (early == ClientWorld.UNLOADED || late == ClientWorld.UNLOADED) {
+                return;
+            }
+            BlockTable t = BlockTable.get();
+            if (t.outline(early).length == 0 && t.outline(late).length == 0) {
+                flag(1.0, json.begin().put("x", p.x).put("y", p.y).put("z", p.z).end());
+            }
+        }
+    }
+
+    /** Digging a face that faces away from every possible eye position, or out of range. */
+    public static final class DigGeometry extends Base {
+        private final double[] box = new double[6];
+
+        public DigGeometry(PlayerData data, CheckConfig config) {
+            super(data, "Dig", "Geometry", config, 3.0);
+        }
+
+        @Override
+        public void onDig(Actions.Dig d) {
+            if (!tableReady() || data.isExempt() || d.action != Actions.DIG_START || d.face < 0) {
+                return;
+            }
+            if (d.blockId == ClientWorld.UNLOADED || !outlineBounds(d.blockId, d.x, d.y, d.z, box)) {
+                return;
+            }
+            double minEx = Math.min(d.px, d.ppx);
+            double maxEx = Math.max(d.px, d.ppx);
+            double minEy = Math.min(d.py, d.ppy) + EYE_HEIGHTS[1];
+            double maxEy = Math.max(d.py, d.ppy) + EYE_HEIGHTS[0];
+            double minEz = Math.min(d.pz, d.ppz);
+            double maxEz = Math.max(d.pz, d.ppz);
+            if (maxEx >= box[0] && minEx <= box[3] && maxEy >= box[1] && minEy <= box[4] && maxEz >= box[2] && minEz <= box[5]) {
+                return;
+            }
+            if (faceHidden(d.face, box, minEx, minEy, minEz, maxEx, maxEy, maxEz, 0.03)) {
+                flag(1.0, json.begin().put("reason", "face").put("face", d.face).end());
+                return;
+            }
+            // Closest point of the block to the nearest eye.
+            double best = Double.MAX_VALUE;
+            for (double eye : EYE_HEIGHTS) {
+                best = Math.min(best, boxDistance(d.px, d.py + eye, d.pz));
+                best = Math.min(best, boxDistance(d.ppx, d.ppy + eye, d.ppz));
+            }
+            if (best > range + 0.03) {
+                flag(1.0, json.begin().put("reason", "reach").put("distance", best, 3).end());
+            }
+        }
+
+        private double boxDistance(double x, double y, double z) {
+            double dx = Math.max(Math.max(box[0] - x, 0.0), x - box[3]);
+            double dy = Math.max(Math.max(box[1] - y, 0.0), y - box[4]);
+            double dz = Math.max(Math.max(box[2] - z, 0.0), z - box[5]);
+            return Math.sqrt(dx * dx + dy * dy + dz * dz);
+        }
+    }
+}

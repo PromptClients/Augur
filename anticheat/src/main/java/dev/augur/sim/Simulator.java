@@ -1,0 +1,486 @@
+package dev.augur.sim;
+
+import dev.augur.util.Mth;
+import dev.augur.world.BlockTable;
+
+/**
+ * One client tick of vanilla 1.21.1 player movement on land / in air, reproduced from
+ * {@code LocalPlayer.aiStep}, {@code LivingEntity.aiStep/travel}, {@code Entity.move/collide},
+ * {@code Player.maybeBackOffFromEdge} and the block callbacks that change velocity (slime and bed
+ * bounce, slime step slowdown, speed and jump factors).
+ *
+ * <p>Arithmetic follows vanilla's float/double mix exactly (float friction and speed, the Mth
+ * sine table, {@code 0.98F} drag, float jump power) so that a vanilla client's movement is
+ * reproduced to ~1e-9 blocks. The 1.21 step-up algorithm (candidate heights from shape
+ * boundaries) is used, not the older "step up, then down" one.</p>
+ *
+ * <p>Fluids, cobwebs, powder snow, honey sliding, elytra, riding and creative flight are outside
+ * this model; the engine detects those environments and does not predict them.</p>
+ */
+public final class Simulator {
+    /** {@code (double) 0.3F}: half of the 0.6F player width, as vanilla's float dimensions produce. */
+    public static final double HALF_WIDTH = 0.3F;
+    public static final double HEIGHT_STANDING = 1.8F;
+    public static final double HEIGHT_CROUCHING = 1.5F;
+
+    private final double[] box = new double[6];
+    private final double[] box2 = new double[6];
+    private final double[] stepRegion = new double[6];
+    private final double[] scratch = new double[6];
+    private final double[] collided = new double[3];
+    private final double[] stepped = new double[3];
+    private final float[] heights = new float[32];
+
+    /** Use pre-1.21 collision (Y-X-Z order, step up then down), as older clients and prismarine do. */
+    private boolean legacy;
+    private boolean steppedFlag;
+
+    private int posX;
+    private int posY;
+    private int posZ;
+
+    /**
+     * Simulates one tick from {@code s} (the end of the previous tick) with input {@code in}.
+     * {@code s} is updated in place to the end of this tick.
+     *
+     * @param height bounding box height (standing or crouching)
+     */
+    public void setLegacyCollision(boolean legacy) {
+        this.legacy = legacy;
+    }
+
+    public void tick(SimState s, TickInput in, PhysicsParams p, CollisionSpace cs, double height) {
+        BlockTable t = cs.table();
+        double vx = s.vx;
+        double vy = s.vy;
+        double vz = s.vz;
+        s.bounced = false;
+        s.stepped = false;
+
+        // Attacks happen in handleKeybinds, before the player ticks.
+        for (int i = 0; i < in.attackSlowdowns; i++) {
+            vx *= 0.6;
+            vz *= 0.6;
+        }
+
+        // LivingEntity.aiStep: negligible velocity.
+        if (Math.abs(vx) < 0.003) {
+            vx = 0.0;
+        }
+        if (Math.abs(vy) < 0.003) {
+            vy = 0.0;
+        }
+        if (Math.abs(vz) < 0.003) {
+            vz = 0.0;
+        }
+
+        // Jump (noJumpDelay is not modelled: allowing a jump whenever grounded is the lenient side).
+        if (in.jump && s.onGround) {
+            float power = (float) p.jumpStrength * 1.0F * jumpFactor(s, cs, t) + p.jumpBoostPower();
+            if (power > 1.0E-5F) {
+                vy = power;
+                if (in.sprint) {
+                    float f1 = in.yaw * Mth.DEG_TO_RAD;
+                    vx += (double) (-Mth.sin(f1)) * 0.2;
+                    vz += (double) Mth.cos(f1) * 0.2;
+                }
+            }
+        }
+
+        // KeyboardInput.tick (sneak), LocalPlayer.aiStep (item use), LivingEntity.aiStep (0.98).
+        float left = in.strafe;
+        float fwd = in.forward;
+        if (in.sneakSlow) {
+            float sneak = (float) p.sneakingSpeed;
+            left *= sneak;
+            fwd *= sneak;
+        }
+        if (in.useItem) {
+            left *= 0.2F;
+            fwd *= 0.2F;
+        }
+        float xxa = left * 0.98F;
+        float zza = fwd * 0.98F;
+
+        // ---- LivingEntity.travel (normal) ----
+        double gravity = p.gravity;
+        if (vy <= 0.0 && p.slowFalling) {
+            gravity = Math.min(gravity, 0.01);
+        }
+        onPos(s, 0.500001F, cs, t);
+        float friction = t.friction(cs.id(posX, posY, posZ));
+        float inertia = s.onGround ? friction * 0.91F : 0.91F;
+        float speed = s.onGround
+                ? p.movementSpeed(in.sprintModifier) * (0.21600002F / (friction * friction * friction))
+                : (in.sprint ? 0.025999999F : 0.02F);
+
+        // moveRelative
+        double ix = xxa;
+        double iz = zza;
+        double lenSq = ix * ix + iz * iz;
+        if (lenSq >= 1.0E-7) {
+            if (lenSq > 1.0) {
+                double len = Math.sqrt(lenSq);
+                ix /= len;
+                iz /= len;
+            }
+            ix *= speed;
+            iz *= speed;
+            float sin = Mth.sin(in.yaw * Mth.DEG_TO_RAD);
+            float cos = Mth.cos(in.yaw * Mth.DEG_TO_RAD);
+            vx += ix * (double) cos - iz * (double) sin;
+            vz += iz * (double) cos + ix * (double) sin;
+        }
+
+        // handleOnClimbable (pre-move position)
+        s.climbing = false;
+        if (onClimbable(s, cs, t)) {
+            s.climbing = true;
+            s.fallDistance = 0.0F;
+            vx = Mth.clamp(vx, -0.15F, 0.15F);
+            vz = Mth.clamp(vz, -0.15F, 0.15F);
+            vy = Math.max(vy, -0.15F);
+            if (vy < 0.0 && in.shiftDown && (t.flags(cs.id(blockX(s), blockY(s), blockZ(s))) & BlockTable.SCAFFOLDING) == 0) {
+                vy = 0.0;
+            }
+        }
+
+        // ---- Entity.move ----
+        double mx = vx;
+        double my = vy;
+        double mz = vz;
+        float step = (float) p.stepHeight;
+        if (!p.flying && my <= 0.0 && in.shiftDown && isAboveGround(s, step, cs, height)) {
+            double d3 = Math.signum(mx) * 0.05;
+            double d4 = Math.signum(mz) * 0.05;
+            while (mx != 0.0 && canFallAtLeast(s, mx, 0.0, step, cs, height)) {
+                if (Math.abs(mx) <= 0.05) {
+                    mx = 0.0;
+                    break;
+                }
+                mx -= d3;
+            }
+            while (mz != 0.0 && canFallAtLeast(s, 0.0, mz, step, cs, height)) {
+                if (Math.abs(mz) <= 0.05) {
+                    mz = 0.0;
+                    break;
+                }
+                mz -= d4;
+            }
+            while (mx != 0.0 && mz != 0.0 && canFallAtLeast(s, mx, mz, step, cs, height)) {
+                if (Math.abs(mx) <= 0.05) {
+                    mx = 0.0;
+                } else {
+                    mx -= d3;
+                }
+                if (Math.abs(mz) <= 0.05) {
+                    mz = 0.0;
+                } else {
+                    mz -= d4;
+                }
+            }
+        }
+
+        setBox(box, s.x, s.y, s.z, height);
+        steppedFlag = false;
+        collide(mx, my, mz, s.onGround, step, cs);
+        s.stepped = steppedFlag;
+        double cx = collided[0];
+        double cy = collided[1];
+        double cz = collided[2];
+        if (cx * cx + cy * cy + cz * cz > 1.0E-7) {
+            s.x += cx;
+            s.y += cy;
+            s.z += cz;
+        }
+        boolean xColl = !Mth.equal(mx, cx);
+        boolean zColl = !Mth.equal(mz, cz);
+        s.horizontalCollision = xColl || zColl;
+        s.verticalCollision = my != cy;
+        boolean below = s.verticalCollision && my < 0.0;
+        s.onGround = below;
+        checkSupportingBlock(s, below, cx, cz, cs, height);
+
+        // checkFallDamage
+        if (below) {
+            s.fallDistance = 0.0F;
+        } else if (cy < 0.0) {
+            s.fallDistance -= (float) cy;
+        }
+
+        if (s.horizontalCollision) {
+            if (xColl) {
+                vx = 0.0;
+            }
+            if (zColl) {
+                vz = 0.0;
+            }
+        }
+        onPos(s, 0.2F, cs, t);
+        int landedFlags = t.flags(cs.id(posX, posY, posZ));
+        if (my != cy) {
+            // Block.updateEntityAfterFallOn
+            if ((landedFlags & (BlockTable.SLIME | BlockTable.BED)) != 0 && !in.shiftDown) {
+                if (vy < 0.0) {
+                    vy = (landedFlags & BlockTable.SLIME) != 0 ? -vy : -vy * (double) 0.66F;
+                    s.bounced = true;
+                }
+            } else {
+                vy = 0.0;
+            }
+        }
+        if (s.onGround && (landedFlags & BlockTable.SLIME) != 0) {
+            double ay = Math.abs(vy);
+            if (ay < 0.1 && !in.shiftDown) {
+                double e = 0.4 + ay * 0.2;
+                vx *= e;
+                vz *= e;
+            }
+        }
+        float sf = speedFactor(s, cs, t);
+        vx *= sf;
+        vz *= sf;
+        s.mx = cx;
+        s.my = cy;
+        s.mz = cz;
+
+        // ---- back in handleRelativeFrictionAndCalculateMovement / travel ----
+        if ((s.horizontalCollision || in.jump) && onClimbable(s, cs, t)) {
+            vy = 0.2;
+        }
+        double d8 = vy;
+        if (p.levitation > 0) {
+            d8 += (0.05 * p.levitation - vy) * 0.2;
+        } else {
+            d8 -= gravity;
+        }
+        s.vx = vx * (double) inertia;
+        s.vy = d8 * (double) 0.98F;
+        s.vz = vz * (double) inertia;
+    }
+
+    /**
+     * Pre-1.21 {@code Entity.collide}: step up by the full step height, move, step back down.
+     * Collision axes in the fixed Y, X, Z order.
+     */
+    private void collideLegacy(double mx, double my, double mz, boolean onGround, float step, CollisionSpace cs) {
+        cs.collideWithShapesLegacy(mx, my, mz, box, scratch, collided);
+        double cx = collided[0];
+        double cy = collided[1];
+        double cz = collided[2];
+        boolean ground = onGround || (my != cy && my < 0.0);
+        if (step <= 0.0F || !ground || (mx == cx && mz == cz)) {
+            return;
+        }
+        // up by step with the movement
+        cs.collideWithShapesLegacy(mx, step, mz, box, scratch, stepped);
+        double ax = stepped[0];
+        double ay = stepped[1];
+        double az = stepped[2];
+        // or: straight up first, then horizontally
+        System.arraycopy(box, 0, box2, 0, 6);
+        expandTowards(box2, mx, 0.0, mz);
+        cs.collideWithShapesLegacy(0.0, step, 0.0, box2, scratch, stepped);
+        double upY = stepped[1];
+        if (upY < step) {
+            System.arraycopy(box, 0, box2, 0, 6);
+            box2[1] += upY;
+            box2[4] += upY;
+            cs.collideWithShapesLegacy(mx, 0.0, mz, box2, scratch, stepped);
+            if (stepped[0] * stepped[0] + stepped[2] * stepped[2] > ax * ax + az * az) {
+                ax = stepped[0];
+                ay = upY;
+                az = stepped[2];
+            }
+        }
+        if (ax * ax + az * az > cx * cx + cz * cz) {
+            System.arraycopy(box, 0, box2, 0, 6);
+            box2[0] += ax;
+            box2[3] += ax;
+            box2[1] += ay;
+            box2[4] += ay;
+            box2[2] += az;
+            box2[5] += az;
+            cs.collideWithShapesLegacy(0.0, -ay + my, 0.0, box2, scratch, stepped);
+            collided[0] = ax;
+            collided[1] = ay + stepped[1];
+            collided[2] = az;
+            steppedFlag = true;
+        }
+    }
+
+    /** {@code Entity.collide} (1.21 candidate step-up heights). Result in {@link #collided}. */
+    private void collide(double mx, double my, double mz, boolean onGround, float step, CollisionSpace cs) {
+        if (mx == 0.0 && my == 0.0 && mz == 0.0) {
+            collided[0] = 0.0;
+            collided[1] = 0.0;
+            collided[2] = 0.0;
+            return;
+        }
+        if (legacy) {
+            collideLegacy(mx, my, mz, onGround, step, cs);
+            return;
+        }
+        if (mx == 0.0 && my == 0.0 && mz == 0.0) {
+            collided[0] = 0.0;
+            collided[1] = 0.0;
+            collided[2] = 0.0;
+            return;
+        }
+        cs.collideWithShapes(mx, my, mz, box, scratch, collided);
+        double cx = collided[0];
+        double cy = collided[1];
+        double cz = collided[2];
+        boolean bx = mx != cx;
+        boolean by = my != cy;
+        boolean bz = mz != cz;
+        boolean ground = onGround || by && my < 0.0;
+        if (step > 0.0F && ground && (bx || bz)) {
+            System.arraycopy(box, 0, box2, 0, 6);
+            if (by) {
+                box2[1] += cy;
+                box2[4] += cy;
+            }
+            System.arraycopy(box2, 0, stepRegion, 0, 6);
+            expandTowards(stepRegion, mx, step, mz);
+            if (!by) {
+                stepRegion[1] += -1.0E-5F;
+            }
+            int n = cs.stepHeights(box2, stepRegion, step, (float) cy, heights);
+            double baseH = cx * cx + cz * cz;
+            for (int i = 0; i < n; i++) {
+                cs.collideWithShapes(mx, heights[i], mz, box2, scratch, stepped);
+                if (stepped[0] * stepped[0] + stepped[2] * stepped[2] > baseH) {
+                    double d = box[1] - box2[1];
+                    collided[0] = stepped[0];
+                    collided[1] = stepped[1] - d;
+                    collided[2] = stepped[2];
+                    steppedFlag = true;
+                    return;
+                }
+            }
+        }
+    }
+
+    private static void expandTowards(double[] b, double x, double y, double z) {
+        if (x < 0.0) {
+            b[0] += x;
+        } else {
+            b[3] += x;
+        }
+        if (y < 0.0) {
+            b[1] += y;
+        } else {
+            b[4] += y;
+        }
+        if (z < 0.0) {
+            b[2] += z;
+        } else {
+            b[5] += z;
+        }
+    }
+
+    private boolean isAboveGround(SimState s, float step, CollisionSpace cs, double height) {
+        return s.onGround || s.fallDistance < step && !canFallAtLeast(s, 0.0, 0.0, step - s.fallDistance, cs, height);
+    }
+
+    private boolean canFallAtLeast(SimState s, double ox, double oz, float f, CollisionSpace cs, double height) {
+        double minX = s.x - HALF_WIDTH;
+        double minZ = s.z - HALF_WIDTH;
+        double maxX = s.x + HALF_WIDTH;
+        double maxZ = s.z + HALF_WIDTH;
+        return cs.noCollision(minX + ox, s.y - (double) f - (double) 1.0E-5F, minZ + oz,
+                maxX + ox, s.y, maxZ + oz);
+    }
+
+    private void checkSupportingBlock(SimState s, boolean onGround, double cx, double cz, CollisionSpace cs,
+                                      double height) {
+        if (!onGround) {
+            s.supportNoBlocks = false;
+            s.hasSupport = false;
+            return;
+        }
+        double minX = s.x - HALF_WIDTH;
+        double minZ = s.z - HALF_WIDTH;
+        double maxX = s.x + HALF_WIDTH;
+        double maxZ = s.z + HALF_WIDTH;
+        int idx = cs.findSupport(minX, s.y - 1.0E-6, minZ, maxX, s.y, maxZ, s.x, s.y, s.z);
+        if (idx < 0 && !s.supportNoBlocks) {
+            idx = cs.findSupport(minX - cx, s.y - 1.0E-6, minZ - cz, maxX - cx, s.y, maxZ - cz, s.x, s.y, s.z);
+        }
+        if (idx >= 0) {
+            s.hasSupport = true;
+            s.supX = cs.blockX(idx);
+            s.supY = cs.blockY(idx);
+            s.supZ = cs.blockZ(idx);
+        } else {
+            s.hasSupport = false;
+        }
+        s.supportNoBlocks = idx < 0;
+    }
+
+    /** {@code Entity.getOnPos(offset)} into posX/posY/posZ. */
+    private void onPos(SimState s, float offset, CollisionSpace cs, BlockTable t) {
+        if (s.hasSupport) {
+            posX = s.supX;
+            posY = s.supY;
+            posZ = s.supZ;
+            if (offset <= 1.0E-5F) {
+                return;
+            }
+            int flags = t.flags(cs.id(s.supX, s.supY, s.supZ));
+            if (((double) offset > 0.5 || (flags & BlockTable.FENCE) == 0) && (flags & BlockTable.WALL_GATE) == 0) {
+                posY = Mth.floor(s.y - (double) offset);
+            }
+            return;
+        }
+        posX = Mth.floor(s.x);
+        posY = Mth.floor(s.y - (double) offset);
+        posZ = Mth.floor(s.z);
+    }
+
+    private float jumpFactor(SimState s, CollisionSpace cs, BlockTable t) {
+        float f = t.jumpFactor(cs.id(blockX(s), blockY(s), blockZ(s)));
+        onPos(s, 0.500001F, cs, t);
+        float f1 = t.jumpFactor(cs.id(posX, posY, posZ));
+        return (double) f == 1.0 ? f1 : f;
+    }
+
+    private float speedFactor(SimState s, CollisionSpace cs, BlockTable t) {
+        int id = cs.id(blockX(s), blockY(s), blockZ(s));
+        float f = t.speedFactor(id);
+        if ((t.flags(id) & (BlockTable.WATER | BlockTable.BUBBLE_COLUMN)) != 0) {
+            return f;
+        }
+        if ((double) f != 1.0) {
+            return f;
+        }
+        onPos(s, 0.500001F, cs, t);
+        return t.speedFactor(cs.id(posX, posY, posZ));
+    }
+
+    private boolean onClimbable(SimState s, CollisionSpace cs, BlockTable t) {
+        return (t.flags(cs.id(blockX(s), blockY(s), blockZ(s))) & BlockTable.CLIMBABLE) != 0;
+    }
+
+    private static int blockX(SimState s) {
+        return Mth.floor(s.x);
+    }
+
+    private static int blockY(SimState s) {
+        return Mth.floor(s.y);
+    }
+
+    private static int blockZ(SimState s) {
+        return Mth.floor(s.z);
+    }
+
+    static void setBox(double[] b, double x, double y, double z, double height) {
+        b[0] = x - HALF_WIDTH;
+        b[1] = y;
+        b[2] = z - HALF_WIDTH;
+        b[3] = x + HALF_WIDTH;
+        b[4] = y + height;
+        b[5] = z + HALF_WIDTH;
+    }
+}

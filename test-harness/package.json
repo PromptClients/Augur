@@ -1,0 +1,17 @@
+{
+  "name": "augur-test-harness",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local integration harness for the Augur anticheat: Mineflayer bots with legit and simulated closet-cheat profiles.",
+  "type": "commonjs",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "scenario": "node bots/run-scenario.js",
+    "selftest": "node bots/selftest.js"
+  },
+  "dependencies": {
+    "mineflayer": "4.39.0",
+    "minecraft-protocol": "1.68.0",
+    "vec3": "0.1.10"
+  }
+}

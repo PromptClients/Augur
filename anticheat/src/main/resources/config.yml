@@ -1,0 +1,247 @@
+# Augur anticheat configuration.
+#
+# Every violation is written to plugins/Augur/<alerts.file> as one JSON object per line.
+# A violation becomes an "alert" (alert=true, console + staff chat) once the check's VL reaches
+# its alert-vl. VL decays linearly by decay-per-second.
+
+alerts:
+  console: true
+  staff: true
+  permission: augur.alerts
+  file: alerts.jsonl
+
+# Per-check diagnostic metrics (distances, correlation scores, click statistics...). Verbose;
+# meant for threshold tuning, not production.
+telemetry:
+  enabled: false
+  file: telemetry.jsonl
+
+checks:
+  aim-sensitivity:
+    enabled: true
+    alert-vl: 2.0
+    decay-per-second: 0.02
+    evaluate-every: 40      # pitch samples between evaluations
+    min-samples: 60
+    min-on-grid: 0.6        # fraction of deltas that must sit on the recovered sensitivity grid
+    combat-ticks: 60        # only flag within this many ticks of an attack
+
+  aim-snap:
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.1
+    min-snap: 6.0           # degrees, both into and out of the attack rotation
+    reversal-cos: -0.7      # out-delta must point back against the in-delta
+    ratio-min: 0.4
+    ratio-max: 2.5
+    accurate-degrees: 4.0   # attack rotation within this many degrees of the target centre...
+    spike-factor: 2.5       # ...and this many times more accurate than before and after
+
+  aim-smooth:
+    enabled: true
+    alert-vl: 1.5           # each flag already requires a significant fit; two flags alert
+    decay-per-second: 0.03
+    trace: false            # per-tick rotation/target telemetry for offline analysis (very verbose)
+    combat-ticks: 40        # only sample within this many ticks of an attack
+    max-distance: 6.0
+    memory-ticks: 500       # exponential forgetting horizon of the response regression (~25 s)
+    evaluate-every: 40
+    min-samples: 200        # effective samples before a verdict
+    max-error: 25.0         # only fine-tracking ticks (bearing error below this, degrees)...
+    max-velocity: 20.0      # ...and rotation below this per tick are informative
+    exclude-knockback: false  # drop samples while the target flies from knockback (costs many samples)
+    # Immediate (lag-0) rotation response to target motion, and its t-statistic. Legit bots in
+    # the harness peak around 0.31 (opponents' motion is partly a reaction to the player, so it is
+    # not a perfectly independent stimulus), so only assists with a per-tick gain of roughly 0.4+
+    # are flagged. Calibrate against real players before lowering.
+    min-response: 0.40
+    min-t: 3.0
+
+  aim-linear:
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+    sweep-yaw: 2.5
+    zero-pitch-streak: 10
+    constant-step-min: 1.5
+    constant-step-streak: 6
+    combat-ticks: 60
+
+  reach:
+    enabled: true
+    alert-vl: 2.0             # each hit beyond the limit adds 1 + 10 * excess (max 2)
+    decay-per-second: 0.05
+    max-reach: 3.0
+    threshold: 0.05           # flag above max-reach + threshold
+    hitbox-expansion: 0.0
+
+  autoclicker:
+    enabled: true
+    alert-vl: 2.0
+    decay-per-second: 0.02
+    window: 50                # click intervals per analysis window
+    evaluate-every: 25
+    max-gap-ticks: 10         # longer gaps end a click streak instead of counting as an interval
+    engagement-distance: 4.0  # a long interval only counts as a "drop" if the player stayed within this
+    engagement-angle: 60.0    # distance of, and roughly facing, its combat target for the whole interval
+    min-cps: 9.0
+    max-cps: 20.0
+    max-kurtosis: -1.0
+    max-variance-ratio: 1.3
+
+  velocity:
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+    tolerance: 0.003          # max residual (blocks) for "took 100% of the velocity"
+    fit-tolerance: 0.006      # max residual for a scaled fit to count
+    flag-ratio: 0.98          # flag when the best explaining scale is below this
+    min-horizontal: 0.1
+    vertical-tolerance: 0.003
+    vertical-flag-ratio: 0.98
+    max-window-ticks: 4
+
+  # ---------------------------------------------------------------------------------------------
+  # Movement prediction engine. Every movement packet is re-simulated for every legal input and
+  # every uncertain piece of state (sprint/sneak toggles, item use, sprint-hit slowdown, knockback
+  # in flight, lag-compensated attributes/effects, pending block changes). "offset" is the distance
+  # between the reported position and the closest legal outcome.
+  simulation:
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.08
+    threshold: 0.003        # blocks; vanilla clients match to ~1e-9, harness bots (prismarine physics) less exactly
+    strong-offset: 0.1      # offsets above this add a full VL point per tick
+    telemetry-every: 20
+
+  groundspoof:              # onGround flag vs. the ground state the explained move produced
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+
+  keepsprint:               # no 0.6x slowdown after a charged sprint-hit on a player
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+
+  noslow:                   # no 0.2x slowdown while the server confirms an item is in use
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+
+  omnisprint:               # sprint acceleration without forward input
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+
+  airjump:                  # jump impulse while airborne
+    enabled: true
+    alert-vl: 2.0
+    decay-per-second: 0.05
+
+  timer:                    # transaction-clocked tick rate (stream order vs. server send times)
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+    window-short: 3.0       # seconds
+    window-medium: 8.0
+    window-long: 20.0
+    window-very-long: 45.0
+    catch-up-ticks: 11.0    # vanilla runs at most 10 catch-up ticks per frame
+    drift: 0.004            # allowed relative clock difference
+
+  # ---------------------------------------------------------------------------------------------
+  badpackets:               # pitch, position, duplicate rotation/slot/sprint/sneak, abilities, transactions, teleports, self-hit
+    enabled: true
+    decay-per-second: 0.02
+
+  packet-order:             # tick-bound action after the tick's movement packet
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+
+  multiaura:
+    enabled: true
+    alert-vl: 2.0
+    decay-per-second: 0.05
+
+  noswing:
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+
+  hitbox:                   # attack without any possible view ray through the target's hitbox
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+    hitbox-expand: 0.1
+
+  wallhit:                  # attack whose every view ray hits a block first
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+    hitbox-expand: 0.1
+
+  backtrack:                # attack explained only by a target position older than the client acknowledged
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+    hitbox-expand: 0.1
+
+  triggerbot:               # crosshair-entry latency of attacks + swings at air (one window = 12 episodes)
+    enabled: true
+    alert-vl: 1.0
+    decay-per-second: 0.01
+
+  jump-reset:               # share of standing knockbacks met with a jump on the exact tick (16 per window)
+    enabled: true           # supporting signal: skilled players jump-reset often; calibrate before trusting
+    alert-vl: 2.0
+    decay-per-second: 0.005
+    jump-rate: 1.0
+
+  hotbar-macro:             # hotbar swap into a placement/use tick and back (AutoAnchor, place macros)
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.02
+    max-back-ticks: 1
+
+  autocrystal:
+    enabled: true
+    alert-vl: 2.0
+    decay-per-second: 0.02
+
+  attribute-swap:           # hotbar swap into the attack tick and back within max-back-ticks
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.02
+    max-back-ticks: 1
+
+  use-rotation:             # USE_ITEM rotation vs. tick rotation; pitch snaps around item use
+    enabled: true
+    decay-per-second: 0.05
+    snap-degrees: 35.0
+
+  place:                    # placement face / reach / view ray / cursor / air
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+    range: 4.5
+    tolerance: 0.0005
+
+  dig:
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+    range: 4.5
+
+  inventory:                # rotation / movement keys / actions while an inventory screen is open; click pacing
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.05
+    min-run: 8
+
+  autototem:                # ticks between the earliest moment a totem pop was visible and the refill
+    enabled: true           # (an upper bound on reaction time; humans need 3+ ticks even hover-totem)
+    alert-vl: 2.0
+    decay-per-second: 0.002
+    max-ticks: 2

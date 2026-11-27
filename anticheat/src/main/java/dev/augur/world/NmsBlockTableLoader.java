@@ -1,0 +1,181 @@
+package dev.augur.world;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.List;
+import java.util.logging.Logger;
+
+/**
+ * Builds the {@link BlockTable} from the running server's block registry by reflection.
+ *
+ * <p>Paper 1.20.5+ runs with Mojang mappings, so the vanilla names below are stable for 1.21.x.
+ * For every block state we record the context-free collision and outline shapes
+ * ({@code BlockGetter = EmptyBlockGetter}, {@code pos = 0,0,0}), the block's friction,
+ * speed and jump factors, and movement-relevant tags. States whose shapes depend on context we
+ * cannot reproduce (random position offsets, block entities) are flagged {@link BlockTable#DYNAMIC}
+ * so the prediction engine treats them as uncertain rather than guessing.</p>
+ *
+ * <p>Runs once on the main thread during {@code onEnable}; the cost (~27k states) is paid once.</p>
+ */
+public final class NmsBlockTableLoader {
+    private NmsBlockTableLoader() {
+    }
+
+    public static BlockTable load(Logger logger) throws ReflectiveOperationException {
+        Class<?> blockCls = Class.forName("net.minecraft.world.level.block.Block");
+        Class<?> stateBase = Class.forName("net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase");
+        Class<?> getterCls = Class.forName("net.minecraft.world.level.BlockGetter");
+        Class<?> posCls = Class.forName("net.minecraft.core.BlockPos");
+        Class<?> voxelCls = Class.forName("net.minecraft.world.phys.shapes.VoxelShape");
+        Class<?> aabbCls = Class.forName("net.minecraft.world.phys.AABB");
+        Class<?> tagKeyCls = Class.forName("net.minecraft.tags.TagKey");
+        Class<?> blockTags = Class.forName("net.minecraft.tags.BlockTags");
+        Class<?> blocks = Class.forName("net.minecraft.world.level.block.Blocks");
+        Class<?> fluidStateCls = Class.forName("net.minecraft.world.level.material.FluidState");
+        Class<?> fluidTags = Class.forName("net.minecraft.tags.FluidTags");
+        Class<?> bedBlockCls = Class.forName("net.minecraft.world.level.block.BedBlock");
+
+        Object registry = blockCls.getField("BLOCK_STATE_REGISTRY").get(null);
+        Method size = registry.getClass().getMethod("size");
+        Method byId = registry.getClass().getMethod("byId", int.class);
+        Object emptyGetter = Class.forName("net.minecraft.world.level.EmptyBlockGetter").getField("INSTANCE").get(null);
+        Object zero = posCls.getField("ZERO").get(null);
+
+        Method getCollisionShape = stateBase.getMethod("getCollisionShape", getterCls, posCls);
+        Method getShape = stateBase.getMethod("getShape", getterCls, posCls);
+        Method getBlock = stateBase.getMethod("getBlock");
+        Method isTag = stateBase.getMethod("is", tagKeyCls);
+        Method isBlock = stateBase.getMethod("is", blockCls);
+        Method isAir = stateBase.getMethod("isAir");
+        Method hasOffset = stateBase.getMethod("hasOffsetFunction");
+        Method canBeReplaced = stateBase.getMethod("canBeReplaced");
+        Method getFluidState = stateBase.getMethod("getFluidState");
+        Method fluidEmpty = fluidStateCls.getMethod("isEmpty");
+        Method fluidIs = fluidStateCls.getMethod("is", tagKeyCls);
+        Method toAabbs = voxelCls.getMethod("toAabbs");
+        Method friction = blockCls.getMethod("getFriction");
+        Method speed = blockCls.getMethod("getSpeedFactor");
+        Method jump = blockCls.getMethod("getJumpFactor");
+        Field minX = aabbCls.getField("minX");
+        Field minY = aabbCls.getField("minY");
+        Field minZ = aabbCls.getField("minZ");
+        Field maxX = aabbCls.getField("maxX");
+        Field maxY = aabbCls.getField("maxY");
+        Field maxZ = aabbCls.getField("maxZ");
+
+        Object climbable = blockTags.getField("CLIMBABLE").get(null);
+        Object fences = blockTags.getField("FENCES").get(null);
+        Object walls = blockTags.getField("WALLS").get(null);
+        Object fenceGates = blockTags.getField("FENCE_GATES").get(null);
+        Object trapdoors = blockTags.getField("TRAPDOORS").get(null);
+        Object water = fluidTags.getField("WATER").get(null);
+        Object lava = fluidTags.getField("LAVA").get(null);
+        Object slime = blocks.getField("SLIME_BLOCK").get(null);
+        Object honey = blocks.getField("HONEY_BLOCK").get(null);
+        Object cobweb = blocks.getField("COBWEB").get(null);
+        Object berry = blocks.getField("SWEET_BERRY_BUSH").get(null);
+        Object powderSnow = blocks.getField("POWDER_SNOW").get(null);
+        Object scaffolding = blocks.getField("SCAFFOLDING").get(null);
+        Object bubble = blocks.getField("BUBBLE_COLUMN").get(null);
+        Object movingPiston = blocks.getField("MOVING_PISTON").get(null);
+
+        int n = (Integer) size.invoke(registry);
+        BlockTable.Builder builder = BlockTable.builder(n, "nms");
+        int dynamic = 0;
+        for (int id = 0; id < n; id++) {
+            Object state = byId.invoke(registry, id);
+            if (state == null) {
+                continue;
+            }
+            Object block = getBlock.invoke(state);
+            int flags = 0;
+            if ((Boolean) isAir.invoke(state)) {
+                flags |= BlockTable.AIR;
+            }
+            if ((Boolean) canBeReplaced.invoke(state)) {
+                flags |= BlockTable.REPLACEABLE;
+            }
+            if ((Boolean) isTag.invoke(state, climbable)) {
+                flags |= BlockTable.CLIMBABLE;
+            }
+            if ((Boolean) isTag.invoke(state, fences)) {
+                flags |= BlockTable.FENCE;
+            }
+            if ((Boolean) isTag.invoke(state, walls) || (Boolean) isTag.invoke(state, fenceGates)) {
+                flags |= BlockTable.WALL_GATE;
+            }
+            if ((Boolean) isTag.invoke(state, trapdoors)) {
+                flags |= BlockTable.TRAPDOOR;
+            }
+            Object fluid = getFluidState.invoke(state);
+            if (!(Boolean) fluidEmpty.invoke(fluid)) {
+                flags |= BlockTable.FLUID;
+                if ((Boolean) fluidIs.invoke(fluid, water)) {
+                    flags |= BlockTable.WATER;
+                }
+                if ((Boolean) fluidIs.invoke(fluid, lava)) {
+                    flags |= BlockTable.LAVA;
+                }
+            }
+            if ((Boolean) isBlock.invoke(state, slime)) {
+                flags |= BlockTable.SLIME;
+            }
+            if ((Boolean) isBlock.invoke(state, honey)) {
+                flags |= BlockTable.HONEY | BlockTable.SPECIAL_MOVEMENT;
+            }
+            if ((Boolean) isBlock.invoke(state, cobweb) || (Boolean) isBlock.invoke(state, berry)) {
+                flags |= BlockTable.STUCK | BlockTable.SPECIAL_MOVEMENT;
+            }
+            if ((Boolean) isBlock.invoke(state, powderSnow)) {
+                flags |= BlockTable.POWDER_SNOW | BlockTable.SPECIAL_MOVEMENT;
+            }
+            if ((Boolean) isBlock.invoke(state, scaffolding)) {
+                flags |= BlockTable.SCAFFOLDING | BlockTable.SPECIAL_MOVEMENT;
+            }
+            if ((Boolean) isBlock.invoke(state, bubble)) {
+                flags |= BlockTable.BUBBLE_COLUMN | BlockTable.SPECIAL_MOVEMENT;
+            }
+            if (bedBlockCls.isInstance(block)) {
+                flags |= BlockTable.BED;
+            }
+            boolean isDynamic = (Boolean) hasOffset.invoke(state) || (Boolean) isBlock.invoke(state, movingPiston)
+                    || block.getClass().getSimpleName().contains("ShulkerBox");
+
+            double[] collision = null;
+            double[] outline = null;
+            try {
+                collision = boxes(toAabbs.invoke(getCollisionShape.invoke(state, emptyGetter, zero)),
+                        minX, minY, minZ, maxX, maxY, maxZ);
+                outline = boxes(toAabbs.invoke(getShape.invoke(state, emptyGetter, zero)),
+                        minX, minY, minZ, maxX, maxY, maxZ);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                isDynamic = true;
+            }
+            if (isDynamic) {
+                flags |= BlockTable.DYNAMIC;
+                dynamic++;
+            }
+            builder.set(id, flags, (Float) friction.invoke(block), (Float) speed.invoke(block),
+                    (Float) jump.invoke(block), collision, outline);
+        }
+        BlockTable table = builder.build();
+        logger.info("Block table: " + n + " states from the server registry (" + dynamic + " context-dependent)");
+        return table;
+    }
+
+    private static double[] boxes(Object list, Field minX, Field minY, Field minZ, Field maxX, Field maxY, Field maxZ)
+            throws IllegalAccessException {
+        List<?> aabbs = (List<?>) list;
+        double[] out = new double[aabbs.size() * 6];
+        int i = 0;
+        for (Object b : aabbs) {
+            out[i++] = minX.getDouble(b);
+            out[i++] = minY.getDouble(b);
+            out[i++] = minZ.getDouble(b);
+            out[i++] = maxX.getDouble(b);
+            out[i++] = maxY.getDouble(b);
+            out[i++] = maxZ.getDouble(b);
+        }
+        return out;
+    }
+}

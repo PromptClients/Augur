@@ -1,0 +1,89 @@
+'use strict'
+
+/**
+ * Click timing models. Both are polled once per client tick with a virtual clock, and every click
+ * due by then fires on that tick, which is how vanilla consumes mouse clicks
+ * (KeyMapping.consumeClick in handleKeybinds).
+ */
+
+/**
+ * Human clicking: right-skewed (log-normal) intervals around a tempo that wanders and slows with
+ * fatigue, with occasional hesitations ("drops") and double-click bursts.
+ */
+class HumanClicker {
+  constructor (rng, opts = {}) {
+    this.rng = rng
+    this.baseCps = opts.cps ?? rng.uniform(7.5, 10.5)
+    this.tempo = 1000 / this.baseCps
+    this.sigma = opts.sigma ?? rng.uniform(0.16, 0.24)
+    this.dropChance = opts.dropChance ?? rng.uniform(0.05, 0.09)
+    this.burstChance = opts.burstChance ?? rng.uniform(0.03, 0.06)
+    this.fatigue = rng.uniform(0.001, 0.003) // fractional slowdown per second of clicking
+    this.next = null
+    this.lastEngaged = -Infinity
+    this.clickingSince = null
+  }
+
+  _interval (now) {
+    const rng = this.rng
+    const seconds = this.clickingSince === null ? 0 : (now - this.clickingSince) / 1000
+    const target = (1000 / this.baseCps) * (1 + this.fatigue * seconds)
+    this.tempo += (target - this.tempo) * 0.05 + rng.gaussian(0, 1.5)
+    let interval = rng.logNormal(this.tempo, this.sigma)
+    const r = rng.next()
+    if (r < this.dropChance) {
+      interval += rng.uniform(120, 350)
+    } else if (r < this.dropChance + this.burstChance) {
+      interval = rng.uniform(15, 45)
+    }
+    return Math.max(10, interval)
+  }
+
+  /** @returns number of clicks that fire this tick */
+  tick (now, engaged) {
+    if (!engaged) {
+      if (now - this.lastEngaged > 400) {
+        this.next = null
+        this.clickingSince = null
+      }
+      return 0
+    }
+    this.lastEngaged = now
+    if (this.next === null) {
+      this.next = now + this.rng.uniform(60, 220) // reaction before starting to click
+      if (this.clickingSince === null) this.clickingSince = now
+    }
+    let clicks = 0
+    while (this.next <= now) {
+      clicks++
+      this.next += this._interval(now)
+    }
+    return clicks
+  }
+}
+
+/** Randomised autoclicker: every delay drawn uniformly from a CPS range (e.g. 11-14 CPS). */
+class RandomizedClicker {
+  constructor (rng, { minCps = 11, maxCps = 14 } = {}) {
+    this.rng = rng
+    this.minCps = minCps
+    this.maxCps = maxCps
+    this.next = null
+  }
+
+  tick (now, engaged) {
+    if (!engaged) {
+      this.next = null
+      return 0
+    }
+    if (this.next === null) this.next = now
+    let clicks = 0
+    while (this.next <= now) {
+      clicks++
+      this.next += 1000 / this.rng.uniform(this.minCps, this.maxCps)
+    }
+    return clicks
+  }
+}
+
+module.exports = { HumanClicker, RandomizedClicker }

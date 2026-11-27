@@ -1,0 +1,90 @@
+package dev.augur.check.impl.movement;
+
+import dev.augur.check.Check;
+import dev.augur.config.CheckConfig;
+import dev.augur.data.FlyingContext;
+import dev.augur.data.PlayerData;
+import dev.augur.sim.PredictionResult;
+
+/**
+ * Movement prediction offset: no legal input, knockback or server-state version explains the
+ * position the client reported. Covers speed, fly, step, high jump, strafe, timer-less packet
+ * movement exploits, criticals mini-jumps and mace fall-distance spoofing in one model.
+ *
+ * <p>Ticks whose anomaly a more specific relaxation explains (KeepSprint, NoSlow, OmniSprint,
+ * AirJump) are left to those checks so each cheat is named once.</p>
+ */
+public final class Simulation extends Check {
+    private final double strong;
+    private final int telemetryEvery;
+    private int telemetryCounter;
+
+    public Simulation(PlayerData data, CheckConfig config) {
+        super(data, "Simulation", "Offset", config, 3.0, 0.08);
+        this.strong = config.getDouble("strong-offset", 0.1);
+        this.telemetryEvery = config.getInt("telemetry-every", 20);
+    }
+
+    @Override
+    public void onPrediction(PredictionResult r, FlyingContext c) {
+        if (!r.predicted) {
+            return;
+        }
+        double limit = r.threshold + (r.pushPossible ? 0.1 : 0.0);
+        boolean violation = r.offset > limit;
+        if (telemetryEnabled() && (violation || r.offset > 1.0E-4 || ++telemetryCounter >= telemetryEvery)) {
+            telemetryCounter = 0;
+            telemetry(details(r, c, kind(r, c)).end());
+        }
+        boolean ignoredVelocity = r.relaxation == PredictionResult.Relaxation.IGNORED_VELOCITY;
+        if (!violation || (r.relaxation != PredictionResult.Relaxation.NONE && !ignoredVelocity)) {
+            return;
+        }
+        String kind = ignoredVelocity ? "velocity" : kind(r, c);
+        double weight = r.offset >= strong ? 1.0 : (r.offset >= 0.02 ? 0.5 : 0.25);
+        flag(weight, details(r, c, kind).end());
+    }
+
+    /** Best-effort description of what the unexplained movement looks like. */
+    private static String kind(PredictionResult r, FlyingContext c) {
+        double h = Math.hypot(r.offsetX, r.offsetZ);
+        double v = Math.abs(r.offsetY);
+        if (v >= h) {
+            if (r.offsetY > 0.0) {
+                if (c.attacksThisTick > 0 && r.actualY < 0.5 && r.predictedOnGround) {
+                    return "criticals";
+                }
+                return r.predictedY <= 0.0 && r.actualY > 0.0 ? "fly-up" : "vertical";
+            }
+            if (r.actualY < -3.92) {
+                return "fast-fall";
+            }
+            return "vertical-down";
+        }
+        double actualH = Math.hypot(r.actualX, r.actualZ);
+        double predictedH = Math.hypot(r.predictedX, r.predictedZ);
+        return actualH > predictedH ? "speed" : "horizontal";
+    }
+
+    private dev.augur.util.Json details(PredictionResult r, FlyingContext c, String kind) {
+        return json.begin()
+                .put("kind", kind)
+                .put("offset", r.offset, 5)
+                .put("ox", r.offsetX, 5).put("oy", r.offsetY, 5).put("oz", r.offsetZ, 5)
+                .put("ax", r.actualX, 4).put("ay", r.actualY, 4).put("az", r.actualZ, 4)
+                .put("px", r.predictedX, 4).put("py", r.predictedY, 4).put("pz", r.predictedZ, 4)
+                .put("input", r.input.toString())
+                .put("ground", r.reportedOnGround)
+                .put("predGround", r.predictedOnGround)
+                .put("vel", r.velocityUsed)
+                .put("velOpts", r.velocityOptions)
+                .put("svx", r.startVx, 4).put("svy", r.startVy, 4).put("svz", r.startVz, 4)
+                .put("hit", r.attackMin + "-" + r.attackMax)
+                .put("sprintUnc", r.sprintUncertain)
+                .put("hcoll", r.horizontalCollision)
+                .put("step", r.stepped)
+                .put("legacy", r.legacyCollision)
+                .put("attacks", c.attacksThisTick)
+                .put("hyp", r.hypotheses);
+    }
+}

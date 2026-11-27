@@ -1,0 +1,236 @@
+package dev.augur.check;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.augur.alert.AlertSink;
+import dev.augur.config.AugurConfig;
+import dev.augur.data.PlayerData;
+import dev.augur.data.TrackedEntity;
+import dev.augur.data.TransactionTracker;
+import dev.augur.util.MathUtil;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/** Drives PlayerData with synthetic packet sequences and checks which checks fire. */
+class CheckScenarioTest {
+
+    static final class CapturingSink implements AlertSink {
+        final List<String> violations = new ArrayList<>();
+
+        @Override
+        public void violation(PlayerData data, Check check, double vl, boolean alert, String detailsJson) {
+            violations.add(check.name() + "/" + check.type() + " " + detailsJson);
+        }
+
+        @Override
+        public void telemetry(PlayerData data, String source, String detailsJson) {
+        }
+
+        @Override
+        public boolean telemetryEnabled() {
+            return false;
+        }
+
+        long count(String prefix) {
+            return violations.stream().filter(v -> v.startsWith(prefix)).count();
+        }
+    }
+
+    private static final int TARGET = 99;
+    private long nanos;
+    private int pingId;
+
+    private PlayerData newPlayer(CapturingSink sink) {
+        PlayerData d = new PlayerData(UUID.randomUUID(), "test", null, AugurConfig.defaults(), sink);
+        d.setTestEntityId(1);
+        return d;
+    }
+
+    /** One server tick + one client tick: ping sent, acknowledged immediately, movement packet. */
+    private void tick(PlayerData d, double x, double z, float yaw, float pitch) {
+        int id = TransactionTracker.TAG | (++pingId);
+        d.onTransactionSent(id, nanos);
+        d.handlePong(id, nanos + 1);
+        nanos += 50_000_000L;
+        d.handleFlying(true, x, 64.0, z, true, yaw, pitch, true, nanos);
+    }
+
+    private static float yawAt(double fromX, double fromZ, TrackedEntity t) {
+        return (float) MathUtil.yawTowards(t.x() - fromX, t.z() - fromZ);
+    }
+
+    @Test
+    void reachFlagsOnlyBeyondThreshold() {
+        for (double distance : new double[] {2.85, 3.20}) {
+            CapturingSink sink = new CapturingSink();
+            PlayerData d = newPlayer(sink);
+            TrackedEntity t = d.entities.spawnPlayer(TARGET, 0.0, 64.0, distance + 0.3);
+            tick(d, 0, 0, 0F, 10F);
+            for (int i = 0; i < 20; i++) {
+                tick(d, 0, 0, yawAt(0, 0, t), 10F);
+                d.handleAttack(TARGET, nanos);
+                d.handleSwing(nanos);
+            }
+            tick(d, 0, 0, 0F, 10F);
+            long reach = sink.count("Reach/A");
+            if (distance < 3.0) {
+                assertEquals(0, reach, sink.violations.toString());
+            } else {
+                assertTrue(reach >= 15, "expected reach flags, got " + sink.violations);
+            }
+        }
+    }
+
+    @Test
+    void velocityReductionIsFlaggedAndFullVelocityIsNot() {
+        for (double taken : new double[] {1.0, 0.9}) {
+            CapturingSink sink = new CapturingSink();
+            PlayerData d = newPlayer(sink);
+            double x = 0;
+            double z = 0;
+            tick(d, x, z, 0F, 0F);
+            for (int hit = 0; hit < 6; hit++) {
+                d.onSelfVelocity(0.35, 0.0, -0.25);  // horizontal knockback, no vertical
+                // Velocity applied on the next client tick: movement = taken * V (no input).
+                x += 0.35 * taken;
+                z += -0.25 * taken;
+                tick(d, x, z, 0F, 0F);
+                for (int i = 0; i < 5; i++) {
+                    tick(d, x, z, 0F, 0F);
+                }
+            }
+            long flags = sink.count("Velocity/Horizontal");
+            if (taken == 1.0) {
+                assertEquals(0, flags, sink.violations.toString());
+            } else {
+                assertEquals(6, flags, sink.violations.toString());
+            }
+        }
+    }
+
+    @Test
+    void silentAimSnapBackIsFlagged() {
+        CapturingSink sink = new CapturingSink();
+        PlayerData d = newPlayer(sink);
+        TrackedEntity t = d.entities.spawnPlayer(TARGET, 0.0, 64.0, 3.0);
+        float camYaw = 30F;  // visible aim is well off-target
+        tick(d, 0, 0, camYaw, 5F);
+        for (int i = 0; i < 6; i++) {
+            tick(d, 0, 0, camYaw, 5F);
+            float spoof = yawAt(0, 0, t);
+            tick(d, 0, 0, spoof, 12F);            // single-tick spoof towards the target
+            d.handleAttack(TARGET, nanos);
+            d.handleSwing(nanos);
+            tick(d, 0, 0, camYaw, 5F);            // snap back
+        }
+        assertTrue(sink.count("Aim/Snap") >= 5, sink.violations.toString());
+    }
+
+    @Test
+    void humanLikeFlickIsNotSnapBack() {
+        CapturingSink sink = new CapturingSink();
+        PlayerData d = newPlayer(sink);
+        TrackedEntity t = d.entities.spawnPlayer(TARGET, 0.0, 64.0, 3.0);
+        tick(d, 0, 0, 40F, 5F);
+        for (int i = 0; i < 6; i++) {
+            float onTarget = yawAt(0, 0, t);
+            tick(d, 0, 0, 40F, 5F);
+            tick(d, 0, 0, onTarget + 3F, 6F);     // flick with overshoot
+            d.handleAttack(TARGET, nanos);
+            tick(d, 0, 0, onTarget + 1F, 6F);     // settle, no reversal
+            tick(d, 0, 0, 40F, 5F);
+        }
+        assertEquals(0, sink.count("Aim/Snap"), sink.violations.toString());
+    }
+
+    /**
+     * A target strafes with random reversals 3 blocks away. One tracker reacts to the target with
+     * a 4-tick visuomotor delay (human), the other recomputes from the current position each tick
+     * (aim assist). Both are mouse-noisy; only the immediate responder should be flagged.
+     */
+    @Test
+    void aimSmoothSeparatesImmediateFromDelayedResponse() {
+        for (boolean assisted : new boolean[] {false, true}) {
+            Random rng = new Random(assisted ? 21 : 22);
+            CapturingSink sink = new CapturingSink();
+            PlayerData d = newPlayer(sink);
+            TrackedEntity t = d.entities.spawnPlayer(TARGET, 0.0, 64.0, 3.0);
+            double tx = 0.0;
+            double dir = 1.0;
+            int timer = 10;
+            double[] seen = new double[64];
+            float yaw = 0F;
+            tick(d, 0, 0, yaw, 0F);
+            for (int i = 0; i < 1400; i++) {
+                if (--timer <= 0) {
+                    dir = -dir;
+                    timer = 6 + rng.nextInt(20);
+                }
+                tx += dir * 0.22;
+                if (Math.abs(tx) > 2.5) {
+                    dir = -Math.signum(tx);
+                }
+                t.setPosition(tx, 64.0, 3.0);
+                seen[i % 64] = tx;
+                double perceivedX = assisted ? tx : seen[Math.floorMod(i - 4, 64)];
+                double desired = MathUtil.yawTowards(perceivedX, 3.0);
+                double gain = assisted ? 0.6 : 0.5;
+                double delta = gain * MathUtil.wrapDegrees(desired - yaw) + rng.nextGaussian() * 0.4;
+                yaw = (float) (yaw + Math.round(delta / 0.15) * 0.15);
+                tick(d, 0, 0, yaw, 0F);
+                if (i % 8 == 0) {
+                    d.handleAttack(TARGET, nanos);
+                }
+            }
+            long flags = sink.count("Aim/Smooth");
+            if (assisted) {
+                assertTrue(flags >= 2, "assisted tracking should be flagged: " + sink.violations);
+            } else {
+                assertEquals(0, flags, "delayed (human) tracking must not be flagged: " + sink.violations);
+            }
+        }
+    }
+
+    @Test
+    void uniformAutoclickerFlaggedHumanClickingNot() {
+        Random rng = new Random(11);
+        // Autoclicker: uniform 11-14 CPS, processed on tick boundaries.
+        CapturingSink bot = new CapturingSink();
+        PlayerData d = newPlayer(bot);
+        tick(d, 0, 0, 0F, 0F);
+        double next = 0;
+        for (int ms = 0; ms < 30_000; ms += 50) {
+            tick(d, 0, 0, 0F, 0F);
+            while (next <= ms) {
+                d.handleSwing(nanos);
+                next += 1000.0 / (11.0 + rng.nextDouble() * 3.0);
+            }
+        }
+        assertTrue(bot.count("AutoClicker") >= 2, bot.violations.toString());
+
+        // Human: log-normal intervals around ~10.5 CPS with occasional hesitations and double clicks.
+        CapturingSink human = new CapturingSink();
+        PlayerData h = newPlayer(human);
+        tick(h, 0, 0, 0F, 0F);
+        next = 0;
+        for (int ms = 0; ms < 30_000; ms += 50) {
+            tick(h, 0, 0, 0F, 0F);
+            while (next <= ms) {
+                h.handleSwing(nanos);
+                double interval = 95.0 * Math.exp(0.25 * rng.nextGaussian());
+                double r = rng.nextDouble();
+                if (r < 0.06) {
+                    interval += 120 + rng.nextDouble() * 150;   // hesitation
+                } else if (r < 0.10) {
+                    interval = 15 + rng.nextDouble() * 25;      // double click
+                }
+                next += interval;
+            }
+        }
+        assertEquals(0, human.count("AutoClicker"), human.violations.toString());
+    }
+}

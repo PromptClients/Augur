@@ -1,0 +1,96 @@
+package dev.augur.data;
+
+/**
+ * Pooled per-player records for client actions that checks inspect. Like {@link AttackRecord},
+ * most are resolved on the next movement packet, which carries the rotation the client used
+ * (the rotation of a tick is fixed before the tick's actions run).
+ */
+public final class Actions {
+    private Actions() {
+    }
+
+    /** USE_ITEM_ON (block placement / interaction). */
+    public static final class Place {
+        public long tick;
+        public long nanos;
+        public int x;
+        public int y;
+        public int z;
+        /** Face id 0..5 (down, up, north, south, west, east), or -1 for invalid. */
+        public int face;
+        public float cursorX;
+        public float cursorY;
+        public float cursorZ;
+        public boolean mainHand;
+        public boolean insideBlock;
+        public int sequence;
+        /** Player feet position when the packet arrived (last movement packet). */
+        public double px;
+        public double py;
+        public double pz;
+        /** Position one tick earlier (vanilla picks with an interpolated eye position). */
+        public double ppx;
+        public double ppy;
+        public double ppz;
+        public boolean sneaking;
+        /** Block id the client saw at the clicked position when the packet arrived. */
+        public int clickedId;
+    }
+
+    /** PLAYER_DIGGING (start / cancel / finish destroying a block). */
+    public static final class Dig {
+        public long tick;
+        public int action;
+        public int x;
+        public int y;
+        public int z;
+        public int face;
+        public int sequence;
+        public double px;
+        public double py;
+        public double pz;
+        public double ppx;
+        public double ppy;
+        public double ppz;
+        public boolean sneaking;
+        public int blockId;
+    }
+
+    /** USE_ITEM (right click in air) with the rotation the client used. */
+    public static final class Use {
+        public long tick;
+        public boolean mainHand;
+        public int sequence;
+        public float yaw;
+        public float pitch;
+        /** Rotation of the last movement packet before the use. */
+        public double preYaw;
+        public double prePitch;
+        public double preDeltaYaw;
+        public double preDeltaPitch;
+        public boolean preHadRotation;
+    }
+
+    /** CLICK_WINDOW. */
+    public static final class Click {
+        public long tick;
+        public long nanos;
+        public int windowId;
+        public int slot;
+        public int button;
+        /** PacketEvents WindowClickType ordinal: 0 PICKUP, 1 QUICK_MOVE, 2 SWAP, 3 CLONE, 4 THROW, 5 QUICK_CRAFT, 6 PICKUP_ALL. */
+        public int mode;
+        /** The click put a totem of undying into the offhand (slot 45 of the player inventory). */
+        public boolean totemToOffhand;
+        /** Number of slots the client says changed. */
+        public int changedSlots;
+    }
+
+    public static final int DIG_START = 0;
+    public static final int DIG_CANCEL = 1;
+    public static final int DIG_FINISH = 2;
+    public static final int DIG_DROP_ALL = 3;
+    public static final int DIG_DROP = 4;
+    public static final int DIG_RELEASE_USE = 5;
+    public static final int DIG_SWAP_OFFHAND = 6;
+}

@@ -1,0 +1,92 @@
+package dev.augur.sim;
+
+import dev.augur.world.BlockTable;
+import dev.augur.world.ClientWorld;
+
+/**
+ * Everything the engine needs to know about one client tick, filled by {@code PlayerData}
+ * from the packet stream (reused per player).
+ */
+public final class PredictionContext {
+    public static final int VELOCITY_SET = 0;
+    public static final int VELOCITY_ADD = 1;
+    public static final int MAX_VELOCITIES = 4;
+
+    public ClientWorld world;
+    public BlockTable table;
+
+    public long tick;
+    public double x;
+    public double y;
+    public double z;
+    public boolean positionChanged;
+    public boolean onGround;
+    public float yaw;
+
+    /** This packet answers a server teleport. */
+    public boolean teleport;
+    /** Movement is outside the model (creative flight, elytra, vehicle, ...). */
+    public boolean exempt;
+    public String exemptReason;
+
+    /** Sprint state after this tick's sprint packets, and whether it changed this or last tick. */
+    public boolean sprinting;
+    public boolean sprintUncertain;
+    /** Shift key state now (edge back-off) and in the previous tick (crouch speed, hitbox). */
+    public boolean shiftDown;
+    public boolean shiftPrevious;
+    public boolean shiftUncertain;
+
+    public boolean useItemPossible;
+    public boolean useItemCertain;
+
+    /** Sprint-hits (0.6x slowdown) that may / must have happened this tick. */
+    public int attackSlowdownMax;
+    public int attackSlowdownMin;
+
+    /** Velocity events the client may have processed before this tick. */
+    public final double[] velX = new double[MAX_VELOCITIES];
+    public final double[] velY = new double[MAX_VELOCITIES];
+    public final double[] velZ = new double[MAX_VELOCITIES];
+    public final int[] velMode = new int[MAX_VELOCITIES];
+    public int velocityCount;
+    /** Some velocity event must be applied this tick (its window closes now). */
+    public boolean velocityMandatory;
+
+    /** The client may have ticked without sending a packet since the last movement packet. */
+    public boolean skippedTicksPossible;
+    /** Another entity overlaps the player and may push it (up to 0.05/tick). */
+    public boolean pushPossible;
+    /** Evaluate the no-movement-keys hypotheses fully (an inventory screen may be open). */
+    public boolean needNoInputOffset;
+
+    public final PhysicsParams[] versions = new PhysicsParams[4];
+    public int versionCount;
+    public final boolean[] modifiers = new boolean[2];
+    public int modifierCount;
+
+    public void addVelocity(double vx, double vy, double vz, int mode) {
+        if (velocityCount < MAX_VELOCITIES) {
+            velX[velocityCount] = vx;
+            velY[velocityCount] = vy;
+            velZ[velocityCount] = vz;
+            velMode[velocityCount] = mode;
+            velocityCount++;
+        }
+    }
+
+    public void resetTick() {
+        teleport = false;
+        exempt = false;
+        exemptReason = null;
+        velocityCount = 0;
+        velocityMandatory = false;
+        attackSlowdownMax = 0;
+        attackSlowdownMin = 0;
+        skippedTicksPossible = false;
+        pushPossible = false;
+        needNoInputOffset = false;
+        useItemPossible = false;
+        useItemCertain = false;
+    }
+}
