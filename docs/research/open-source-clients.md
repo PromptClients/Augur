@@ -71,7 +71,7 @@ harness's own localhost server and nowhere else.
 
 | technique | what it sends | before | Augur now | verified |
 |---|---|---|---|---|
-| TickBase / TimerRange (LiquidBounce) | Runs the game at 0.9× near an enemy to bank up to 3 ticks (configurable to 40), then spends them at 5× or all at once to land the first hit | **bypassed** for small balances: the long-run rate stays 1.0×, so Timer/Clock cannot see it by design | Timer/Balance: tick packets between ping answers against the answers' arrival times (send time + RTT). Frame stalls delay the answers by exactly the ticks they later catch up; banking does not. | H (`tickbase`) |
+| TickBase / TimerRange (LiquidBounce) | Runs the game at 0.9× near an enemy to bank up to 3 ticks (configurable to 40), then spends them at 5× or all at once to land the first hit | **bypassed** for small balances: the long-run rate stays 1.0×, so Timer/Clock cannot see it by design | Timer/Balance: tick packets between ping answers against the answers' arrival times (send time + RTT). A vanilla frame stall shows up as a batch of answers followed immediately by its catch-up ticks, and only those are credited; banking keeps answering on time. | H (`tickbase`), U |
 | Timer "shift" (ThunderHack) | Stand still, then run 10 ticks in one frame | caught when it exceeds Timer/Clock's catch-up allowance | Timer/Balance | R |
 | Timer "Grim" (ThunderHack) | Drops inbound pings while standing to build "energy", then speeds up | caught (BadPackets/Transaction) | unchanged | R |
 | ElytraPlus firework extender (ThunderHack) | Drops pings while flying | caught (BadPackets/Transaction) | unchanged | R |

@@ -412,6 +412,41 @@ class ClientBypassTest {
         assertTrue(sink.count("Timer/Balance") >= 3, sink.telemetry.toString());
     }
 
+    @Test
+    void bankedTicksStillFlagWhenAnswersBunchAfterSkippedTicks() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        walk(d, 20);
+        for (int cycle = 0; cycle < 6; cycle++) {
+            for (int i = 0; i < 30; i++) {
+                // Network jitter: the answer after each skipped tick arrives right behind the
+                // previous one (a "batch" of one with no movement between).
+                boolean afterSkip = i % 10 == 0 && i > 0;
+                pingAnswered(d, afterSkip ? 15 : 60);
+                nanos += 50_000_000L;
+                if (i % 10 != 9) {
+                    move(d);
+                }
+            }
+            for (int i = 0; i < 12; i++) {
+                pingAnswered(d, 60);
+                nanos += 50_000_000L;
+                move(d);
+            }
+            pingAnswered(d, 60);
+            nanos += 50_000_000L;
+            for (int k = 0; k < 4; k++) {
+                move(d);
+            }
+            for (int i = 0; i < 10; i++) {
+                pingAnswered(d, 60);
+                nanos += 50_000_000L;
+                move(d);
+            }
+        }
+        assertTrue(sink.count("Timer/Balance") >= 3, sink.telemetry.toString());
+    }
+
     // ---- Inventory/Instant ------------------------------------------------------------------
 
     @Test

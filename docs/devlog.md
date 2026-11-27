@@ -45,9 +45,16 @@ them beat or weakened Augur 0.2.0:
   edge, airborne, with an elytra.
 - **TickBase** banks ticks at 0.9× and spends them in a burst. The long-run rate is exactly 1.0×,
   invisible to Timer/Clock by design. The new Timer/Balance compares ticks with answer
-  *arrival* times, so a frame stall cancels out through the RTT. Its first version flagged 7
-  legit bots: single delayed answers looked like deficits. A running median over 5 answers fixed
-  that.
+  *arrival* times. Its first version flagged 7 legit bots: single delayed answers looked like
+  deficits. A running median over 5 answers fixed that. Then a unit test of a real vanilla
+  300 ms freeze failed, which disproved the assumption that stalls cancel through the RTT. Vanilla
+  answers the queued pings first and only then runs its catch-up ticks, so the balance jumps right
+  after the batch. The harness bots never showed it, because Node runs its timers before reading
+  sockets (the opposite order). A stall leaves a fingerprint, a batch of answers with no ticks
+  between them. A first fix gave each batched answer a tick of allowance for the next second,
+  and the full run promptly missed TickBase: its skipped ticks plus network bunching earned the
+  bot its own allowance. The final rule credits catch-up only in the interval *right after* a
+  batch, which is exactly where vanilla puts it.
 - **Close-swap InventoryMove** closes the inventory right after every click, so "click…close"
   windows are empty. Inventory/Instant flags a screen open for under one tick while the keys
   stay held.

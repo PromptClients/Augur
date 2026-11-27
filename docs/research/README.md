@@ -31,8 +31,8 @@ How Augur's detections were found, and against what.
 ## Methods that are Augur's own
 
 - Stream-order timer accounting (Timer/Clock) instead of wall-clock time.
-- **Tick-banking detection**: stream-order ticks against answer arrival times, where stalls cancel
-  through the RTT term (Timer/Balance).
+- **Tick-banking detection**: stream-order ticks against answer arrival times, crediting catch-up only
+  in the interval right after the answer batch a real frame stall produces (Timer/Balance).
 - Aim-assist detection through visuomotor reaction latency (Aim/Smooth).
 - The sprint-modifier desync model.
 - Targeted relaxations that name the cheat.

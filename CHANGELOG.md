@@ -36,7 +36,9 @@ Each release lists the harness results it was validated with. The full scorecard
 - **Inventory/Instant**: a click with movement input the tick before, closed before the next tick
   ("close-swap" InventoryMove).
 - **Timer/Balance**: tick banking (TickBase / TimerRange / timer shift), using stream-order tick
-  counts against answer arrival times, median-smoothed.
+  counts against answer arrival times, median-smoothed. A vanilla frame stall (a batch of answers,
+  then its catch-up ticks in the very next interval) is credited up to 10 ticks; a burst anywhere
+  else is not.
 - Engine: **exact vanilla entity push** (`Entity.push`, both aiSteps, interpolation views of this
   and the previous tick), searched like a velocity hypothesis.
 - Engine: **packets without a position are verified** (the stillest legal tick must stay within
@@ -60,7 +62,9 @@ Each release lists the harness results it was validated with. The full scorecard
 - START_FALL_FLYING only grants glide physics when the client could know of a usable elytra
   (server truth relayed each tick).
 - A STOP_DESTROY_BLOCK from an impossible dig sequence no longer counts as the client predicting air.
-- FastPlace/FastUse runs survive up to 3 single empty ticks (`max-gaps`).
+- FastPlace/FastUse runs survive up to 3 single empty ticks (`max-gaps`) and alert on the first
+  qualifying run: 40 ticks of exactly one interaction each can't come from held keys (4-tick
+  repeat) or human clicking.
 - The main thread also relays the active item's remaining use time and hand, and whether the chest
   slot holds a usable elytra.
 
