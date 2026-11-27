@@ -39,13 +39,18 @@ class ClientBypassTest {
             details.add(check.name() + "/" + check.type() + " " + detailsJson);
         }
 
+        final List<String> telemetry = new ArrayList<>();
+
         @Override
         public void telemetry(PlayerData data, String source, String detailsJson) {
+            if (source.startsWith("Timer/Balance")) {
+                telemetry.add(detailsJson);
+            }
         }
 
         @Override
         public boolean telemetryEnabled() {
-            return false;
+            return true;
         }
 
         long count(String key) {
@@ -117,6 +122,26 @@ class ClientBypassTest {
         s.vz += addVz;
         sim.tick(s, in, PhysicsParams.DEFAULT, cs, Simulator.HEIGHT_STANDING);
         d.handleFlying(true, s.x, s.y, s.z, true, in.yaw, 0F, s.onGround, nanos);
+    }
+
+    /** One client tick (physics + movement packet) at the current time, no ping. */
+    private void move(PlayerData d) {
+        cs.gather(d.world, BlockTable.get(), false, s.x - 3, s.y - 3, s.z - 3, s.x + 3, s.y + 5, s.z + 3,
+                s.x - 1, s.y - 1, s.z - 1, s.x + 1, s.y + 2, s.z + 1);
+        if (s.z > 20.0) {
+            in.yaw = 180.0F;
+        } else if (s.z < -20.0) {
+            in.yaw = 0.0F;
+        }
+        sim.tick(s, in, PhysicsParams.DEFAULT, cs, Simulator.HEIGHT_STANDING);
+        d.handleFlying(true, s.x, s.y, s.z, true, in.yaw, 0F, s.onGround, nanos);
+    }
+
+    /** Server sends a ping now; the answer arrives {@code rttMillis} later (in stream order now). */
+    private void pingAnswered(PlayerData d, long rttMillis) {
+        int id = TransactionTracker.TAG | (++pingId);
+        d.onTransactionSent(id, nanos);
+        d.handlePong(id, nanos + rttMillis * 1_000_000L);
     }
 
     private void walk(PlayerData d, int ticks) {
@@ -320,6 +345,105 @@ class ClientBypassTest {
         e.handleFlying(true, s.x, s.y + 0.9, s.z, false, 0F, 0F, false, nanos += 50_000_000L);
         e.handleStartFallFlying();   // the very next tick: no jump-key press in between
         assertEquals(1, sink2.count("BadPackets/FallFlying"), sink2.details.toString());
+    }
+
+    // ---- Timer/Balance ----------------------------------------------------------------------
+
+    @Test
+    void frameStallWithCatchUpPasses() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        for (int stall = 0; stall < 4; stall++) {
+            for (int i = 0; i < 60; i++) {
+                pingAnswered(d, 60);
+                nanos += 50_000_000L;
+                move(d);
+            }
+            // The client freezes for 300 ms: six pings queue up, unanswered.
+            int[] ids = new int[6];
+            for (int k = 0; k < 6; k++) {
+                ids[k] = TransactionTracker.TAG | (++pingId);
+                d.onTransactionSent(ids[k], nanos);
+                nanos += 50_000_000L;
+            }
+            // Vanilla order: the queued pings are answered at the next frame, then 6 catch-up ticks.
+            for (int id : ids) {
+                d.handlePong(id, nanos + 30_000_000L);
+            }
+            for (int k = 0; k < 6; k++) {
+                move(d);
+            }
+        }
+        assertEquals(0, sink.count("Timer/Balance"), sink.telemetry.toString());
+    }
+
+    @Test
+    void bankedTicksSpentInABurstFlag() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        walk(d, 20);
+        for (int cycle = 0; cycle < 6; cycle++) {
+            // Charge: 0.9x for 30 ticks (every 10th client tick never happens), pings answered on time.
+            for (int i = 0; i < 30; i++) {
+                pingAnswered(d, 60);
+                nanos += 50_000_000L;
+                if (i % 10 != 9) {
+                    move(d);
+                }
+            }
+            // Bank full: normal speed until the opponent is in reach (as the module does).
+            for (int i = 0; i < 12; i++) {
+                pingAnswered(d, 60);
+                nanos += 50_000_000L;
+                move(d);
+            }
+            // Burst: the three banked ticks at once.
+            pingAnswered(d, 60);
+            nanos += 50_000_000L;
+            for (int k = 0; k < 4; k++) {
+                move(d);
+            }
+            for (int i = 0; i < 10; i++) {
+                pingAnswered(d, 60);
+                nanos += 50_000_000L;
+                move(d);
+            }
+        }
+        assertTrue(sink.count("Timer/Balance") >= 3, sink.telemetry.toString());
+    }
+
+    // ---- Inventory/Instant ------------------------------------------------------------------
+
+    @Test
+    void clickAndCloseInsideAWalkingTickFlags() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        walk(d, 10);
+        for (int i = 0; i < 4; i++) {
+            tick(d, () -> {
+                d.handleClick(0, 36, 0, 1, false, 0, nanos);
+                d.handleCloseWindow(0);
+            });
+            walk(d, 8);
+        }
+        assertTrue(sink.count("Inventory/Instant") >= 3, sink.details.toString());
+    }
+
+    @Test
+    void inventoryOpenedTheVanillaWayPasses() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        walk(d, 10);
+        for (int i = 0; i < 4; i++) {
+            in.forward = 0;            // the screen opens: every key is released
+            walk(d, 5);
+            tick(d, () -> d.handleClick(0, 36, 0, 1, false, 0, nanos));
+            walk(d, 2);
+            tick(d, () -> d.handleCloseWindow(0));
+            in.forward = 1;
+            walk(d, 8);
+        }
+        assertEquals(0, sink.count("Inventory/Instant"), sink.details.toString());
     }
 
     // ---- entity push ------------------------------------------------------------------------

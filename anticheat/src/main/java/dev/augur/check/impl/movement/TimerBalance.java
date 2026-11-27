@@ -24,6 +24,15 @@ import dev.augur.data.PlayerData;
  * flags when C rose by more than its tolerance: 1.25 ticks plus the RTT spread inside the window
  * (an upper bound for the upstream jitter it can hide).</p>
  *
+ * <p><b>Frame stalls.</b> A stalled vanilla client answers the pings that queued up during the
+ * stall all at once, at the start of the next frame, and only then runs its catch-up ticks (up to
+ * 10). In arrival order that is a batch of answers with no tick between them, followed by a rise
+ * of about one tick per batched answer. Each batched answer (no movement since the previous
+ * answer, arriving within 25 ms of it) therefore buys one tick of allowance for any window that
+ * starts at, or shortly after, the batch, capped at 10. Banking modules keep answering on time, so they get no allowance; a
+ * client that really holds its answers back to fake a stall is indistinguishable from lag, and is
+ * limited to the 10 ticks vanilla itself can catch up.</p>
+ *
  * <p>Upstream jitter on a single answer makes one balance value an outlier (a delayed answer
  * looks like a deficit). Banked ticks really happened, so their rise persists. The balance is
  * therefore smoothed with a running median of {@code smooth} answers before the rise is taken.</p>
@@ -37,12 +46,14 @@ public final class TimerBalance extends Check {
     private final long[] flyingAt = new long[RING];
     /** Corrected balance per answer, and its running median. */
     private final double[] balance = new double[RING];
+    /** Cumulative count of answers that arrived batched (stall evidence). */
+    private final int[] batched = new int[RING];
     private final double[] smoothed = new double[RING];
     private final double[] medianScratch = new double[16];
     private int head;
     private int size;
     private long flying;
-    private long lastFlagNanos;
+    private long lastFlagNanos = Long.MIN_VALUE / 2;
 
     private final int maxPongs;
     private final double baseTolerance;
@@ -83,6 +94,10 @@ public final class TimerBalance extends Check {
         rtt[slot] = (long) (data.transactions.lastRttMillis() * 1.0E6);
         flyingAt[slot] = flying;
         balance[slot] = flying - (sentAt[slot] + rtt[slot]) / TICK_NANOS;
+        int prevSlot = (slot - 1 + RING) % RING;
+        boolean batch = size > 0 && flyingAt[slot] == flyingAt[prevSlot]
+                && (sentAt[slot] + rtt[slot]) - (sentAt[prevSlot] + rtt[prevSlot]) < 25_000_000L;
+        batched[slot] = (size > 0 ? batched[prevSlot] : 0) + (batch ? 1 : 0);
         size++;
         int n = Math.min(size, smooth);
         for (int k = 0; k < n; k++) {
@@ -112,33 +127,42 @@ public final class TimerBalance extends Check {
         double maxRise = Double.NEGATIVE_INFINITY;
         double maxRaw = Double.NEGATIVE_INFINITY;
         int limit = Math.min(size - smooth, maxPongs);
+        double allowance = 0.0;
+        double worstAllowance = 0.0;
         for (int age = 1; age <= limit; age++) {
             int i = (head + size - 1 - age) % RING;
+            // Batches up to a smoothing span (plus one) before the window start may still hold its dip.
+            int from = (head + size - 1 - Math.min(size - 1, age + smooth + 1)) % RING;
+            allowance = Math.min(10, batched[newest] - batched[from]);
             maxRtt = Math.max(maxRtt, rtt[i]);
             minRtt = Math.min(minRtt, rtt[i]);
             double rise = cb - smoothed[i];
             maxRaw = Math.max(maxRaw, balance[newest] - balance[i]);
             double tol = baseTolerance + (maxRtt - minRtt) / TICK_NANOS;
             maxRise = Math.max(maxRise, rise);
-            double score = rise - Math.max(tol, minRise);
+            double score = rise - allowance - Math.max(tol, minRise);
             if (score > worst) {
                 worst = score;
                 worstRise = rise;
                 worstTol = tol;
                 worstAge = age;
+                worstAllowance = allowance;
             }
         }
         if (telemetryEnabled() && (maxRise > 1.0 || maxRaw > 1.5)) {
-            telemetry(json.begin().put("maxRise", maxRise, 2).put("maxRawRise", maxRaw, 2)
+            telemetry(json.begin().put("maxRise", maxRise, 2).put("maxRawRise", maxRaw, 2).put("allowance", allowance, 0)
+                    .put("batched", batched[newest])
                     .put("rttSpreadMs", (maxRtt - minRtt) / 1.0E6, 1).end());
         }
-        long now = System.nanoTime();
+        // Cool down on the server's ping clock (send times), not on arrival order.
+        long now = sentAt[newest];
         if (worst > 0.0 && now - lastFlagNanos > 500_000_000L) {
             lastFlagNanos = now;
             flag(Math.min(1.0, 0.5 + worst), json.begin()
                     .put("rise", worstRise, 2)
                     .put("tolerance", worstTol, 2)
                     .put("pongs", worstAge)
+                    .put("allowance", worstAllowance, 0)
                     .end());
         }
     }

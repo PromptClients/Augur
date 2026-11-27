@@ -35,7 +35,7 @@ public final class FastInteract extends Check {
     private long gapTick = Long.MIN_VALUE / 2;
 
     private FastInteract(PlayerData data, CheckConfig config, String name, boolean placements) {
-        super(data, name, "Interval", config, 2.0, 0.05);
+        super(data, name, "Interval", config, 1.0, 0.05);
         this.placements = placements;
         this.minRun = config.getInt("min-run", 40);
         this.maxGaps = config.getInt("max-gaps", 3);

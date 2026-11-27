@@ -307,14 +307,14 @@ checks:
 
   fastplace:                # exactly one placement on each of min-run consecutive ticks (zeroed right-click delay)
     enabled: true
-    alert-vl: 2.0
+    alert-vl: 1.0           # one run is conclusive: held keys repeat every 4 ticks, humans drift
     decay-per-second: 0.05
     min-run: 40
     max-gaps: 3             # single empty ticks a run may contain (a module skipping a tick on a missed block)
 
   fastuse:                  # the same for item use (FastExp, fast throw)
     enabled: true
-    alert-vl: 2.0
+    alert-vl: 1.0
     decay-per-second: 0.05
     min-run: 40
 
