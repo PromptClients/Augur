@@ -61,6 +61,11 @@ public final class AugurPlugin extends JavaPlugin implements Listener {
             command.setExecutor(executor);
             command.setTabCompleter(executor);
         }
+        if (getConfig().getBoolean("performance-log", false)) {
+            // Augur's own processing cost on the netty threads, every 30 s.
+            getServer().getScheduler().runTaskTimerAsynchronously(this,
+                    () -> getLogger().info(dev.augur.util.Perf.drain(30.0)), 600L, 600L);
+        }
         getLogger().info("Augur enabled (telemetry=" + config.telemetry + ")");
     }
 

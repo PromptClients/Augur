@@ -129,6 +129,15 @@ public final class PlayerData {
     private long sneakChangedTick = Long.MIN_VALUE / 2;
     private int pendingServerTeleports;
     private boolean teleportConfirmed;
+    /** Relative-axis bits (1 x, 2 y, 4 z) of teleports not yet confirmed, oldest first. */
+    private final int[] teleportRelative = new int[16];
+    private int teleportHead;
+    /** Relative axes of the teleport the client last confirmed. */
+    private int confirmedRelative;
+    /** The stored rotation came from a teleport answer (see FlyingContext.afterTeleportRotation). */
+    private boolean rotationFromTeleport;
+    private float regularYaw = Float.NaN;
+    private float regularPitch = Float.NaN;
     private int attacksSinceFlying;
     private int swingsSinceFlying;
     private int heldSlot;
@@ -288,6 +297,16 @@ public final class PlayerData {
         c.lastYaw = yaw;
         c.lastPitch = pitch;
         c.rotationDeltaValid = rotationChanged && rotationInitialised && !teleport;
+        c.afterTeleportRotation = rotationFromTeleport;
+        c.regularYaw = regularYaw;
+        c.regularPitch = regularPitch;
+        if (rotationChanged) {
+            rotationFromTeleport = teleport;
+            if (!teleport) {
+                regularYaw = pYaw;
+                regularPitch = pPitch;
+            }
+        }
         if (rotationChanged) {
             if (rotationInitialised && !teleport) {
                 deltaYaw = (double) pYaw - (double) yaw;
@@ -457,6 +476,7 @@ public final class PlayerData {
         p.prevYaw = (float) ctx.lastYaw;
         p.prevPitch = (float) ctx.lastPitch;
         p.teleport = teleport;
+        p.teleportRelative = teleport ? confirmedRelative : 0;
         fillGlide(p);
         String reason = exemptReason;
         if (exempt) {
@@ -594,6 +614,7 @@ public final class PlayerData {
         pushOy = ctx.lastY;
         pushOz = ctx.lastZ;
         int next = 0;
+        sumBothX = sumBothZ = sumCurX = sumCurZ = sumPrvX = sumPrvZ = 0.0;
         for (int i = 0; i < entities.size(); i++) {
             TrackedEntity e = entities.at(i);
             if (!e.player || !e.hasView() || e.id == selfEntityId()) {
@@ -636,24 +657,49 @@ public final class PlayerData {
                         pushPrev[o], pushPrev[o + 1], pushPrev[o + 2], pushPrv);
             }
             // Most likely first (both pushes from the closest points), then the rest.
+            pusherMinX = pusherMaxX = pusherMinZ = pusherMaxZ = 0.0;
             for (int a = 0; a < Math.max(cur, prv); a++) {
                 if (a < cur && a < prv) {
-                    p.addPush(pushPrv[2 * a] + pushCur[2 * a], pushPrv[2 * a + 1] + pushCur[2 * a + 1]);
+                    candidate(p, pushPrv[2 * a] + pushCur[2 * a], pushPrv[2 * a + 1] + pushCur[2 * a + 1]);
                 }
                 if (a < cur) {
-                    p.addPush(2.0 * pushCur[2 * a], 2.0 * pushCur[2 * a + 1]);
-                    p.addPush(pushCur[2 * a], pushCur[2 * a + 1]);
+                    candidate(p, 2.0 * pushCur[2 * a], 2.0 * pushCur[2 * a + 1]);
+                    candidate(p, pushCur[2 * a], pushCur[2 * a + 1]);
                 }
                 if (a < prv) {
-                    p.addPush(2.0 * pushPrv[2 * a], 2.0 * pushPrv[2 * a + 1]);
-                    p.addPush(pushPrv[2 * a], pushPrv[2 * a + 1]);
+                    candidate(p, 2.0 * pushPrv[2 * a], 2.0 * pushPrv[2 * a + 1]);
+                    candidate(p, pushPrv[2 * a], pushPrv[2 * a + 1]);
                 }
             }
             for (int a = 0; a < prv; a++) {
                 for (int b = 0; b < cur; b++) {
-                    p.addPush(pushPrv[2 * a] + pushCur[2 * b], pushPrv[2 * a + 1] + pushCur[2 * b + 1]);
+                    candidate(p, pushPrv[2 * a] + pushCur[2 * b], pushPrv[2 * a + 1] + pushCur[2 * b + 1]);
                 }
             }
+            if (cur > 0 || prv > 0) {
+                // Each player's most likely share (closest points; both aiSteps), for the sums.
+                double cx = cur > 0 ? pushCur[0] : pushPrv[0];
+                double cz = cur > 0 ? pushCur[1] : pushPrv[1];
+                double px = prv > 0 ? pushPrv[0] : pushCur[0];
+                double pz = prv > 0 ? pushPrv[1] : pushCur[1];
+                sumBothX += cx + px;
+                sumBothZ += cz + pz;
+                sumCurX += 2.0 * cx;
+                sumCurZ += 2.0 * cz;
+                sumPrvX += 2.0 * px;
+                sumPrvZ += 2.0 * pz;
+                p.pushers++;
+                p.crowdMinX += pusherMinX;
+                p.crowdMaxX += pusherMaxX;
+                p.crowdMinZ += pusherMinZ;
+                p.crowdMaxZ += pusherMaxZ;
+            }
+        }
+        if (p.pushers >= 2) {
+            // A crowd: the pushes add up. The summed most-likely shares go first.
+            p.prependPush(sumPrvX, sumPrvZ);
+            p.prependPush(sumCurX, sumCurZ);
+            p.prependPush(sumBothX, sumBothZ);
         }
         System.arraycopy(pushNextId, 0, pushPrevId, 0, next);
         System.arraycopy(pushNext, 0, pushPrev, 0, next * 6);
@@ -691,6 +737,25 @@ public final class PlayerData {
     private double pushOx;
     private double pushOy;
     private double pushOz;
+    private double sumBothX;
+    private double sumBothZ;
+    private double sumCurX;
+    private double sumCurZ;
+    private double sumPrvX;
+    private double sumPrvZ;
+    private double pusherMinX;
+    private double pusherMaxX;
+    private double pusherMinZ;
+    private double pusherMaxZ;
+
+    /** One candidate push from the current pusher; also widens that pusher's bounds. */
+    private void candidate(PredictionContext p, double x, double z) {
+        p.addPush(x, z);
+        pusherMinX = Math.min(pusherMinX, x);
+        pusherMaxX = Math.max(pusherMaxX, x);
+        pusherMinZ = Math.min(pusherMinZ, z);
+        pusherMaxZ = Math.max(pusherMaxZ, z);
+    }
 
     /** Push on us from a player standing at (ox, oy, oz), into pushTmp; false if the boxes do not intersect. */
     private boolean pushVector(double ox, double oy, double oz) {
@@ -974,7 +1039,10 @@ public final class PlayerData {
 
     public void handleTeleportConfirm() {
         boolean expected = pendingServerTeleports > 0;
+        confirmedRelative = 0;
         if (pendingServerTeleports > 0) {
+            confirmedRelative = teleportRelative[teleportHead];
+            teleportHead = (teleportHead + 1) % teleportRelative.length;
             pendingServerTeleports--;
         }
         teleportConfirmed = true;
@@ -1297,6 +1365,18 @@ public final class PlayerData {
     }
 
     public void onServerTeleport() {
+        onServerTeleport(false, false, false);
+    }
+
+    /**
+     * A server teleport; relative axes keep the client's velocity (vanilla handleMovePlayer only
+     * zeroes the absolute ones), which real clients show after plugin teleports and relative /tp.
+     */
+    public void onServerTeleport(boolean relX, boolean relY, boolean relZ) {
+        if (pendingServerTeleports < teleportRelative.length) {
+            teleportRelative[(teleportHead + pendingServerTeleports) % teleportRelative.length] =
+                    (relX ? 1 : 0) | (relY ? 2 : 0) | (relZ ? 4 : 0);
+        }
         pendingServerTeleports++;
         resetChecks();
     }

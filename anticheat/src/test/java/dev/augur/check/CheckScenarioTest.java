@@ -203,14 +203,15 @@ class CheckScenarioTest {
         PlayerData d = newPlayer(bot);
         tick(d, 0, 0, 0F, 0F);
         double next = 0;
-        for (int ms = 0; ms < 30_000; ms += 50) {
+        // 400 clicks of stationary tempo are needed before a consistent window counts (~33 s).
+        for (int ms = 0; ms < 45_000; ms += 50) {
             tick(d, 0, 0, 0F, 0F);
             while (next <= ms) {
                 d.handleSwing(nanos);
                 next += 1000.0 / (11.0 + rng.nextDouble() * 3.0);
             }
         }
-        assertTrue(bot.count("AutoClicker") >= 2, bot.violations.toString());
+        assertTrue(bot.count("AutoClicker") >= 1, bot.violations.toString());
 
         // Human: log-normal intervals around ~10.5 CPS with occasional hesitations and double clicks.
         CapturingSink human = new CapturingSink();
@@ -229,6 +230,32 @@ class CheckScenarioTest {
                     interval = 15 + rng.nextDouble() * 25;      // double click
                 }
                 next += interval;
+            }
+        }
+        assertEquals(0, human.count("AutoClicker"), human.violations.toString());
+    }
+
+    @Test
+    void regularHumanClickingIsNotFlagged() {
+        // Recorded players click with only 5-16% spread and no double clicks; at 12 CPS that fills
+        // the same two tick counts as a uniform clicker. Their tempo differs between combos.
+        Random rng = new Random(29);
+        CapturingSink human = new CapturingSink();
+        PlayerData h = newPlayer(human);
+        tick(h, 0, 0, 0F, 0F);
+        double next = 0;
+        double comboEnd = 0;
+        double tempo = 80;
+        for (int ms = 0; ms < 180_000; ms += 50) {
+            tick(h, 0, 0, 0F, 0F);
+            while (next <= ms) {
+                h.handleSwing(nanos);
+                if (next >= comboEnd) {
+                    tempo = 1000.0 / (10.5 + rng.nextDouble() * 3.0);
+                    comboEnd = next + 5_000 + rng.nextDouble() * 5_000;
+                    next += 600 + rng.nextDouble() * 400; // short break between combos
+                }
+                next += tempo * (1.0 + 0.08 * rng.nextGaussian());
             }
         }
         assertEquals(0, human.count("AutoClicker"), human.violations.toString());

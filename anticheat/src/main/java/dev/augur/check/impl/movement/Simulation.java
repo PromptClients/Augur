@@ -25,10 +25,25 @@ public final class Simulation extends Check {
         super(data, "Simulation", "Offset", config, 3.0, 0.08);
         this.strong = config.getDouble("strong-offset", 0.1);
         this.telemetryEvery = config.getInt("telemetry-every", 20);
+        this.trace = config.getBoolean("trace", false);
     }
+
+    private final boolean trace;
 
     @Override
     public void onPrediction(PredictionResult r, FlyingContext c) {
+        if (trace && telemetryEnabled()) {
+            // Every movement packet, exempt ones included, for lining up with a client trace.
+            telemetry(details(r, c, r.predicted ? kind(r, c) : "-")
+                    .put("tick", c.tick)
+                    .put("exempt", r.exemptReason == null ? "" : r.exemptReason)
+                    .put("startGround", r.startOnGround)
+                    .put("alt", r.startAlternative)
+                    .put("x", c.x, 6).put("y", c.y, 6).put("z", c.z, 6)
+                    .put("pos", c.positionChanged)
+                    .put("tp", c.teleport)
+                    .end());
+        }
         if (!r.predicted) {
             if (r.noPositionOffset > r.threshold && !data.isExempt()) {
                 // A status / rotation packet in a tick where every legal hypothesis moves.
@@ -48,7 +63,7 @@ public final class Simulation extends Check {
         }
         double limit = r.threshold;
         boolean violation = r.offset > limit;
-        if (telemetryEnabled() && (violation || r.offset > 1.0E-4 || ++telemetryCounter >= telemetryEvery)) {
+        if (!trace && telemetryEnabled() && (violation || r.offset > 1.0E-4 || ++telemetryCounter >= telemetryEvery)) {
             telemetryCounter = 0;
             telemetry(details(r, c, kind(r, c)).end());
         }
@@ -121,6 +136,7 @@ public final class Simulation extends Check {
                 .put("overFluid", r.overFluid)
                 .put("push", r.pushUsed, 4)
                 .put("pushNear", r.pushPossible)
+                .put("pushers", r.pushers)
                 .put("attacks", c.attacksThisTick)
                 .put("hyp", r.hypotheses);
     }

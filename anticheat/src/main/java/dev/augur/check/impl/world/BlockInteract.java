@@ -158,9 +158,26 @@ public final class BlockInteract {
      */
     public static final class PlaceRay extends Base {
         private final double[] box = new double[6];
+        private int obstructX;
+        private int obstructY;
+        private int obstructZ;
 
         public PlaceRay(PlayerData data, CheckConfig config) {
             super(data, "Place", "Rotation", config, 3.0);
+        }
+
+        @Override
+        public void onPlace(Actions.Place p) {
+            // If the placement tick turns out idle (no movement packet), it used this rotation;
+            // judge that now, against the world before the server applies this very placement.
+            p.rayCheckedAtArrival = false;
+            p.rayVerdictAtArrival = null;
+            if (!tableReady() || data.isExempt() || p.face < 0 || p.clickedId == ClientWorld.UNLOADED
+                    || !outlineBounds(p.clickedId, p.x, p.y, p.z, box)) {
+                return;
+            }
+            p.rayVerdictAtArrival = evaluate(p, p.preYaw, p.prePitch);
+            p.rayCheckedAtArrival = true;
         }
 
         @Override
@@ -174,7 +191,9 @@ public final class BlockInteract {
             String v = evaluate(p, (float) c.yaw, (float) c.pitch);
             if (v != null && c.idleGap) {
                 // The placement tick may have been idle (no packet): it kept the previous rotation.
-                String pre = evaluate(p, p.preYaw, p.prePitch);
+                // That case was judged when the packet arrived, before the server applied the
+                // placement; the world now may already hold the placed block in front of the ray.
+                String pre = p.rayCheckedAtArrival ? p.rayVerdictAtArrival : evaluate(p, p.preYaw, p.prePitch);
                 if (pre == null) {
                     return;
                 }
@@ -217,6 +236,9 @@ public final class BlockInteract {
                             t = t2;
                         } else if (t2 >= 0.0 && t2 < tc - 1.0E-3 && !ray.hitUnloaded) {
                             obstructed = true;
+                            obstructX = ray.hitX;
+                            obstructY = ray.hitY;
+                            obstructZ = ray.hitZ;
                             continue;
                         }
                     }
@@ -234,7 +256,14 @@ public final class BlockInteract {
             }
             if (!hitBlock) {
                 if (obstructed) {
-                    return json.begin().put("reason", "through-block").end();
+                    return json.begin().put("reason", "through-block")
+                            .put("clicked", p.x + "," + p.y + "," + p.z).put("face", p.face)
+                            .put("hit", obstructX + "," + obstructY + "," + obstructZ)
+                            .put("hitNew", data.world.id(obstructX, obstructY, obstructZ))
+                            .put("hitLate", data.world.idLate(obstructX, obstructY, obstructZ))
+                            .put("hitServer", data.world.serverId(obstructX, obstructY, obstructZ))
+                            .put("eye", String.format(java.util.Locale.ROOT, "%.3f,%.3f,%.3f", p.px, p.py, p.pz))
+                            .put("yaw", yaw, 2).put("pitch", pitch, 2).end();
                 } else if (bestMiss > 0.05) {
                     // Not looking at the clicked block from any possible eye position.
                     return json.begin().put("reason", "not-looking").put("miss", bestMiss, 3)

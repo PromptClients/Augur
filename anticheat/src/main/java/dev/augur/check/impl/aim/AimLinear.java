@@ -28,7 +28,7 @@ public final class AimLinear extends Check {
     public AimLinear(PlayerData data, CheckConfig config) {
         super(data, "Aim", "Linear", config, 3.0, 0.05);
         this.sweepYaw = config.getDouble("sweep-yaw", 2.5);
-        this.zeroPitchStreak = config.getInt("zero-pitch-streak", 10);
+        this.zeroPitchStreak = config.getInt("zero-pitch-streak", 15);
         this.constantStepMin = config.getDouble("constant-step-min", 1.5);
         this.constantStepStreak = config.getInt("constant-step-streak", 6);
         this.combatTicks = config.getInt("combat-ticks", 60);

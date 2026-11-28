@@ -24,6 +24,8 @@ public final class SimState {
     public double mz;
     /** The last simulated tick was on a climbable block. */
     public boolean climbing;
+    /** Inside a climbable block after the move (where travel decides the 0.2 climb). */
+    public boolean climbableAfter;
     /** The last simulated tick bounced on a slime block or bed. */
     public boolean bounced;
     /** The last simulated tick stepped up a block edge. */
@@ -53,6 +55,7 @@ public final class SimState {
         my = o.my;
         mz = o.mz;
         climbing = o.climbing;
+        climbableAfter = o.climbableAfter;
         bounced = o.bounced;
         stepped = o.stepped;
         stuck = o.stuck;

@@ -446,6 +446,38 @@ class NewChecksTest {
         assertEquals(1, sink.count("Place/Rotation"), sink.violations.toString());
     }
     @Test
+    void idleBuilderIsJudgedAgainstTheWorldBeforeItsPlacement() {
+        // Real clients (recorded builders replayed): standing still, the player places a block and
+        // sends no movement packet that tick. The server places the block, and only the next
+        // position packet (up to a second later) resolves the placement: by then the new block sits
+        // in front of the old view ray.
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        for (int i = 0; i < 4; i++) {
+            int id = TransactionTracker.TAG | (++pingId);
+            d.onTransactionSent(id, nanos);
+            d.handlePong(id, nanos + 1);
+            nanos += 50_000_000L;
+            d.handleFlying(true, 0.5, 64.0, 0.5, true, 0F, 60F + i * 0.01F, true, nanos);
+        }
+        double pitch = Math.toRadians(60.03F);
+        double t = (65.62F - 64.0) / Math.sin(pitch);
+        float cz = (float) (0.5 + Math.cos(pitch) * t - 1.0);
+        nanos += 50_000_000L;
+        d.handlePlace(0, 63, 1, 1, 0.5F, 1.0F, cz, true, false, 1, nanos);
+        d.handleSwing(nanos);
+        // The server places the block and the client processes it.
+        d.world.setBlock(0, 64, 1, 1, d.transactions.sentSeq());
+        int id = TransactionTracker.TAG | (++pingId);
+        d.onTransactionSent(id, nanos);
+        d.handlePong(id, nanos + 1);
+        d.world.acknowledge(d.transactions.ackedSeq());
+        nanos += 1_000_000_000L;
+        d.handleFlying(true, 0.5, 64.0, 0.5, false, 0F, 60.03F, true, nanos);
+        assertEquals(0, sink.count("Place/Rotation"), sink.violations.toString());
+    }
+
+    @Test
     void instantReelInsFlagAutoFishAndHumanOnesDoNot() throws InterruptedException {
         Sink sink = new Sink();
         PlayerData d = player(sink);

@@ -7,6 +7,19 @@ public final class TestSupport {
     private TestSupport() {
     }
 
+    public static final int STONE = TestWorlds.STONE;
+    public static final int LADDER = TestWorlds.LADDER;
+
+    /** The test block table (stone, ice, slabs, ladder facing north, cobweb, ...). */
+    public static dev.augur.world.BlockTable table() {
+        return TestWorlds.table();
+    }
+
+    /** Places a block through an acknowledged server block change. */
+    public static void place(ClientWorld world, int x, int y, int z, int id) {
+        TestWorlds.place(world, x, y, z, id);
+    }
+
     /** Loads chunks [-2, 2]^2 with a floor of {@code id} at y = 63 (world min Y 0, height 256). */
     public static void loadFloor(ClientWorld world, int id) {
         world.setDimension(0, 256);

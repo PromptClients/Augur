@@ -37,7 +37,14 @@ import dev.augur.data.PlayerData;
  *
  * <p>Upstream jitter on a single answer makes one balance value an outlier (a delayed answer
  * looks like a deficit). Banked ticks really happened, so their rise persists. The balance is
- * therefore smoothed with a running median of {@code smooth} answers before the rise is taken.</p>
+ * therefore smoothed with a running median of {@code smooth} answers before the rise is taken,
+ * and the RTT spread of a window covers every answer either median used.</p>
+ *
+ * <p><b>Server-side lag.</b> Ping times run from the ping's creation on the main thread, not
+ * from the encoder: the encoder runs on the netty thread that also reads the player's packets, so
+ * when that thread falls behind (an overloaded server, seen with real clients) it stamps pings and
+ * reads answers equally late, and an encoder-based RTT would hide a backlog whose drain then
+ * looks like a burst of ticks.</p>
  */
 public final class TimerBalance extends Check {
     private static final int RING = 128;
@@ -46,6 +53,7 @@ public final class TimerBalance extends Check {
     private final long[] sentAt = new long[RING];
     private final long[] rtt = new long[RING];
     private final long[] flyingAt = new long[RING];
+    private final int[] ids = new int[RING];
     /** Corrected balance per answer, and its running median. */
     private final double[] balance = new double[RING];
     /** Consecutive batched answers so far, and catch-up ticks credited in total. */
@@ -56,7 +64,15 @@ public final class TimerBalance extends Check {
     private int head;
     private int size;
     private long flying;
+    /** Movement packet count when the current window started (join, teleport, respawn). */
+    private long windowStartFlying;
     private long lastFlagNanos = Long.MIN_VALUE / 2;
+    /**
+     * Movement packets a window needs before it is judged. While a client joins or loads the chunks
+     * of a teleport destination it answers pings in bursts long after they were sent (real clients:
+     * sixteen answers within 20 ms, then the first movement), which says nothing about ticks.
+     */
+    private static final long WARMUP_FLYING = 60;
 
     private final int maxPongs;
     private final double baseTolerance;
@@ -79,13 +95,26 @@ public final class TimerBalance extends Check {
     }
 
     @Override
+    public void onReset() {
+        // Teleport, respawn, world change: chunk loading follows; start a new window.
+        size = 0;
+        batchRun = 0;
+        windowStartFlying = flying;
+    }
+
+    @Override
     public void onPong(boolean known, boolean inOrder) {
         if (!known) {
             return;
         }
-        if (!inOrder) {
-            // Skipped answers are BadPackets/Transaction's; restart the window.
+        if (!inOrder || flying - windowStartFlying < WARMUP_FLYING) {
+            // Skipped answers are BadPackets/Transaction's; restart the window. Answers from the
+            // warm-up after a join or teleport are not kept at all.
             size = 0;
+            batchRun = 0;
+            if (inOrder) {
+                return;
+            }
         }
         int slot = (head + size) % RING;
         if (size == RING) {
@@ -93,9 +122,12 @@ public final class TimerBalance extends Check {
             size--;
             slot = (head + size) % RING;
         }
-        sentAt[slot] = data.transactions.lastAckSentNanos();
-        rtt[slot] = (long) (data.transactions.lastRttMillis() * 1.0E6);
+        // From creation on the main thread, not from the encoder: a netty backlog delays the
+        // encoder stamp and the answer's read alike, so only this RTT carries it.
+        sentAt[slot] = data.transactions.lastAckCreatedNanos();
+        rtt[slot] = data.transactions.lastAckNanos() - sentAt[slot];
         flyingAt[slot] = flying;
+        ids[slot] = data.transactions.lastAckId();
         if (size > 0) {
             int prevSlot = (slot - 1 + RING) % RING;
             long moves = flyingAt[slot] - flyingAt[prevSlot];
@@ -132,17 +164,26 @@ public final class TimerBalance extends Check {
         double cb = smoothed[newest];
         long maxRtt = rb;
         long minRtt = rb;
+        // The newest median was built from the last `smooth` answers: their RTTs count too.
+        for (int k = 1; k < smooth && k < size; k++) {
+            long r = rtt[(head + size - 1 - k) % RING];
+            maxRtt = Math.max(maxRtt, r);
+            minRtt = Math.min(minRtt, r);
+        }
         double worst = 0.0;
         double worstRise = 0.0;
         double worstTol = 0.0;
         int worstAge = 0;
+        int worstSlot = newest;
         double maxRise = Double.NEGATIVE_INFINITY;
         double maxRaw = Double.NEGATIVE_INFINITY;
         int limit = Math.min(size - smooth, maxPongs);
         for (int age = 1; age <= limit; age++) {
             int i = (head + size - 1 - age) % RING;
-            maxRtt = Math.max(maxRtt, rtt[i]);
-            minRtt = Math.min(minRtt, rtt[i]);
+            // ... and so do the answers behind the older median (one more each step).
+            long r = rtt[(head + size - 1 - Math.min(size - 1, age + smooth - 1)) % RING];
+            maxRtt = Math.max(maxRtt, r);
+            minRtt = Math.min(minRtt, r);
             double rise = cb - smoothed[i];
             maxRaw = Math.max(maxRaw, balance[newest] - balance[i]);
             double tol = baseTolerance + (maxRtt - minRtt) / TICK_NANOS;
@@ -153,6 +194,7 @@ public final class TimerBalance extends Check {
                 worstRise = rise;
                 worstTol = tol;
                 worstAge = age;
+                worstSlot = i;
             }
         }
         if (telemetryEnabled() && (maxRise > 1.0 || maxRaw > 1.5)) {
@@ -168,6 +210,12 @@ public final class TimerBalance extends Check {
                     .put("tolerance", worstTol, 2)
                     .put("pongs", worstAge)
                     .put("credit", credit, 1)
+                    .put("fromId", ids[worstSlot])
+                    .put("toId", ids[newest])
+                    .put("moves", flyingAt[newest] - flyingAt[worstSlot])
+                    .put("createdGapMs", (sentAt[newest] - sentAt[worstSlot]) / 1.0E6, 1)
+                    .put("arrivalGapMs", (sentAt[newest] + rtt[newest] - sentAt[worstSlot] - rtt[worstSlot]) / 1.0E6, 1)
+                    .put("rttMs", rtt[newest] / 1.0E6, 1)
                     .end());
         }
     }

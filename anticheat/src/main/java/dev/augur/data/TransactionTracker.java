@@ -23,11 +23,19 @@ public final class TransactionTracker {
 
     // Main-thread state.
     private int idCounter;
+    /**
+     * When the main thread created each ping (indexed by id). The encoder runs on the netty thread
+     * that also reads this player's packets, so when that thread falls behind it stamps pings and
+     * reads answers equally late and the encoder-to-answer RTT hides the backlog. The creation
+     * time is on the server's real timeline.
+     */
+    private final long[] createdAt = new long[CAPACITY];
 
     // Netty-thread state: FIFO of in-flight pings.
     private final int[] pendingIds = new int[CAPACITY];
     private final long[] pendingSeq = new long[CAPACITY];
     private final long[] pendingSentAt = new long[CAPACITY];
+    private final long[] pendingCreatedAt = new long[CAPACITY];
     private int pendingHead;
     private volatile int pendingSize;
 
@@ -35,6 +43,8 @@ public final class TransactionTracker {
     private long ackedSeq;
     private long lastAckNanos;
     private long lastAckSentNanos;
+    private long lastAckCreatedNanos;
+    private int lastAckId;
     private long lastRttNanos;
     private int outOfOrder;
 
@@ -51,7 +61,14 @@ public final class TransactionTracker {
             return 0;
         }
         idCounter = (idCounter + 1) & 0x00FFFFFF;
-        return TAG | idCounter;
+        int id = TAG | idCounter;
+        markCreated(id, System.nanoTime());
+        return id;
+    }
+
+    /** Records when a ping was created (main thread; also used by tests). */
+    public void markCreated(int id, long nanos) {
+        createdAt[id & (CAPACITY - 1)] = nanos;
     }
 
     /** Netty thread: our ping passed through the encoder. */
@@ -63,6 +80,8 @@ public final class TransactionTracker {
         pendingIds[slot] = id;
         pendingSeq[slot] = ++sentSeq;
         pendingSentAt[slot] = nowNanos;
+        long created = createdAt[id & (CAPACITY - 1)];
+        pendingCreatedAt[slot] = created > 0L && created <= nowNanos ? created : nowNanos;
         pendingSize = pendingSize + 1;
     }
 
@@ -86,6 +105,8 @@ public final class TransactionTracker {
                 }
                 ackedSeq = pendingSeq[slot];
                 lastAckSentNanos = pendingSentAt[slot];
+                lastAckCreatedNanos = pendingCreatedAt[slot];
+                lastAckId = id;
                 lastRttNanos = nowNanos - pendingSentAt[slot];
                 rtt.push(lastRttNanos);
                 lastAckNanos = nowNanos;
@@ -115,6 +136,15 @@ public final class TransactionTracker {
     /** When the most recently acknowledged ping passed through the encoder (server clock). */
     public long lastAckSentNanos() {
         return lastAckSentNanos;
+    }
+
+    public int lastAckId() {
+        return lastAckId;
+    }
+
+    /** When the main thread created the most recently acknowledged ping (server clock). */
+    public long lastAckCreatedNanos() {
+        return lastAckCreatedNanos;
     }
 
     /** Sequence numbers sent and not yet answered (oldest first) are older than this many nanos. */

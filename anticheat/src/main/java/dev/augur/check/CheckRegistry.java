@@ -45,6 +45,7 @@ public final class CheckRegistry {
             new AimSensitivity(data, config.check("aim-sensitivity")),
             new AimSnap(data, config.check("aim-snap")),
             new AimSmooth(data, config.check("aim-smooth")),
+            new dev.augur.check.impl.aim.AimReaction(data, config.check("aim-reaction")),
             new AimLinear(data, config.check("aim-linear")),
             new Reach(data, config.check("reach")),
             new AutoClicker(data, config.check("autoclicker")),

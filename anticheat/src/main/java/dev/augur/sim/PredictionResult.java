@@ -59,8 +59,14 @@ public final class PredictionResult {
     public double noPositionOffset;
     /** Push from overlapping entities the best hypothesis used (blocks this tick, 0 if none). */
     public double pushUsed;
+    /** Players overlapping us this tick (their pushes add up). */
+    public int pushers;
 
     // diagnostics
+    /** Ground state the winning hypothesis started from (after any start-state alternative). */
+    public boolean startOnGround;
+    /** Which start-state alternative explained the tick: none, ground, climb. */
+    public String startAlternative = "none";
     public double startVx;
     public double startVy;
     public double startVz;
@@ -87,6 +93,9 @@ public final class PredictionResult {
     public double threshold;
 
     void clear() {
+        pushers = 0;
+        startOnGround = false;
+        startAlternative = "none";
         predicted = false;
         exemptReason = null;
         offset = 0.0;

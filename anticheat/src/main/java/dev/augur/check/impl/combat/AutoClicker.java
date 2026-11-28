@@ -20,6 +20,16 @@ import dev.augur.util.Stats;
  *
  * <p>Drops are only counted while the player stays engaged (in range of and facing its combat
  * target); pauses caused by disengaging end the click streak instead.</p>
+ *
+ * <p><b>Stationarity.</b> Recorded real players (Minecraft Mouse Dynamics dataset) click far more
+ * regularly than this check was first tuned for: 5-16% spread inside a burst. At tick resolution
+ * such a player, clicking without pause at PvP tempo, fills the same two adjacent tick counts as a
+ * uniform 11-14 CPS clicker, so one window cannot tell them apart. What differs is the tempo: a
+ * player's wanders between combos (4-16% between bursts in the recordings), while an
+ * independent-delay clicker draws every delay from the same range, so the mean of every 50-click
+ * window lands within about 1% of the last. A consistent window therefore only flags once
+ * {@code stationary-windows} disjoint consistent windows in a row have mean intervals within
+ * {@code max-tempo-cv} of each other. Any window that is not consistent resets the run.</p>
  */
 public final class AutoClicker extends Check {
     private final int window;
@@ -29,6 +39,12 @@ public final class AutoClicker extends Check {
     private final double maxCps;
     private final double maxKurtosis;
     private final double maxVarianceRatio;
+    private final int stationaryWindows;
+    private final double maxTempoCv;
+    /** Mean interval (ticks) of each disjoint consistent window in the current run. */
+    private final double[] tempos;
+    private int tempoCount;
+    private int intervalsSinceTempo;
 
     private final double[] ringTicks;
     private final double[] ringMillis;
@@ -51,6 +67,9 @@ public final class AutoClicker extends Check {
         this.maxCps = config.getDouble("max-cps", 20.0);
         this.maxKurtosis = config.getDouble("max-kurtosis", -1.0);
         this.maxVarianceRatio = config.getDouble("max-variance-ratio", 1.3);
+        this.stationaryWindows = Math.max(1, config.getInt("stationary-windows", 8));
+        this.maxTempoCv = config.getDouble("max-tempo-cv", 0.016);
+        this.tempos = new double[stationaryWindows];
         this.ringTicks = new double[window];
         this.ringMillis = new double[window];
         this.t = new double[window];
@@ -75,6 +94,7 @@ public final class AutoClicker extends Check {
                 if (size < window) {
                     size++;
                 }
+                intervalsSinceTempo++;
                 if (size >= window && ++sinceEvaluate >= evaluateEvery) {
                     sinceEvaluate = 0;
                     evaluate();
@@ -119,11 +139,28 @@ public final class AutoClicker extends Check {
         double entropy = Stats.binnedEntropy(t, n, 1.0, scratch);
 
         boolean tooFast = cps > maxCps;
-        boolean tooConsistent = cps >= minCps
+        boolean consistentWindow = cps >= minCps
                 && doubleClicks == 0
                 && drops == 0
                 && (Double.isNaN(kurtosis) || kurtosis <= maxKurtosis)
                 && varianceRatio <= maxVarianceRatio;
+        double tempoCv = Double.NaN;
+        boolean tooConsistent = false;
+        if (!consistentWindow) {
+            tempoCount = 0;
+        } else if (tempoCount == 0 || intervalsSinceTempo >= n) {
+            // Only disjoint windows: their means are independent samples of the tempo.
+            if (tempoCount == tempos.length) {
+                System.arraycopy(tempos, 1, tempos, 0, tempos.length - 1);
+                tempoCount--;
+            }
+            tempos[tempoCount++] = mean;
+            intervalsSinceTempo = 0;
+            if (tempoCount == tempos.length) {
+                tempoCv = Stats.stdDev(tempos, tempoCount) / Stats.mean(tempos, tempoCount);
+                tooConsistent = tempoCv <= maxTempoCv;
+            }
+        }
 
         if (telemetryEnabled()) {
             telemetry(json.begin()
@@ -140,12 +177,16 @@ public final class AutoClicker extends Check {
                     .put("msStd", msStd, 1)
                     .put("msSkewness", msSkew, 3)
                     .put("msKurtosis", msKurtosis, 3)
+                    .put("consistentWindow", consistentWindow)
+                    .put("stationaryWindows", tempoCount)
+                    .put("tempoCv", tempoCv, 4)
                     .put("verdict", tooFast || tooConsistent)
                     .end());
         }
 
         if (tooFast || tooConsistent) {
-            flag(1.0, json.begin()
+            // A stationary verdict already rests on 8 windows (400 clicks): it alerts on its own.
+            flag(tooConsistent ? 2.0 : 1.0, json.begin()
                     .put("reason", tooFast ? "cps" : "consistency")
                     .put("cps", cps, 2)
                     .put("varianceRatio", varianceRatio, 3)
@@ -153,6 +194,8 @@ public final class AutoClicker extends Check {
                     .put("kurtosis", kurtosis, 3)
                     .put("doubleClicks", doubleClicks)
                     .put("drops", drops)
+                    .put("tempoCv", tempoCv, 4)
+                    .put("windows", tempoCount)
                     .put("msStd", msStd, 1)
                     .end());
         }

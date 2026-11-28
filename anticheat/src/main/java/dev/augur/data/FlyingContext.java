@@ -33,6 +33,14 @@ public final class FlyingContext {
     public boolean lastOnGround;
     /** This packet is the client's answer to a server teleport; deltas are meaningless. */
     public boolean teleport;
+    /**
+     * The previous rotation came from a teleport answer. Vanilla's sendPosition compares with the
+     * rotation of its last <em>regular</em> movement packet (the answer does not update it), so
+     * this packet may legally repeat the answer's rotation.
+     */
+    public boolean afterTeleportRotation;
+    public double regularYaw;
+    public double regularPitch;
     /** dx/dy/dz describe real client movement since the previous packet. */
     public boolean validDelta;
     /**

@@ -78,6 +78,18 @@ public final class PredictionEngine {
     private boolean bestGlide;
     private int bestBoosts;
 
+    // Hidden start state the client may have carried out of the last tick.
+    /** First tick after a teleport answer: vanilla keeps its onGround; ours may be stale. */
+    private boolean groundAlternative;
+    /**
+     * Last tick ended inside a climbable without the 0.2 climb. Held jump gives exactly the same
+     * movement that tick but sets it (travel's post-move check), so this tick may start from it.
+     */
+    private boolean climbAlternative;
+    private double climbAlternativeVy;
+    private final SimState altBest = new SimState();
+    private final TickInput altInput = new TickInput();
+
     // Per-tick environment around the start position.
     private int crouchMode;
     /** Stuck modes (CollisionSpace.STUCK_*) possible for the standing [0] and crouching [1] box. */
@@ -136,9 +148,17 @@ public final class PredictionEngine {
             return r;
         }
         if (c.teleport) {
-            // The answer to a teleport carries the teleport position and onGround=false; vanilla
-            // zeroes velocity on absolute axes.
-            anchor(c, 0.0, 0.0, 0.0);
+            // The answer to a teleport carries the teleport position and onGround=false, but the
+            // client's own onGround is untouched by the teleport (it only zeroes velocity on
+            // absolute axes), so its next tick still uses the old ground state. Real clients show
+            // it: a sprinting player keeps ground acceleration, and that tick's zero vertical
+            // movement then leaves it airborne for one tick of air friction.
+            boolean wasOnGround = state.onGround;
+            anchor(c, (c.teleportRelative & 1) != 0 ? state.vx : 0.0, (c.teleportRelative & 2) != 0 ? state.vy : 0.0,
+                    (c.teleportRelative & 4) != 0 ? state.vz : 0.0);
+            state.onGround = wasOnGround;
+            groundAlternative = true;
+            climbAlternative = false;
             grace = GRACE_TICKS;
             r.exemptReason = "teleport";
             return r;
@@ -268,6 +288,28 @@ public final class PredictionEngine {
         relaxVelocity = false;
         relaxStuck = false;
         double strict = search(c, twoViews);
+        if (strict > threshold && groundAlternative) {
+            state.onGround = !state.onGround;
+            if (!retainAlternative(c, twoViews, strict)) {
+                state.onGround = !state.onGround;
+            } else {
+                strict = bestOffset;
+                r.startAlternative = "ground";
+            }
+        }
+        if (strict > threshold && climbAlternative) {
+            double vy = state.vy;
+            state.vy = climbAlternativeVy;
+            if (!retainAlternative(c, twoViews, strict)) {
+                state.vy = vy;
+            } else {
+                strict = bestOffset;
+                r.startAlternative = "climb";
+            }
+        }
+        r.startOnGround = state.onGround;
+        groundAlternative = false;
+        boolean startOnGround = state.onGround;
         double strictNoInput = bestNoInput;
         boolean usedLegacy = false;
         if (strict > threshold && legacyCollision && (best.horizontalCollision || best.stepped || collided(c))) {
@@ -298,6 +340,7 @@ public final class PredictionEngine {
             }
         }
         r.pushPossible = c.pushPossible;
+        r.pushers = c.pushers;
         double pushSlack = 0.0;
         if (c.positionChanged && strict > threshold && c.pushCount > 0) {
             // Entity push (vanilla Entity.push): retry the whole search with each candidate push in
@@ -336,7 +379,55 @@ public final class PredictionEngine {
                     strictNoInput = Math.min(strictNoInput, bestNoInput);
                 }
             }
-            if (foundIndex >= 0) {
+            boolean crowd = false;
+            double crowdX = 0.0;
+            double crowdZ = 0.0;
+            if (found > threshold && c.pushers >= 2) {
+                // A crowd whose rendered positions are uncertain: take the push this movement needs
+                // (what the best hypothesis used plus what it leaves unexplained), clamped to the
+                // bounds of the summed pushes, and search again; a few rounds let the input settle.
+                double bx = foundIndex >= 0 ? c.pushX[foundIndex] : 0.0;
+                double bz = foundIndex >= 0 ? c.pushZ[foundIndex] : 0.0;
+                double rx = (foundIndex >= 0 ? pushBest : strictBest).x;
+                double rz = (foundIndex >= 0 ? pushBest : strictBest).z;
+                for (int round = 0; round < 3 && found > threshold; round++) {
+                    pushVX = Math.max(c.crowdMinX, Math.min(c.crowdMaxX, bx + (c.x - rx)));
+                    pushVZ = Math.max(c.crowdMinZ, Math.min(c.crowdMaxZ, bz + (c.z - rz)));
+                    double off = search(c, twoViews);
+                    if (off >= found) {
+                        break;
+                    }
+                    found = off;
+                    crowd = true;
+                    crowdX = bx = pushVX;
+                    crowdZ = bz = pushVZ;
+                    rx = best.x;
+                    rz = best.z;
+                    pushBest.copyFrom(best);
+                    pushInput.copyFrom(bestInput);
+                    fv = bestVelocity;
+                    fk = bestSkipped;
+                    fs = bestSpace;
+                    fg = bestGlide;
+                    fb = bestBoosts;
+                    strictNoInput = Math.min(strictNoInput, bestNoInput);
+                }
+                pushVX = crowdX;
+                pushVZ = crowdZ;
+            }
+            if (crowd) {
+                best.copyFrom(pushBest);
+                bestInput.copyFrom(pushInput);
+                bestVelocity = fv;
+                bestSkipped = fk;
+                bestSpace = fs;
+                bestGlide = fg;
+                bestBoosts = fb;
+                bestOffset = found;
+                strict = found;
+                pushSlack = pushTolerance * c.pushers;
+                r.pushUsed = Math.hypot(pushVX, pushVZ);
+            } else if (foundIndex >= 0) {
                 pushVX = c.pushX[foundIndex];
                 pushVZ = c.pushZ[foundIndex];
                 best.copyFrom(pushBest);
@@ -505,6 +596,14 @@ public final class PredictionEngine {
             grace--;
         }
 
+        // Held jump is invisible in a tick that ends inside a climbable while airborne: the
+        // movement is the same, only the climb set at the end differs.
+        climbAlternative = bestOffset <= limit && !startOnGround && best.climbableAfter
+                && !bestInput.jump && !best.horizontalCollision && c.versionCount > 0
+                && c.versions[0].levitation <= 0;
+        if (climbAlternative) {
+            climbAlternativeVy = (0.2 - c.versions[0].gravity) * (double) 0.98F;
+        }
         if (bestOffset <= limit) {
             state.copyFrom(best);
             state.x = c.x;
@@ -519,6 +618,37 @@ public final class PredictionEngine {
             commitMismatch(c, bestSpace != null ? bestSpace : early);
         }
         return r;
+    }
+
+    /**
+     * Searches again from the (already altered) start state. Keeps the result if it explains the
+     * movement better than {@code previous}; otherwise restores the previous best and returns false.
+     */
+    private boolean retainAlternative(PredictionContext c, boolean twoViews, double previous) {
+        altBest.copyFrom(best);
+        altInput.copyFrom(bestInput);
+        int v0 = bestVelocity;
+        boolean k0 = bestSkipped;
+        CollisionSpace s0 = bestSpace;
+        boolean g0 = bestGlide;
+        int b0 = bestBoosts;
+        double n0 = bestNoInput;
+        int h0 = hypotheses;
+        double alt = search(c, twoViews);
+        hypotheses += h0;
+        if (alt < previous) {
+            return true;
+        }
+        best.copyFrom(altBest);
+        bestInput.copyFrom(altInput);
+        bestVelocity = v0;
+        bestSkipped = k0;
+        bestSpace = s0;
+        bestGlide = g0;
+        bestBoosts = b0;
+        bestOffset = previous;
+        bestNoInput = n0;
+        return false;
     }
 
     /** Best-hypothesis search; fills best/bestInput/bestVelocity and returns the offset. */

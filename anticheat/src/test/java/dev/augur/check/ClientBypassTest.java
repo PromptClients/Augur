@@ -378,6 +378,61 @@ class ClientBypassTest {
     }
 
     @Test
+    void serverFreezeWithQueuedPacketsPasses() {
+        // Real clients on an overloaded server: the server freezes (GC, CPU starvation) for
+        // 1.4 s. It sends no pings meanwhile, and everything the client sent during the freeze is
+        // read at its end, in order: an answer delayed by the whole freeze, then the 28 ticks
+        // queued behind it. The answer's RTT carries the freeze; the median-smoothed balance only
+        // shows the jump a few answers later.
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        walk(d, 20);
+        long base = nanos;
+        long freezeFrom = base + 4_000_000_000L;
+        long freezeTo = freezeFrom + 1_400_000_000L;
+        java.util.List<long[]> events = new java.util.ArrayList<>(); // {arrival, kind, id, sent}
+        for (int k = 0; k < 400; k++) {
+            long sent = base + k * 50_000_000L + 10_000_000L;
+            boolean frozen = sent >= freezeFrom && sent < freezeTo;
+            if (!frozen) {
+                int id = TransactionTracker.TAG | (++pingId);
+                events.add(new long[] {sent, 0, id, sent});                 // server sends a ping
+                events.add(new long[] {sent + 60_000_000L, 2, id, sent});   // its answer arrives
+            }
+            events.add(new long[] {base + k * 50_000_000L + 25_000_000L, 1, 0, 0}); // client tick
+        }
+        events.sort(java.util.Comparator.comparingLong(e -> e[0]));
+        // Then a read backlog (the event loop busy with other players): reading falls behind by up
+        // to 1.4 s over 2 s and catches up within 0.3 s, so the balance dips for dozens of answers
+        // and recovers within a median's length.
+        long lagFrom = base + 10_000_000_000L;
+        long lagPeak = lagFrom + 2_000_000_000L;
+        long lagEnd = lagPeak + 300_000_000L;
+        long last = 0;
+        for (long[] e : events) {
+            long lag = 0;
+            if (e[0] >= lagFrom && e[0] < lagPeak) {
+                lag = (long) (1_400_000_000L * (double) (e[0] - lagFrom) / (lagPeak - lagFrom));
+            } else if (e[0] >= lagPeak && e[0] < lagEnd) {
+                lag = (long) (1_400_000_000L * (double) (lagEnd - e[0]) / (lagEnd - lagPeak));
+            }
+            long t = e[0] >= freezeFrom && e[0] < freezeTo ? freezeTo : e[0] + (e[1] == 0 ? 0 : lag);
+            t = Math.max(t, last + 1000L); // read in order, a microsecond apart
+            last = t;
+            nanos = t;
+            if (e[1] == 0) {
+                d.transactions.markCreated((int) e[2], e[3]); // main thread, on time
+                d.onTransactionSent((int) e[2], t);           // encoder, on the busy netty thread
+            } else if (e[1] == 2) {
+                d.handlePong((int) e[2], t);
+            } else {
+                move(d);
+            }
+        }
+        assertEquals(0, sink.count("Timer/Balance"), sink.details.toString());
+    }
+
+    @Test
     void bankedTicksSpentInABurstFlag() {
         Sink sink = new Sink();
         PlayerData d = player(sink);
@@ -502,6 +557,41 @@ class ClientBypassTest {
         double g = Math.min(1.0, 1.0 / m);
         addVx = -2.0 * dx * g * 0.05000000074505806;
         addVz = -2.0 * dz * g * 0.05000000074505806;
+    }
+
+    /** Vanilla pushes from several overlapping players add up (spawn crowds, real clients). */
+    private void vanillaCrowdPush(double[][] others) {
+        double sx = 0.0;
+        double sz = 0.0;
+        for (double[] o : others) {
+            vanillaPush(o[0], o[1]);
+            sx += addVx;
+            sz += addVz;
+        }
+        addVx = sx;
+        addVz = sz;
+    }
+
+    @Test
+    void crowdPushIsExplained() {
+        // Real clients teleported onto one spot: every overlapping player pushes, and the pushes
+        // add up to more than any single one.
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        double[][] others = {{0.95, 0.6}, {0.3, 0.95}, {0.65, 0.2}};
+        for (int i = 0; i < others.length; i++) {
+            d.entities.spawnPlayer(7 + i, others[i][0], 64.0, others[i][1]);
+        }
+        in.forward = 0;
+        walk(d, 10);
+        for (int i = 0; i < 30; i++) {
+            vanillaCrowdPush(others);
+            tick(d);
+        }
+        addVx = 0.0;
+        addVz = 0.0;
+        assertEquals(0, sink.count("Simulation/Offset"),
+                sink.details.stream().filter(v -> v.startsWith("Simulation")).toList().toString());
     }
 
     @Test

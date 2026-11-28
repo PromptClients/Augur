@@ -45,6 +45,8 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEn
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMoveAndRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityStatus;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerPositionAndLook;
+import com.github.retrooper.packetevents.protocol.teleport.RelativeFlag;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerExplosion;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerHeldItemChange;
@@ -117,6 +119,16 @@ public final class PacketHandler extends PacketListenerAbstract {
         if (event.isCancelled() || event.getConnectionState() != ConnectionState.PLAY) {
             return;
         }
+        long start = System.nanoTime();
+        try {
+            receive(event);
+        } finally {
+            dev.augur.util.Perf.record(WrapperPlayClientPlayerFlying.isFlying(event.getPacketType())
+                    ? dev.augur.util.Perf.MOVEMENT : dev.augur.util.Perf.OTHER_IN, System.nanoTime() - start);
+        }
+    }
+
+    private void receive(PacketReceiveEvent event) {
         PacketTypeCommon type = event.getPacketType();
         PlayerData data = players.getOrCreate(event.getUser());
         if (data == null) {
@@ -268,6 +280,15 @@ public final class PacketHandler extends PacketListenerAbstract {
 
     @Override
     public void onPacketSend(PacketSendEvent event) {
+        long start = System.nanoTime();
+        try {
+            send(event);
+        } finally {
+            dev.augur.util.Perf.record(dev.augur.util.Perf.OUTBOUND, System.nanoTime() - start);
+        }
+    }
+
+    private void send(PacketSendEvent event) {
         if (event.isCancelled() || event.getConnectionState() != ConnectionState.PLAY) {
             return;
         }
@@ -359,7 +380,9 @@ public final class PacketHandler extends PacketListenerAbstract {
                 data.onEntityDestroy(id);
             }
         } else if (type == PacketType.Play.Server.PLAYER_POSITION_AND_LOOK) {
-            data.onServerTeleport();
+            WrapperPlayServerPlayerPositionAndLook w = new WrapperPlayServerPlayerPositionAndLook(event);
+            data.onServerTeleport(w.isRelativeFlag(RelativeFlag.X), w.isRelativeFlag(RelativeFlag.Y),
+                    w.isRelativeFlag(RelativeFlag.Z));
         } else if (type == PacketType.Play.Server.EXPLOSION) {
             WrapperPlayServerExplosion w = new WrapperPlayServerExplosion(event);
             Vector3d m = w.getKnockback();

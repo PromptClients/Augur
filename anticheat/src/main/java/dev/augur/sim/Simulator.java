@@ -156,7 +156,8 @@ public final class Simulator {
         vz = ovz;
 
         // ---- back in handleRelativeFrictionAndCalculateMovement / travel ----
-        if ((s.horizontalCollision || in.jump) && onClimbable(s, cs, t)) {
+        s.climbableAfter = onClimbable(s, cs, t);
+        if ((s.horizontalCollision || in.jump) && s.climbableAfter) {
             vy = 0.2;
         }
         double d8 = vy;
@@ -421,6 +422,7 @@ public final class Simulator {
         vy *= (double) 0.98F;
         vz *= (double) 0.99F;
         s.climbing = false;
+        s.climbableAfter = false;
         entityMove(s, in, p, cs, height, vx, vy, vz);
         s.vx = ovx;
         s.vy = ovy;

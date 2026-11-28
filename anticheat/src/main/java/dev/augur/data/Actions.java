@@ -38,6 +38,13 @@ public final class Actions {
         public float prePitch;
         /** Block id the client saw at the clicked position when the packet arrived. */
         public int clickedId;
+        /**
+         * Place/Rotation's verdict with {@link #preYaw}/{@link #prePitch} against the world as it was
+         * when the packet arrived (null = explained). The tick's movement packet may come much later
+         * (an idle player sends none), when the world already holds the placed block.
+         */
+        public String rayVerdictAtArrival;
+        public boolean rayCheckedAtArrival;
     }
 
     /** PLAYER_DIGGING (start / cancel / finish destroying a block). */

@@ -60,7 +60,12 @@ public final class BadPackets {
         }
     }
 
-    /** A rotation packet with exactly the previous rotation (vanilla only sends changed rotations). */
+    /**
+     * A rotation packet with exactly the previous rotation (vanilla only sends changed rotations).
+     * Right after a teleport answer the reference is the last regular rotation: vanilla compares
+     * with what its last movement packet sent, so a player who turned between that packet and the
+     * teleport legally repeats the answer's rotation (seen with real clients).
+     */
     public static final class DuplicateRotation extends Check {
         private int streak;
 
@@ -73,7 +78,10 @@ public final class BadPackets {
             if (!c.rotationChanged || !c.rotationDeltaValid) {
                 return;
             }
-            if (c.deltaYaw == 0.0 && c.deltaPitch == 0.0) {
+            boolean duplicate = c.afterTeleportRotation
+                    ? c.yaw == c.regularYaw && c.pitch == c.regularPitch
+                    : c.deltaYaw == 0.0 && c.deltaPitch == 0.0;
+            if (duplicate) {
                 streak++;
                 flag(streak >= 3 ? 1.0 : 0.5, json.begin().put("yaw", c.yaw, 3).put("pitch", c.pitch, 3).end());
             } else {

@@ -21,6 +21,9 @@ alerts:
   permission: augur.alerts
   file: alerts.jsonl
 
+# Log Augur's own packet-processing cost (count, average and worst time per packet) every 30 s.
+performance-log: false
+
 # Per-check diagnostic metrics (distances, correlation scores, click statistics...). Verbose;
 # meant for threshold tuning, not production.
 telemetry:
@@ -83,12 +86,25 @@ checks:
     min-persist: 0.5
     min-t: 3.0
 
+  aim-reaction:             # EXPERIMENTAL: rotation must not respond within 2 ticks of a target reversal
+    enabled: false          # few qualifying reversals per minute in real fights; telemetry only for now
+    alert-vl: 1.5
+    decay-per-second: 0.02
+    combat-ticks: 40
+    max-distance: 6.0
+    min-change: 1.5         # deg/tick change of the target's bearing rate that counts as a reversal
+    min-events: 30
+    min-early: 0.1          # mean response ratio within 2 ticks (a hand: ~0, an assist: its gain)
+    min-t: 3.5
+    min-late-fraction: 0.25 # early response must be at least this fraction of the 150-300 ms response
+    memory-events: 80
+
   aim-linear:
     enabled: true
     alert-vl: 3.0
     decay-per-second: 0.05
     sweep-yaw: 2.5
-    zero-pitch-streak: 10
+    zero-pitch-streak: 15     # the longest real-player sweep was 16 ticks (VPT replays)
     constant-step-min: 1.5
     constant-step-streak: 6
     combat-ticks: 60
@@ -114,6 +130,11 @@ checks:
     max-cps: 20.0
     max-kurtosis: -1.0
     max-variance-ratio: 1.3
+    # A consistent window only counts once the tempo has also been stationary: real players' click
+    # tempo wanders between combos (4-16% in recorded players), an independent-delay clicker's does
+    # not (about 1% at 50 clicks). Needs this many disjoint consistent windows in a row:
+    stationary-windows: 8
+    max-tempo-cv: 0.016       # coefficient of variation of those windows' mean intervals
 
   velocity:
     enabled: true
@@ -140,6 +161,7 @@ checks:
     strong-offset: 0.1      # offsets above this add a full VL point per tick
     push-tolerance: 0.01    # extra blocks allowed on ticks explained by a vanilla entity push (pusher interpolation)
     telemetry-every: 20
+    trace: false            # every movement packet (incl. exempt ticks) to telemetry, for debugging
 
   groundspoof:              # onGround flag vs. the ground state the explained move produced
     enabled: true

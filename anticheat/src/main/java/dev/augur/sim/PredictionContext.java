@@ -41,6 +41,8 @@ public final class PredictionContext {
 
     /** This packet answers a server teleport. */
     public boolean teleport;
+    /** For a teleport answer: axes (1 x, 2 y, 4 z) that were relative and so kept velocity. */
+    public int teleportRelative;
     /** Movement is outside the model (creative flight, elytra, vehicle, ...). */
     public boolean exempt;
     public String exemptReason;
@@ -84,6 +86,35 @@ public final class PredictionContext {
     public final double[] pushZ = new double[MAX_PUSHES];
     public int pushCount;
 
+    /**
+     * Two or more players overlap us: their pushes add up, and each one's exact amount depends on
+     * where the client renders it. Bounds of the summed push per axis (each player's candidates and
+     * no push at all).
+     */
+    public int pushers;
+    public double crowdMinX;
+    public double crowdMaxX;
+    public double crowdMinZ;
+    public double crowdMaxZ;
+
+    /** Inserts a candidate at the front (tried first); drops the last one if the list is full. */
+    public void prependPush(double px, double pz) {
+        if (Math.abs(px) < 1.0E-7 && Math.abs(pz) < 1.0E-7) {
+            return;
+        }
+        for (int i = 0; i < pushCount; i++) {
+            if (Math.abs(pushX[i] - px) < 1.0E-6 && Math.abs(pushZ[i] - pz) < 1.0E-6) {
+                return;
+            }
+        }
+        int n = Math.min(pushCount, MAX_PUSHES - 1);
+        System.arraycopy(pushX, 0, pushX, 1, n);
+        System.arraycopy(pushZ, 0, pushZ, 1, n);
+        pushX[0] = px;
+        pushZ[0] = pz;
+        pushCount = n + 1;
+    }
+
     public void addPush(double px, double pz) {
         if (pushCount >= MAX_PUSHES || (Math.abs(px) < 1.0E-7 && Math.abs(pz) < 1.0E-7)) {
             return;
@@ -126,6 +157,8 @@ public final class PredictionContext {
         skippedTicksPossible = false;
         pushPossible = false;
         pushCount = 0;
+        pushers = 0;
+        crowdMinX = crowdMaxX = crowdMinZ = crowdMaxZ = 0.0;
         needNoInputOffset = false;
         useItemPossible = false;
         useItemCertain = false;
