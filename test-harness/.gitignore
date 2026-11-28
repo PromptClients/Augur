@@ -12,3 +12,24 @@ results/*
 human-data/raw/
 human-data/ticks/
 human-data/*.json
+
+# Real-client runner: HeadlessMC, the game, per-client dirs (downloaded / generated on demand)
+client/cache/
+client/runtime/
+client/driver/build/
+client/driver/.gradle/
+__pycache__/
+# Real-player datasets and derived streams (see human-data/README.md)
+human-data/idx/
+human-data/mmd/
+human-data/clicks/
+human-data/clicks-model/
+human-data/*.log
+human-data/*.csv
+
+# Third-party client sources and builds (GPL; built locally by client/build_thirdparty.py, never committed)
+client/thirdparty/
+results/real-clients/
+!results/real-clients-final-a.json
+!results/real-clients-final-b.json
+!results/profile-table.md

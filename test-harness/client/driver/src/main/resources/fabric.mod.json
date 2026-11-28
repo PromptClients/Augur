@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "augur-driver",
+  "version": "${version}",
+  "name": "Augur harness input driver",
+  "description": "Presses keys and moves the mouse of a vanilla client for the Augur test harness (localhost only). Sends no packets of its own.",
+  "license": "All rights reserved",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.augur.driver.DriverMod"]
+  },
+  "mixins": ["augur-driver.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "1.21.1"
+  }
+}

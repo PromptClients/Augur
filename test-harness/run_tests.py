@@ -202,6 +202,7 @@ def harness_plugin_config() -> str:
     text = (ANTICHEAT / "src" / "main" / "resources" / "config.yml").read_text(encoding="utf-8")
     text = re.sub(r"(telemetry:\s*\n\s*enabled:\s*)false", r"\1true", text)
     text = re.sub(r"(alerts:\s*\n\s*console:\s*\w+\s*\n\s*staff:\s*)true", r"\1false", text)
+    text = text.replace("performance-log: false", "performance-log: true")
     if os.environ.get("AUGUR_TRACE") == "1":
         # Per-tick aim traces for offline analysis (large).
         text = re.sub(r"(\n\s*trace:\s*)false", r"\1true", text)

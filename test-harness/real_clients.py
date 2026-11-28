@@ -1,0 +1,403 @@
+"""
+Augur real-client runner: real vanilla Minecraft 1.21.1 clients (Fabric, headless via HeadlessMC)
+against the harness's local Paper server.
+
+Where run_tests.py uses scripted Mineflayer bots (prismarine physics, close to but not exactly
+vanilla), this runner starts the real game. Its movement, packet order and rotation pipeline are
+the vanilla client's own. A small input-driver mod (client/driver) presses keys and moves the mouse
+like hardware does. It can replay recorded real players' inputs (VPT), fight another client with
+human-like aim and clicking, or wander an obstacle course. With --third-party, official releases
+of open-source client mods can be loaded into a client for detection tests (localhost only).
+
+  python real_clients.py --accept-eula --scenario duel,wander,replay --duration 120
+
+Each client writes its log to results/real-clients/<name>.log. Alerts come from the plugin's
+alerts.jsonl and are summarised per player. Every client is legit unless its scenario says
+otherwise, so any alert on a legit client is a false positive.
+"""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import os
+import random
+import secrets
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import run_tests as rt
+
+CLIENT_DIR = rt.HARNESS / "client"
+CLIENT_RUNTIME = CLIENT_DIR / "runtime"
+CLIENT_CACHE = CLIENT_DIR / "cache"
+DRIVER_DIR = CLIENT_DIR / "driver"
+HMC_VERSION = "2.10.0"
+HMC_JAR = CLIENT_CACHE / f"headlessmc-launcher-{HMC_VERSION}.jar"
+HMC_SHA256 = "52bd5006f478377b3893011d458562977d38c65ead6d2b31089beb4d614f13cd"
+HMC_URL = f"https://github.com/headlesshq/headlessmc/releases/download/{HMC_VERSION}/headlessmc-launcher-{HMC_VERSION}.jar"
+VERSION = "fabric:1.21.1"
+OUT_DIR = rt.RESULTS_DIR / "real-clients"
+REPLAY_DIR = rt.HARNESS / "human-data" / "ticks"
+
+# Options every client starts with: VPT players' settings (sensitivity 0.5, raw input), no pause
+# on focus loss (headless windows are never focused), no first-launch screens.
+OPTIONS = {
+    "mouseSensitivity": "0.5",
+    "rawMouseInput": "true",
+    "pauseOnLostFocus": "false",
+    "autoJump": "false",
+    "toggleCrouch": "false",
+    "toggleSprint": "false",
+    "renderDistance": "4",
+    "simulationDistance": "5",
+    "maxFps": "60",
+    "enableVsync": "false",
+    "narrator": "0",
+    "tutorialStep": "none",
+    "onboardAccessibility": "false",
+    "skipMultiplayerWarning": "true",
+    "joinedFirstServer": "true",
+    "soundCategory_master": "0.0",
+    "fullscreen": "false",
+}
+
+
+def ensure_headlessmc() -> None:
+    CLIENT_CACHE.mkdir(parents=True, exist_ok=True)
+    if HMC_JAR.exists() and rt.sha256(HMC_JAR) == HMC_SHA256:
+        return
+    rt.log(f"downloading HeadlessMC {HMC_VERSION}")
+    import urllib.request
+    req = urllib.request.Request(HMC_URL, headers={"User-Agent": rt.USER_AGENT})
+    tmp = HMC_JAR.with_suffix(".part")
+    with urllib.request.urlopen(req, timeout=120) as r, tmp.open("wb") as f:
+        shutil.copyfileobj(r, f)
+    if rt.sha256(tmp) != HMC_SHA256:
+        tmp.unlink()
+        sys.exit("HeadlessMC jar failed SHA-256 verification")
+    tmp.replace(HMC_JAR)
+
+
+def write_hmc_config(java: Path, workdir: Path) -> None:
+    """Each client gets its own HeadlessMC working directory: launches stage their files there and
+    clean up after themselves, so parallel launches must not share it. Libraries and assets are
+    shared (read-only after the first download)."""
+    cfg = workdir / "HeadlessMC"
+    cfg.mkdir(parents=True, exist_ok=True)
+    (cfg / "config.properties").write_text("\n".join([
+        "hmc.offline=true",
+        f"hmc.java.versions={java.as_posix()}",
+        "hmc.auto.download.java=false",
+        f"hmc.mcdir={(CLIENT_RUNTIME / 'mc').as_posix()}",
+        "hmc.assets.dummy=true",
+        "hmc.jline.enabled=false",
+        "hmc.loglevel=WARNING",
+    ]) + "\n", encoding="utf-8")
+
+
+def build_driver(java: Path) -> Path:
+    gradlew = DRIVER_DIR / ("gradlew.bat" if rt.IS_WINDOWS else "gradlew")
+    env = dict(os.environ, JAVA_HOME=str(java.parent.parent))
+    rt.log("building the input-driver mod")
+    if subprocess.run([str(gradlew), "build", "--console=plain", "-q"], cwd=DRIVER_DIR, env=env).returncode != 0:
+        sys.exit("driver mod build failed")
+    return DRIVER_DIR / "build" / "libs" / "augur-driver-0.4.0.jar"
+
+
+class Client:
+    def __init__(self, name: str, java: Path, driver: Path, port: int, props: dict[str, str],
+                 extra_mods: list[Path], memory: str = "1200M"):
+        self.name = name
+        self.gamedir = CLIENT_RUNTIME / f"game-{name}"
+        self.workdir = CLIENT_RUNTIME / f"hmc-{name}"
+        write_hmc_config(java, self.workdir)
+        # The game splits JVM arguments on spaces, so file arguments are relative to the game dir
+        # (the game's working directory) and copied there.
+        self.gamedir.mkdir(parents=True, exist_ok=True)
+        props = dict(props)
+        if "augur.driver.replay" in props:
+            shutil.copy2(props["augur.driver.replay"], self.gamedir / "replay.csv")
+            props["augur.driver.replay"] = "replay.csv"
+        props.setdefault("augur.driver.trace", "augur-trace.log")
+        self.proc: subprocess.Popen | None = None
+        self.joined = threading.Event()
+        self.log_path = OUT_DIR / f"{name}.log"
+        mods = self.gamedir / "mods"
+        shutil.rmtree(mods, ignore_errors=True)
+        mods.mkdir(parents=True)
+        shutil.copy2(driver, mods / driver.name)
+        for m in extra_mods:
+            shutil.copy2(m, mods / m.name)
+        (self.gamedir / "options.txt").write_text(
+            "".join(f"{k}:{v}\n" for k, v in OPTIONS.items()), encoding="utf-8")
+        # JVM arguments are split on spaces: encode spaces in values (the driver decodes "~").
+        jvm = " ".join([f"-Xmx{memory}", "-Djava.awt.headless=true"] +
+                       [f"-D{k}={str(v).replace(' ', '~')}" for k, v in props.items()])
+        self.cmd = [str(java), f"-Dhmc.offline.username={name}", f"-Dhmc.gamedir={self.gamedir.as_posix()}",
+                    "-jar", str(HMC_JAR), "--command",
+                    f'launch {VERSION} -lwjgl --jvm "{jvm}" --game-args "--quickPlayMultiplayer 127.0.0.1:{port}"']
+
+    def start(self) -> None:
+        self.proc = subprocess.Popen(self.cmd, cwd=self.workdir, stdout=subprocess.PIPE,
+                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
+                                     encoding="utf-8", errors="replace", bufsize=1)
+        threading.Thread(target=self._pump, daemon=True).start()
+
+    def _pump(self) -> None:
+        assert self.proc and self.proc.stdout
+        with self.log_path.open("w", encoding="utf-8") as out:
+            for line in self.proc.stdout:
+                out.write(line)
+                out.flush()
+                if "[augur-driver] joined" in line:
+                    self.joined.set()
+                if "[augur-driver] refusing" in line or "Exception in thread" in line:
+                    print(f"[{self.name}] {line.rstrip()}", flush=True)
+
+    def collect(self) -> None:
+        trace = self.gamedir / "augur-trace.log"
+        if trace.exists():
+            shutil.copy2(trace, OUT_DIR / f"{self.name}.trace")
+
+    def stop(self) -> None:
+        if self.proc and self.proc.poll() is None:
+            if rt.IS_WINDOWS:
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                self.proc.kill()
+            try:
+                self.proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                pass
+
+
+def arena_commands(index: int, kind: str) -> list[str]:
+    """Obstacles for an arena centred at x = index*200, z = 0 (flat world, ground at y = -61)."""
+    x0 = index * 200
+    y = -60
+    cmds = [f"fill {x0 - 20} {y} {-20} {x0 + 20} {y + 8} {20} air"]
+    if kind == "blocks":
+        # A field of dirt around the spawn for block-breaking modules (two layers, a gap to stand in).
+        cmds += [f"fill {x0 - 6} {y} {-6} {x0 + 6} {y + 1} {6} dirt",
+                 f"fill {x0 - 1} {y} {-1} {x0 + 1} {y + 1} {1} air"]
+    if kind in ("course", "replay"):
+        cmds += [
+            # stairs up to a platform, slabs, a step, a ladder wall, a 2-block gap
+            f"fill {x0 + 4} {y} {-6} {x0 + 6} {y} {-6} oak_stairs[facing=south]",
+            f"fill {x0 + 4} {y} {-7} {x0 + 6} {y + 1} {-9} stone",
+            f"fill {x0 - 8} {y} {4} {x0 - 4} {y} {6} smooth_stone_slab",
+            f"fill {x0 - 2} {y} {8} {x0 + 2} {y} {8} stone",
+            f"fill {x0 + 8} {y} {2} {x0 + 8} {y + 4} {4} stone",
+            f"fill {x0 + 7} {y} {2} {x0 + 7} {y + 4} {4} ladder[facing=west]",
+            f"fill {x0 - 10} {y} {-4} {x0 - 9} {y + 1} {-2} cobblestone",
+            f"fill {x0 + 12} {y - 1} {-3} {x0 + 13} {y - 1} {3} air",
+        ]
+    return cmds
+
+
+def activation_time(name: str) -> float | None:
+    """Epoch seconds of the client's first driver chat command (a third-party module switched on)."""
+    log_path = OUT_DIR / f"{name}.log"
+    if not log_path.exists():
+        return None
+    import datetime
+    import re
+    for line in log_path.open(encoding="utf-8", errors="replace"):
+        if "[augur-driver] chat " in line:
+            m = re.match(r"\[(\d\d):(\d\d):(\d\d)\]", line)
+            if m:
+                now = datetime.datetime.now()
+                t = now.replace(hour=int(m.group(1)), minute=int(m.group(2)), second=int(m.group(3)), microsecond=0)
+                return t.timestamp()
+    return None
+
+
+def summarize(alerts_path: Path, clients: dict[str, dict]) -> dict:
+    rows = rt.load_jsonl(alerts_path)
+    out = {}
+    for name, meta in clients.items():
+        mine = [r for r in rows if r.get("player") == name and r.get("event") == "violation"]
+        alerts = [r for r in mine if r.get("alert")]
+        counts: dict[str, int] = {}
+        for r in mine:
+            k = f"{r.get('check')}/{r.get('type')}" + (" (alert)" if r.get("alert") else "")
+            counts[k] = counts.get(k, 0) + 1
+        on = activation_time(name) if not meta["legit"] else None
+        ttf = None
+        if alerts and on is not None:
+            ttf = round(alerts[0]["time"] / 1000.0 - on, 1)
+        out[name] = {"legit": meta["legit"], "scenario": meta["scenario"], "violations": counts,
+                     "alerted": bool(alerts), "first_alert": alerts[0] if alerts else None,
+                     "first_alert_check": f"{alerts[0].get('check')}/{alerts[0].get('type')}" if alerts else None,
+                     "seconds_to_alert": ttf}
+    return out
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--accept-eula", action="store_true")
+    p.add_argument("--scenario", default="duel,wander,crowd,replay", help="comma list: duel, wander, crowd, replay")
+    p.add_argument("--duration", type=int, default=120, help="seconds every client plays")
+    p.add_argument("--replays", type=int, default=4, help="clients replaying recorded players")
+    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--skip-build", action="store_true")
+    p.add_argument("--third-party", default="", help="json file describing third-party client tests")
+    p.add_argument("--memory", default="3G")
+    p.add_argument("--sim-trace", action="store_true", help="log every movement packet's prediction to telemetry")
+    p.add_argument("--teleport-every", type=int, default=20, help="seconds between test teleports (0 = off)")
+    args = p.parse_args()
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    java = rt.find_java21()
+    ensure_headlessmc()
+    write_hmc_config(java, CLIENT_RUNTIME)
+    if args.skip_build:
+        jars = sorted((rt.ANTICHEAT / "build" / "libs").glob("Augur-*.jar"))
+        plugin = [j for j in jars if not j.name.endswith("-thin.jar")][-1]
+        driver = DRIVER_DIR / "build" / "libs" / "augur-driver-0.4.0.jar"
+    else:
+        plugin = rt.build_plugin(java, False)
+        driver = build_driver(java)
+    paper = rt.ensure_paper()
+    port = rt.free_port(25599)
+    rcon_port = rt.free_port(25598)
+    rt.prepare_server(paper, plugin, port, rcon_port, secrets.token_hex(12), args.accept_eula)
+    if args.sim_trace:
+        cfg = rt.SERVER_DIR / "plugins" / "Augur" / "config.yml"
+        text = cfg.read_text(encoding="utf-8")
+        text = text.replace("    trace: false            # every movement packet", "    trace: true             # every movement packet")
+        cfg.write_text(text, encoding="utf-8")
+    server = rt.Server(java, args.memory)
+    server.start()
+    server.wait_ready(240)
+
+    rng = random.Random(args.seed)
+    specs: list[tuple[str, dict[str, str], list[Path], dict]] = []
+    arena = 0
+    scenarios = [s for s in args.scenario.split(",") if s]
+    if "duel" in scenarios:
+        for side in ("a", "b"):
+            specs.append((f"duel_{side}", {"augur.driver.mode": "fight", "augur.driver.seed": str(rng.randrange(1 << 30))},
+                          [], {"legit": True, "scenario": "duel", "arena": arena, "kind": "flat"}))
+        arena += 1
+    if "wander" in scenarios:
+        for i in range(2):
+            specs.append((f"wander_{i}", {"augur.driver.mode": "wander", "augur.driver.seed": str(rng.randrange(1 << 30))},
+                          [], {"legit": True, "scenario": "wander", "arena": arena, "kind": "course"}))
+            arena += 1
+    if "crowd" in scenarios:
+        # Spawn crowds: several players teleported onto one spot push each other apart.
+        for i in range(4):
+            specs.append((f"crowd_{i}", {"augur.driver.mode": "wander", "augur.driver.seed": str(rng.randrange(1 << 30))},
+                          [], {"legit": True, "scenario": "crowd", "arena": arena, "kind": "flat", "stack": True}))
+        arena += 1
+    if "replay" in scenarios:
+        csvs = sorted(glob.glob(str(REPLAY_DIR / "*.csv")))
+        if not csvs:
+            sys.exit(f"no replay CSVs in {REPLAY_DIR}; see human-data/README.md")
+        for i, path in enumerate(rng.sample(csvs, min(args.replays, len(csvs)))):
+            specs.append((f"replay_{i}", {"augur.driver.mode": "replay", "augur.driver.replay": path,
+                                          "augur.driver.seed": str(rng.randrange(1 << 30))},
+                          [], {"legit": True, "scenario": "replay:" + Path(path).stem, "arena": arena, "kind": "replay"}))
+            arena += 1
+    if args.third_party:
+        tp = json.loads(Path(args.third_party).read_text(encoding="utf-8"))
+        for t in tp["clients"]:
+            mods = [Path(m) for m in t.get("mods", [])]
+            props = {"augur.driver.mode": t.get("mode", "approach"), "augur.driver.chat": ";".join(t.get("chat", [])),
+                     "augur.driver.seed": str(rng.randrange(1 << 30))}
+            props.update({f"augur.driver.{k}": str(v) for k, v in t.get("driver", {}).items()})
+            if t.get("mode") == "replay":
+                csvs = sorted(glob.glob(str(REPLAY_DIR / t.get("replay_glob", "8xx__*.csv"))))
+                props["augur.driver.replay"] = rng.choice(csvs)
+            specs.append((t["name"], props, mods, {"legit": False, "scenario": t.get("scenario", "third-party"),
+                                                   "arena": arena, "kind": t.get("arena", "flat"),
+                                                   "expected": t.get("expected", [])}))
+            if t.get("opponent", True):
+                specs.append((f"opp_{t['name']}"[:16], {"augur.driver.mode": "fight", "augur.driver.seed": str(rng.randrange(1 << 30))},
+                              [], {"legit": True, "scenario": "opponent", "arena": arena, "kind": "flat"}))
+            arena += 1
+
+    clients: list[Client] = []
+    meta: dict[str, dict] = {}
+    for name, props, mods, m in specs:
+        c = Client(name, java, driver, port, props, mods)
+        clients.append(c)
+        meta[name] = m
+        c.start()
+        time.sleep(4)  # stagger launches
+
+    try:
+        deadline = time.time() + 240
+        for c in clients:
+            if not c.joined.wait(max(1.0, deadline - time.time())):
+                rt.log(f"{c.name} did not join; see {c.log_path}")
+        # Arenas: teleport, wait for chunks, build, teleport again (chunks must be loaded to fill).
+        by_arena: dict[int, list[str]] = {}
+        for name, m in meta.items():
+            by_arena.setdefault(m["arena"], []).append(name)
+        for a, names in by_arena.items():
+            for k, n in enumerate(names):
+                server.command(f"tp {n} {a * 200 + (k * 4 - 2) + 0.5} -60 0.5")
+        time.sleep(5)
+        for a, names in by_arena.items():
+            for cmd in arena_commands(a, meta[names[0]]["kind"]):
+                server.command(cmd)
+            for k, n in enumerate(names):
+                spread = 0 if meta[n].get("stack") else k * 4 - 2
+                server.command(f"tp {n} {a * 200 + spread + 0.5} -60 0.5")
+                server.command(f"gamemode survival {n}")
+                server.command(f"effect give {n} minecraft:resistance infinite 255 true")
+                server.command(f"effect give {n} minecraft:saturation infinite 255 true")
+                server.command(f"item replace entity {n} hotbar.0 with minecraft:iron_sword")
+                for slot in range(1, 9):
+                    server.command(f"item replace entity {n} hotbar.{slot} with minecraft:dirt 64")
+        rt.log(f"{len(clients)} clients playing for {args.duration}s")
+        end = time.time() + args.duration
+        next_tp = time.time() + args.teleport_every if args.teleport_every else float("inf")
+        kind = 0
+        while time.time() < end:
+            time.sleep(1)
+            if time.time() >= next_tp:
+                # Plugins teleport players all the time (spawn, warps, setbacks): relative, absolute
+                # position, absolute position and rotation.
+                for name, m in meta.items():
+                    x = m["arena"] * 200 + (0.5 if m.get("stack") else rng.uniform(-3, 3))
+                    z = 0.5 if m.get("stack") else rng.uniform(-3, 3)
+                    # (a console "tp name ~ ~ ~" is relative to the console's origin, not the player)
+                    cmd = [f"execute as {name} at @s run tp @s ~ ~ ~", f"tp {name} {x:.3f} -60 {z:.3f}",
+                           f"tp {name} {x:.3f} -60 {z:.3f} {rng.uniform(-180, 180):.2f} {rng.uniform(-30, 30):.2f}"][kind % 3]
+                    server.command(cmd)
+                kind += 1
+                next_tp = time.time() + args.teleport_every
+            if all(c.proc and c.proc.poll() is not None for c in clients):
+                rt.log("all clients exited early")
+                break
+    finally:
+        for c in clients:
+            c.stop()
+            c.collect()
+        server.stop()
+
+    alerts = rt.SERVER_DIR / "plugins" / "Augur" / "alerts.jsonl"
+    shutil.copy2(alerts, OUT_DIR / "alerts.jsonl") if alerts.exists() else None
+    result = summarize(OUT_DIR / "alerts.jsonl", meta)
+    (OUT_DIR / "summary.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
+    legit_flagged = [n for n, r in result.items() if r["legit"] and r["alerted"]]
+    for n, r in result.items():
+        first = f" first={r['first_alert_check']}@{r['seconds_to_alert']}s" if r.get("first_alert_check") and not r["legit"] else ""
+        print(f"{n:16s} {'legit' if r['legit'] else 'CHEAT'} {r['scenario'][:40]:40s} "
+              f"{'ALERT' if r['alerted'] else 'clean'}{first} {r['violations']}")
+    print(f"legit clients with an alert: {len(legit_flagged)} of {sum(1 for r in result.values() if r['legit'])}")
+    return 1 if legit_flagged else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

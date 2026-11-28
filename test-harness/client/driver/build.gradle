@@ -1,0 +1,33 @@
+// Augur harness input driver: a legit input source for a real (headless) vanilla 1.21.1 client.
+// It presses keys and moves the mouse the way hardware does; it sends no packets of its own.
+plugins {
+    id 'fabric-loom' version '1.11.8'
+}
+
+version = '0.4.0'
+group = 'dev.augur'
+base { archivesName = 'augur-driver' }
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft 'com.mojang:minecraft:1.21.1'
+    mappings 'net.fabricmc:yarn:1.21.1+build.3:v2'
+    modImplementation 'net.fabricmc:fabric-loader:0.20.1'
+}
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+    options.encoding = 'UTF-8'
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand 'version': project.version }
+}

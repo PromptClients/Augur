@@ -9,13 +9,20 @@
 /**
  * Human clicking: right-skewed (log-normal) intervals around a tempo that wanders and slows with
  * fatigue, with occasional hesitations ("drops") and double-click bursts.
+ *
+ * The spread follows recorded real players (Minecraft Mouse Dynamics dataset): 5-16% inside a
+ * burst (10th-90th percentile), median 8.5%, and each combo starts at a tempo about 6% away from
+ * the last (median between-burst excess in the recordings). Before 0.4.0 the bots used 16-24%,
+ * noisier than real hands.
  */
 class HumanClicker {
   constructor (rng, opts = {}) {
     this.rng = rng
-    this.baseCps = opts.cps ?? rng.uniform(7.5, 10.5)
+    this.homeCps = opts.cps ?? rng.uniform(7.5, 10.5)
+    this.baseCps = this.homeCps
+    this.comboShift = opts.comboShift ?? rng.uniform(0.03, 0.09)
     this.tempo = 1000 / this.baseCps
-    this.sigma = opts.sigma ?? rng.uniform(0.16, 0.24)
+    this.sigma = opts.sigma ?? rng.uniform(0.06, 0.16)
     this.dropChance = opts.dropChance ?? rng.uniform(0.05, 0.09)
     this.burstChance = opts.burstChance ?? rng.uniform(0.03, 0.06)
     this.fatigue = rng.uniform(0.001, 0.003) // fractional slowdown per second of clicking
@@ -51,7 +58,12 @@ class HumanClicker {
     this.lastEngaged = now
     if (this.next === null) {
       this.next = now + this.rng.uniform(60, 220) // reaction before starting to click
-      if (this.clickingSince === null) this.clickingSince = now
+      if (this.clickingSince === null) {
+        this.clickingSince = now
+        // a new combo: tempo shifts against the last one
+        this.baseCps = this.homeCps * Math.max(0.7, 1 + this.rng.gaussian(0, this.comboShift))
+        this.tempo = 1000 / this.baseCps
+      }
     }
     let clicks = 0
     while (this.next <= now) {

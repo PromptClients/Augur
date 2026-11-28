@@ -1,0 +1,58 @@
+{
+ "replay_0": {
+  "legit": true,
+  "scenario": "replay:8xx__trippy-red-llama-c8141d6b02aa-20220328-184526",
+  "violations": {},
+  "alerted": false,
+  "first_alert": null,
+  "first_alert_check": null,
+  "seconds_to_alert": null
+ },
+ "replay_1": {
+  "legit": true,
+  "scenario": "replay:6xx__Player706-f153ac423f61-20210715-220436",
+  "violations": {},
+  "alerted": false,
+  "first_alert": null,
+  "first_alert_check": null,
+  "seconds_to_alert": null
+ },
+ "replay_2": {
+  "legit": true,
+  "scenario": "replay:9xx__cheeky-cornflower-setter-cd9360d9f25a-20220413-111340",
+  "violations": {},
+  "alerted": false,
+  "first_alert": null,
+  "first_alert_check": null,
+  "seconds_to_alert": null
+ },
+ "replay_3": {
+  "legit": true,
+  "scenario": "replay:7xx__gimpy-jade-panda-c2cda5324917-20220206-072602",
+  "violations": {
+   "Simulation/Offset": 3
+  },
+  "alerted": false,
+  "first_alert": null,
+  "first_alert_check": null,
+  "seconds_to_alert": null
+ },
+ "replay_4": {
+  "legit": true,
+  "scenario": "replay:9xx__lovely-persimmon-angora-c53cceee0175-20220407-091126",
+  "violations": {},
+  "alerted": false,
+  "first_alert": null,
+  "first_alert_check": null,
+  "seconds_to_alert": null
+ },
+ "replay_5": {
+  "legit": true,
+  "scenario": "replay:8xx__woozy-ruby-ostrich-15bc23a3c25f-20220319-215331",
+  "violations": {},
+  "alerted": false,
+  "first_alert": null,
+  "first_alert_check": null,
+  "seconds_to_alert": null
+ }
+}

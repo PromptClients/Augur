@@ -1,0 +1,625 @@
+package dev.augur.driver;
+
+import dev.augur.driver.mixin.KeyBindingAccessor;
+import dev.augur.driver.mixin.MouseAccessor;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Random;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.ChatScreen;
+import net.minecraft.client.gui.screen.DeathScreen;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.option.GameOptions;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.common.CommonPongC2SPacket;
+import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket;
+import net.minecraft.network.packet.c2s.play.HandSwingC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
+import net.minecraft.network.packet.c2s.play.TeleportConfirmC2SPacket;
+import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
+import net.minecraft.network.packet.s2c.common.CommonPingS2CPacket;
+import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerActionResponseS2CPacket;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.network.packet.s2c.play.EntityVelocityUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket;
+import net.minecraft.text.Text;
+
+/**
+ * Drives a vanilla client the way a person at a keyboard and mouse would: key states before the
+ * tick reads them, clicks as {@code timesPressed} increments, mouse movement as whole sensor counts
+ * scaled by the real sensitivity option. It sends no packets itself (chat commands excepted, which
+ * go through the normal chat path), so everything the server sees is vanilla client behaviour.
+ *
+ * <p>Modes ({@code -Daugur.driver.mode}):</p>
+ * <ul>
+ *   <li>{@code replay}: recorded human input (VPT per-tick CSV from extract_vpt.py, property
+ *       {@code augur.driver.replay}): keys, raw mouse counts, clicks and hotbar of a real player.</li>
+ *   <li>{@code fight}: a human-like duel against the nearest player (delayed visual feedback aim,
+ *       recorded-player click timing).</li>
+ *   <li>{@code approach}: only walks to the nearest player and keeps distance; aim and clicks are
+ *       left to whatever else runs in the client (used when testing third-party clients).</li>
+ *   <li>{@code wander}: random walking, sprinting, jumping, strafing and turning.</li>
+ *   <li>{@code idle}: nothing.</li>
+ * </ul>
+ *
+ * <p>Refuses to drive anything unless the connection is to a loopback address.</p>
+ */
+public final class Driver {
+    private static final Driver INSTANCE = new Driver();
+
+    public static Driver get() {
+        return INSTANCE;
+    }
+
+    private final String mode = System.getProperty("augur.driver.mode", "idle");
+    private final Random rng = new Random(Long.getLong("augur.driver.seed", 1L));
+    private final List<String> chat = new ArrayList<>();
+    private final int chatDelay = Integer.getInteger("augur.driver.chatDelayTicks", 60);
+    private final String targetName = System.getProperty("augur.driver.target", "");
+    private final int replayStart = Integer.getInteger("augur.driver.replayStart", 0);
+    /** Distance the fight/approach modes hold to the target (blocks, centre to centre). */
+    private final double spacing = Double.parseDouble(System.getProperty("augur.driver.spacing", "2.4"));
+
+    private final BufferedWriter trace = openTrace(System.getProperty("augur.driver.trace", ""));
+    private boolean checkedAddress;
+    private boolean disabled;
+    private long ticksInWorld;
+    private int chatSent;
+    private double pendingDx;
+    private double pendingDy;
+
+    // replay
+    private List<String[]> replay;
+    private int replayRow;
+
+    // fight / approach / wander
+    private final ArrayDeque<double[]> targetHistory = new ArrayDeque<>();
+    private final int reactionTicks;
+    private final double aimGain;
+    private final double aimOffsetY;
+    private int strafe;
+    private int strafeTicks;
+    private final HumanClicks clicks;
+    private double residualX;
+    private double residualY;
+    private int wanderTicks;
+    private boolean[] wanderKeys = new boolean[7];
+    private double wanderTurn;
+
+    private Driver() {
+        // The launcher splits JVM arguments on spaces, so the runner encodes them as '~'.
+        String c = System.getProperty("augur.driver.chat", "").replace('~', ' ');
+        for (String s : c.split(";")) {
+            if (!s.isBlank()) {
+                chat.add(s.trim());
+            }
+        }
+        reactionTicks = 3 + rng.nextInt(3);            // 150-250 ms visuomotor delay
+        aimGain = 0.28 + rng.nextDouble() * 0.17;       // fraction of the error corrected per tick
+        aimOffsetY = 0.7 + rng.nextDouble() * 0.6;      // where on the body this player aims
+        clicks = new HumanClicks(rng);
+        if (mode.equals("replay")) {
+            replay = readReplay(System.getProperty("augur.driver.replay", ""));
+            replayRow = replayStart;
+        }
+    }
+
+    public String mode() {
+        return mode;
+    }
+
+    private static BufferedWriter openTrace(String path) {
+        if (path.isEmpty()) {
+            return null;
+        }
+        try {
+            return Files.newBufferedWriter(Path.of(path), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            System.out.println("[augur-driver] cannot open trace " + path + ": " + e);
+            return null;
+        }
+    }
+
+    private final long traceStart = System.nanoTime();
+
+    private synchronized void trace(String line) {
+        if (trace == null) {
+            return;
+        }
+        try {
+            trace.write(String.format(Locale.ROOT, "%.1f ", (System.nanoTime() - traceStart) / 1.0E6));
+            trace.write(line);
+            trace.newLine();
+            if (ticksInWorld % 20 == 0) {
+                trace.flush();
+            }
+        } catch (IOException ignored) {
+            // tracing is best effort
+        }
+    }
+
+    public void traceOutgoing(Packet<?> packet) {
+        if (trace == null) {
+            return;
+        }
+        if (packet instanceof PlayerMoveC2SPacket m) {
+            trace(String.format(Locale.ROOT, "OUT Move pos=%b look=%b %.6f %.6f %.6f yaw=%s pitch=%s ground=%b",
+                    m.changesPosition(), m.changesLook(), m.getX(0), m.getY(0), m.getZ(0),
+                    Float.toString(m.getYaw(0f)), Float.toString(m.getPitch(0f)), m.isOnGround()));
+        } else if (packet instanceof PlayerActionC2SPacket a) {
+            trace("OUT Action " + a.getAction() + " " + a.getPos().toShortString() + " " + a.getDirection()
+                    + " seq=" + a.getSequence());
+        } else if (packet instanceof PlayerInteractBlockC2SPacket b) {
+            BlockHitResult h = b.getBlockHitResult();
+            trace(String.format(Locale.ROOT, "OUT UseOn %s %s %s hit=%.5f,%.5f,%.5f inside=%b seq=%d", b.getHand(),
+                    h.getBlockPos().toShortString(), h.getSide(), h.getPos().x, h.getPos().y, h.getPos().z,
+                    h.isInsideBlock(), b.getSequence()));
+        } else if (packet instanceof PlayerInteractItemC2SPacket u) {
+            trace("OUT Use " + u.getHand() + " seq=" + u.getSequence() + " yaw=" + u.getYaw() + " pitch=" + u.getPitch());
+        } else if (packet instanceof PlayerInteractEntityC2SPacket) {
+            trace("OUT InteractEntity");
+        } else if (packet instanceof ClientCommandC2SPacket cc) {
+            trace("OUT Command " + cc.getMode());
+        } else if (packet instanceof HandSwingC2SPacket sw) {
+            trace("OUT Swing " + sw.getHand());
+        } else if (packet instanceof UpdateSelectedSlotC2SPacket sl) {
+            trace("OUT Slot " + sl.getSelectedSlot());
+        } else if (packet instanceof CommonPongC2SPacket pong) {
+            trace("OUT Pong " + pong.getParameter());
+        } else if (packet instanceof TeleportConfirmC2SPacket tc) {
+            trace("OUT TeleportConfirm " + tc.getTeleportId());
+        } else {
+            trace("OUT " + packet.getPacketId().id());
+        }
+    }
+
+    public void traceIncoming(String kind, Object packet) {
+        // Handlers run once on the network thread (which hands them over) and again on the main
+        // thread; only the main-thread call is when the client actually applies the packet.
+        if (trace == null || !MinecraftClient.getInstance().isOnThread()) {
+            return;
+        }
+        if (packet instanceof PlayerPositionLookS2CPacket p) {
+            trace(String.format(Locale.ROOT, "IN %s %.4f %.4f %.4f yaw=%s pitch=%s flags=%s id=%d", kind, p.getX(),
+                    p.getY(), p.getZ(), Float.toString(p.getYaw()), Float.toString(p.getPitch()), p.getFlags(),
+                    p.getTeleportId()));
+        } else if (packet instanceof CommonPingS2CPacket ping) {
+            trace("IN Ping " + ping.getParameter());
+        } else if (packet instanceof BlockUpdateS2CPacket bu) {
+            trace("IN Block " + bu.getPos().toShortString() + " " + bu.getState());
+        } else if (packet instanceof PlayerActionResponseS2CPacket ack) {
+            trace("IN Ack seq=" + ack.sequence());
+        } else if (packet instanceof EntityVelocityUpdateS2CPacket v) {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            if (mc.player != null && v.getEntityId() == mc.player.getId()) {
+                trace(String.format(Locale.ROOT, "IN %s %.4f %.4f %.4f", kind, v.getVelocityX(), v.getVelocityY(),
+                        v.getVelocityZ()));
+            }
+        }
+    }
+
+    public void log(String msg) {
+        System.out.println("[augur-driver] " + msg);
+        System.out.flush();
+    }
+
+    private static List<String[]> readReplay(String path) {
+        List<String[]> rows = new ArrayList<>();
+        if (path.isEmpty()) {
+            return rows;
+        }
+        try (BufferedReader r = Files.newBufferedReader(Path.of(path), StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                String[] c = line.split(",", -1);
+                if (c.length >= 21) {
+                    rows.add(c);
+                }
+            }
+        } catch (IOException e) {
+            System.out.println("[augur-driver] cannot read replay " + path + ": " + e);
+        }
+        return rows;
+    }
+
+    // ------------------------------------------------------------------------------------------
+
+    public void tickStart(MinecraftClient mc) {
+        ClientPlayerEntity player = mc.player;
+        if (disabled || player == null || mc.world == null || mc.getNetworkHandler() == null) {
+            ticksInWorld = 0;
+            return;
+        }
+        if (!checkedAddress) {
+            checkedAddress = true;
+            SocketAddress a = mc.getNetworkHandler().getConnection().getAddress();
+            boolean loopback = a instanceof InetSocketAddress isa && isa.getAddress() != null
+                    && isa.getAddress().isLoopbackAddress();
+            if (!loopback) {
+                disabled = true;
+                log("refusing to drive: server " + a + " is not a loopback address");
+                mc.getNetworkHandler().getConnection().disconnect(Text.literal("Augur driver: localhost only"));
+                return;
+            }
+            log("joined " + a + " as " + player.getName().getString());
+        }
+        ticksInWorld++;
+        if (mc.currentScreen instanceof DeathScreen) {
+            player.requestRespawn();
+            mc.setScreen(null);
+            return;
+        }
+        if (mc.currentScreen != null) {
+            releaseAll(mc.options);
+            return;
+        }
+        if (chatSent < chat.size() && ticksInWorld >= chatDelay + 10L * chatSent) {
+            String msg = chat.get(chatSent++);
+            // Through a real chat screen, as typing would: client mods read commands there.
+            ChatScreen screen = new ChatScreen("");
+            mc.setScreen(screen);
+            screen.sendMessage(msg, false);
+            if (mc.currentScreen == screen) {
+                mc.setScreen(null);
+            }
+            log("chat " + msg);
+        }
+        if (trace != null) {
+            var v = player.getVelocity();
+            trace(String.format(Locale.ROOT, "TICK %d %.6f %.6f %.6f v=%.6f %.6f %.6f yaw=%s pitch=%s ground=%b "
+                    + "sprint=%b sneak=%b pose=%s keys=%s", ticksInWorld, player.getX(), player.getY(), player.getZ(),
+                    v.x, v.y, v.z, Float.toString(player.getYaw()), Float.toString(player.getPitch()),
+                    player.isOnGround(), player.isSprinting(), player.isSneaking(), player.getPose(),
+                    keyString(mc.options)));
+        }
+        if (ticksInWorld % 100 == 0) {
+            log(String.format(Locale.ROOT, "t=%d pos=%.2f,%.2f,%.2f rot=%.1f,%.1f", ticksInWorld, player.getX(),
+                    player.getY(), player.getZ(), player.getYaw(), player.getPitch()));
+        }
+        if (ticksInWorld < 40) {
+            return; // let the world settle after joining
+        }
+        switch (mode) {
+            case "replay" -> replayTick(mc, player);
+            case "fight" -> fightTick(mc, player, true, true);
+            case "approach" -> fightTick(mc, player, false, false);
+            case "clickonly" -> fightTick(mc, player, false, true);
+            case "aimonly" -> fightTick(mc, player, true, false);
+            case "wander" -> wanderTick(mc, player);
+            default -> { }
+        }
+    }
+
+    /**
+     * Mouse counts enter through the real mouse pipeline (Mouse.cursorDeltaX/Y, applied by
+     * Mouse.tick after this frame's ticks, as the GLFW callback's counts are), so mods hooking the
+     * mouse (aim assists) see a hand. A headless window is never focused nor grabs the cursor, and
+     * Mouse.tick drops input then, so the driver marks it focused and grabbed. If the pipeline still
+     * drops the counts, the driver falls back to Entity.changeLookDirection (the same result).
+     */
+    private final boolean mousePipeline = Boolean.parseBoolean(System.getProperty("augur.driver.mousePipeline", "true"));
+    private boolean pipelineChecked;
+    private boolean pipelineWorks;
+    private float expectYaw = Float.NaN;
+
+    public void tickEnd(MinecraftClient mc) {
+        ClientPlayerEntity player = mc.player;
+        if (disabled || player == null || mc.currentScreen != null) {
+            pendingDx = pendingDy = 0;
+            return;
+        }
+        if (mousePipeline && !pipelineChecked && !Float.isNaN(expectYaw)) {
+            // Did last tick's counts arrive through Mouse.tick?
+            pipelineChecked = true;
+            pipelineWorks = Math.abs(player.getYaw() - expectYaw) < 1.0E-3;
+            log(pipelineWorks ? "mouse pipeline active" : "mouse pipeline drops input; turning the player directly");
+        }
+        if (pendingDx != 0.0 || pendingDy != 0.0) {
+            double s = mc.options.getMouseSensitivity().getValue() * 0.6 + 0.2;
+            double f = s * s * s * 8.0;
+            if (mousePipeline && (pipelineWorks || !pipelineChecked)) {
+                if (!mc.isWindowFocused()) {
+                    mc.onWindowFocusChanged(true);
+                }
+                if (!mc.mouse.isCursorLocked()) {
+                    mc.mouse.lockCursor();
+                }
+                MouseAccessor m = (MouseAccessor) mc.mouse;
+                m.augur$setCursorDeltaX(m.augur$getCursorDeltaX() + pendingDx);
+                m.augur$setCursorDeltaY(m.augur$getCursorDeltaY() + pendingDy);
+                if (!pipelineChecked && Float.isNaN(expectYaw) && pendingDx != 0.0) {
+                    expectYaw = player.getYaw() + (float) (pendingDx * f * 0.15);
+                }
+            } else {
+                // Mouse.updateMouse: counts * (s * 0.6 + 0.2)^3 * 8, then Entity.changeLookDirection.
+                player.changeLookDirection(pendingDx * f, pendingDy * f);
+            }
+        }
+        pendingDx = pendingDy = 0;
+    }
+
+    // ------------------------------------------------------------------------------------------
+
+    private static String keyString(GameOptions o) {
+        StringBuilder b = new StringBuilder();
+        if (o.forwardKey.isPressed()) b.append('W');
+        if (o.backKey.isPressed()) b.append('S');
+        if (o.leftKey.isPressed()) b.append('A');
+        if (o.rightKey.isPressed()) b.append('D');
+        if (o.jumpKey.isPressed()) b.append('J');
+        if (o.sneakKey.isPressed()) b.append('N');
+        if (o.sprintKey.isPressed()) b.append('R');
+        if (o.attackKey.isPressed()) b.append('L');
+        if (o.useKey.isPressed()) b.append('U');
+        return b.length() == 0 ? "-" : b.toString();
+    }
+
+    private static void releaseAll(GameOptions o) {
+        for (KeyBinding k : new KeyBinding[] {o.forwardKey, o.backKey, o.leftKey, o.rightKey, o.jumpKey,
+                o.sneakKey, o.sprintKey, o.attackKey, o.useKey}) {
+            k.setPressed(false);
+        }
+    }
+
+    private static void click(KeyBinding k, int n) {
+        if (n > 0) {
+            KeyBindingAccessor a = (KeyBindingAccessor) k;
+            a.augur$setTimesPressed(a.augur$getTimesPressed() + n);
+        }
+    }
+
+    private void replayTick(MinecraftClient mc, ClientPlayerEntity player) {
+        if (replay == null || replay.isEmpty()) {
+            return;
+        }
+        if (replayRow >= replay.size()) {
+            replayRow = 0; // loop
+            log("replay loops");
+        }
+        String[] c = replay.get(replayRow++);
+        GameOptions o = mc.options;
+        boolean gui = "1".equals(c[9]);
+        if (gui) {
+            releaseAll(o);
+            return;
+        }
+        o.forwardKey.setPressed("1".equals(c[10]));
+        o.backKey.setPressed("1".equals(c[11]));
+        o.leftKey.setPressed("1".equals(c[12]));
+        o.rightKey.setPressed("1".equals(c[13]));
+        o.jumpKey.setPressed("1".equals(c[14]));
+        o.sneakKey.setPressed("1".equals(c[15]));
+        o.sprintKey.setPressed("1".equals(c[16]));
+        o.attackKey.setPressed("1".equals(c[5]));
+        o.useKey.setPressed("1".equals(c[6]));
+        click(o.attackKey, "1".equals(c[7]) ? 1 : 0);
+        click(o.useKey, "1".equals(c[8]) ? 1 : 0);
+        try {
+            int slot = (int) Double.parseDouble(c[20]);
+            if (slot >= 0 && slot < 9) {
+                player.getInventory().selectedSlot = slot;
+            }
+        } catch (NumberFormatException ignored) {
+            // no hotbar column in this row
+        }
+        pendingDx += parse(c[3]);
+        pendingDy += parse(c[4]);
+    }
+
+    private static double parse(String s) {
+        try {
+            return s.isEmpty() ? 0.0 : Double.parseDouble(s);
+        } catch (NumberFormatException e) {
+            return 0.0;
+        }
+    }
+
+    private AbstractClientPlayerEntity target(MinecraftClient mc, ClientPlayerEntity self) {
+        AbstractClientPlayerEntity best = null;
+        double bestD = Double.MAX_VALUE;
+        for (AbstractClientPlayerEntity p : mc.world.getPlayers()) {
+            if (p == self || p.isSpectator() || p.isDead()) {
+                continue;
+            }
+            if (!targetName.isEmpty() && !p.getName().getString().equals(targetName)) {
+                continue;
+            }
+            double d = p.squaredDistanceTo(self);
+            if (d < bestD) {
+                bestD = d;
+                best = p;
+            }
+        }
+        return best;
+    }
+
+    private void fightTick(MinecraftClient mc, ClientPlayerEntity self, boolean aim, boolean clicking) {
+        GameOptions o = mc.options;
+        AbstractClientPlayerEntity t = target(mc, self);
+        if (t == null) {
+            releaseAll(o);
+            targetHistory.clear();
+            return;
+        }
+        double tx = t.getX();
+        double ty = t.getY() + aimOffsetY;
+        double tz = t.getZ();
+        targetHistory.addLast(new double[] {tx, ty, tz});
+        while (targetHistory.size() > reactionTicks + 1) {
+            targetHistory.removeFirst();
+        }
+        double[] seen = targetHistory.peekFirst(); // what the hand is reacting to
+        double dx = tx - self.getX();
+        double dz = tz - self.getZ();
+        double dist = Math.sqrt(dx * dx + dz * dz);
+
+        // Movement: close in sprinting, hold 2-3 blocks, strafe.
+        boolean forward = dist > spacing + 0.3;
+        boolean back = dist < spacing - 0.6;
+        if (--strafeTicks <= 0) {
+            strafe = rng.nextInt(3) - 1;
+            strafeTicks = 10 + rng.nextInt(30);
+        }
+        o.forwardKey.setPressed(forward);
+        o.backKey.setPressed(back && !forward);
+        o.leftKey.setPressed(strafe < 0);
+        o.rightKey.setPressed(strafe > 0);
+        o.sprintKey.setPressed(forward && dist > spacing + 0.8);
+        o.jumpKey.setPressed(dist < spacing + 1.1 && rng.nextDouble() < 0.03);
+        o.sneakKey.setPressed(false);
+
+        double eyeY = self.getEyeY();
+        double sdx = seen[0] - self.getX();
+        double sdy = seen[1] - eyeY;
+        double sdz = seen[2] - self.getZ();
+        double wantYaw = Math.toDegrees(Math.atan2(-sdx, sdz));
+        double wantPitch = -Math.toDegrees(Math.atan2(sdy, Math.sqrt(sdx * sdx + sdz * sdz)));
+        double errYaw = wrap(wantYaw - self.getYaw());
+        double errPitch = wantPitch - self.getPitch();
+
+        if (!aim && !clicking) {
+            // Face roughly towards the target so movement keys head its way.
+            moveMouse(errYaw * 0.3, errPitch * 0.3, 0.0);
+            return;
+        }
+        if (aim) {
+            double gain = Math.abs(errYaw) < 2.0 ? aimGain * 0.6 : aimGain;
+            moveMouse(errYaw * gain, errPitch * gain * 0.8, 0.25);
+        } else if (Math.abs(errYaw) > 60.0) {
+            moveMouse(errYaw * 0.08, 0.0, 0.25); // roughly face the opponent; the fine aim is not ours
+        } else {
+            moveMouse(0.0, 0.0, 0.25); // hand on the mouse, but something else does the aiming
+        }
+
+        boolean engaged = dist < Math.max(3.6, spacing + 1.2) && Math.abs(errYaw) < (aim ? 30.0 : 60.0);
+        long nowMs = ticksInWorld * 50L;
+        if (clicking) {
+            click(o.attackKey, clicks.tick(nowMs, engaged));
+        }
+    }
+
+    /** Converts a wanted rotation into whole mouse counts, carrying the remainder like a sensor. */
+    private void moveMouse(double yawDeg, double pitchDeg, double tremorDeg) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        double s = mc.options.getMouseSensitivity().getValue() * 0.6 + 0.2;
+        double degPerCount = s * s * s * 8.0 * 0.15;
+        residualX += (yawDeg + rng.nextGaussian() * tremorDeg) / degPerCount;
+        residualY += (pitchDeg + rng.nextGaussian() * tremorDeg * 0.6) / degPerCount;
+        double cx = Math.rint(residualX);
+        double cy = Math.rint(residualY);
+        residualX -= cx;
+        residualY -= cy;
+        pendingDx += cx;
+        pendingDy += cy;
+    }
+
+    private void wanderTick(MinecraftClient mc, ClientPlayerEntity self) {
+        GameOptions o = mc.options;
+        if (--wanderTicks <= 0) {
+            wanderTicks = 15 + rng.nextInt(50);
+            wanderKeys[0] = rng.nextDouble() < 0.75;                    // forward
+            wanderKeys[1] = !wanderKeys[0] && rng.nextDouble() < 0.4;   // back
+            wanderKeys[2] = rng.nextDouble() < 0.25;                    // left
+            wanderKeys[3] = !wanderKeys[2] && rng.nextDouble() < 0.3;   // right
+            wanderKeys[4] = rng.nextDouble() < 0.35;                    // hold jump
+            wanderKeys[5] = rng.nextDouble() < 0.1;                     // sneak
+            wanderKeys[6] = wanderKeys[0] && rng.nextDouble() < 0.6;    // sprint
+            wanderTurn = rng.nextGaussian() * 4.0;
+        }
+        // Stay near the arena centre the client spawned at (turn back when far).
+        double dx = self.getX() - Math.floor(self.getX() / 200.0 + 0.5) * 200.0;
+        double dz = self.getZ();
+        if (dx * dx + dz * dz > 14.0 * 14.0) {
+            double home = Math.toDegrees(Math.atan2(dx, -dz));
+            wanderTurn = wrap(home - self.getYaw()) * 0.2;
+        }
+        o.forwardKey.setPressed(wanderKeys[0]);
+        o.backKey.setPressed(wanderKeys[1]);
+        o.leftKey.setPressed(wanderKeys[2]);
+        o.rightKey.setPressed(wanderKeys[3]);
+        o.jumpKey.setPressed(wanderKeys[4] || rng.nextDouble() < 0.02);
+        o.sneakKey.setPressed(wanderKeys[5]);
+        o.sprintKey.setPressed(wanderKeys[6]);
+        moveMouse(wanderTurn + rng.nextGaussian() * 0.4, rng.nextGaussian() * 0.5
+                - (self.getPitch() - 10.0) * 0.05, 0.2);
+    }
+
+    private static double wrap(double deg) {
+        deg %= 360.0;
+        if (deg >= 180.0) {
+            deg -= 360.0;
+        }
+        if (deg < -180.0) {
+            deg += 360.0;
+        }
+        return deg;
+    }
+
+    /**
+     * Human click timing as measured in recorded players (Minecraft Mouse Dynamics dataset):
+     * 5-16% spread inside a burst, tempo shifting by a few percent between combos, occasional
+     * hesitations and double clicks.
+     */
+    static final class HumanClicks {
+        private final Random rng;
+        private final double homeCps;
+        private final double shift;
+        private final double sigma;
+        private double tempo;
+        private double next = Double.NaN;
+        private long lastEngaged = Long.MIN_VALUE / 2;
+
+        HumanClicks(Random rng) {
+            this.rng = rng;
+            this.homeCps = 7.0 + rng.nextDouble() * 4.0;
+            this.shift = 0.03 + rng.nextDouble() * 0.06;
+            this.sigma = 0.06 + rng.nextDouble() * 0.10;
+            this.tempo = 1000.0 / homeCps;
+        }
+
+        int tick(long now, boolean engaged) {
+            if (!engaged) {
+                if (now - lastEngaged > 400) {
+                    next = Double.NaN;
+                }
+                return 0;
+            }
+            lastEngaged = now;
+            if (Double.isNaN(next)) {
+                tempo = 1000.0 / (homeCps * Math.max(0.7, 1.0 + rng.nextGaussian() * shift));
+                next = now + 60 + rng.nextDouble() * 160;
+            }
+            int n = 0;
+            while (next <= now) {
+                n++;
+                double interval = tempo * Math.exp(sigma * rng.nextGaussian());
+                double r = rng.nextDouble();
+                if (r < 0.04) {
+                    interval += 120 + rng.nextDouble() * 230;
+                } else if (r < 0.06) {
+                    interval = 15 + rng.nextDouble() * 30;
+                }
+                tempo += rng.nextGaussian() * 1.0;
+                next += Math.max(10.0, interval);
+            }
+            return n;
+        }
+    }
+}

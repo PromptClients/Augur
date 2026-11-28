@@ -1,0 +1,10 @@
+{"clients": [
+  {"name": "w_speed", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "wander", "arena": "course", "opponent": false, "chat": [".t speedhack"], "scenario": "Wurst SpeedHack"},
+  {"name": "w_flight", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "wander", "arena": "course", "opponent": false, "chat": [".t flight"], "scenario": "Wurst Flight"},
+  {"name": "w_nofall", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "wander", "arena": "course", "opponent": false, "chat": [".t highjump", ".t nofall"], "scenario": "Wurst NoFall (with HighJump)"},
+  {"name": "w_step", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "wander", "arena": "course", "opponent": false, "chat": [".t step"], "scenario": "Wurst Step"},
+  {"name": "w_bhop", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "wander", "arena": "course", "opponent": false, "chat": [".t bunnyhop"], "scenario": "Wurst BunnyHop"},
+  {"name": "w_glide", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "wander", "arena": "course", "opponent": false, "chat": [".t highjump", ".t glide"], "scenario": "Wurst Glide (with HighJump)"},
+  {"name": "w_spider", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "wander", "arena": "course", "opponent": false, "chat": [".t spider"], "scenario": "Wurst Spider"},
+  {"name": "w_timer", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "wander", "arena": "course", "opponent": false, "chat": [".t timer"], "scenario": "Wurst Timer"}
+]}

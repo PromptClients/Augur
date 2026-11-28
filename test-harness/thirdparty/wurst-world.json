@@ -1,0 +1,6 @@
+{"clients": [
+  {"name": "w_nuker", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "idle", "arena": "blocks", "opponent": false, "chat": [".t nuker"], "scenario": "Wurst Nuker"},
+  {"name": "w_fastplace", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "replay", "replay_glob": "9xx__*.csv", "arena": "replay", "opponent": false, "chat": [".t fastplace"], "scenario": "Wurst FastPlace (replayed builder)"},
+  {"name": "w_stepsimple", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "wander", "arena": "course", "opponent": false, "chat": [".setmode step mode simple", ".t step"], "scenario": "Wurst Step (Simple mode)"},
+  {"name": "w_speednuker", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "idle", "arena": "blocks", "opponent": false, "chat": [".t speednuker"], "scenario": "Wurst SpeedNuker"}
+]}

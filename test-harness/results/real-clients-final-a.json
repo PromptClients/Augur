@@ -1,0 +1,80 @@
+{
+ "duel_a": {
+  "legit": true,
+  "scenario": "duel",
+  "violations": {},
+  "alerted": false,
+  "first_alert": null,
+  "first_alert_check": null,
+  "seconds_to_alert": null
+ },
+ "duel_b": {
+  "legit": true,
+  "scenario": "duel",
+  "violations": {
+   "Simulation/Offset": 1
+  },
+  "alerted": false,
+  "first_alert": null,
+  "first_alert_check": null,
+  "seconds_to_alert": null
+ },
+ "wander_0": {
+  "legit": true,
+  "scenario": "wander",
+  "violations": {},
+  "alerted": false,
+  "first_alert": null,
+  "first_alert_check": null,
+  "seconds_to_alert": null
+ },
+ "wander_1": {
+  "legit": true,
+  "scenario": "wander",
+  "violations": {},
+  "alerted": false,
+  "first_alert": null,
+  "first_alert_check": null,
+  "seconds_to_alert": null
+ },
+ "crowd_0": {
+  "legit": true,
+  "scenario": "crowd",
+  "violations": {
+   "Simulation/Offset": 1
+  },
+  "alerted": false,
+  "first_alert": null,
+  "first_alert_check": null,
+  "seconds_to_alert": null
+ },
+ "crowd_1": {
+  "legit": true,
+  "scenario": "crowd",
+  "violations": {
+   "Simulation/Offset": 2
+  },
+  "alerted": false,
+  "first_alert": null,
+  "first_alert_check": null,
+  "seconds_to_alert": null
+ },
+ "crowd_2": {
+  "legit": true,
+  "scenario": "crowd",
+  "violations": {},
+  "alerted": false,
+  "first_alert": null,
+  "first_alert_check": null,
+  "seconds_to_alert": null
+ },
+ "crowd_3": {
+  "legit": true,
+  "scenario": "crowd",
+  "violations": {},
+  "alerted": false,
+  "first_alert": null,
+  "first_alert_check": null,
+  "seconds_to_alert": null
+ }
+}

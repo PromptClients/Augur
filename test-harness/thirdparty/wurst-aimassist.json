@@ -1,0 +1,4 @@
+{"clients": [
+  {"name": "w_aimassist", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "clickonly", "chat": [".t aimassist"], "scenario": "Wurst AimAssist (aims alone)"},
+  {"name": "w_aimassist2", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "fight", "chat": [".t aimassist"], "scenario": "Wurst AimAssist + human aim"}
+]}

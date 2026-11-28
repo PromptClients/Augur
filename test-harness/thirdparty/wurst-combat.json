@@ -1,0 +1,13 @@
+{
+  "note": "Wurst 7.51.2 for 1.21.1, built from the official tag v7.51.2-MC1.21.1, default settings unless set here.",
+  "clients": [
+    {"name": "w_killaura", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"],
+     "mode": "approach", "chat": [".t killaura"], "scenario": "Wurst Killaura"},
+    {"name": "w_kalegit", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"],
+     "mode": "approach", "chat": [".t killauralegit"], "scenario": "Wurst KillauraLegit"},
+    {"name": "w_trigger", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"],
+     "mode": "approach", "chat": [".t triggerbot"], "scenario": "Wurst TriggerBot"},
+    {"name": "w_aimassist", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"],
+     "mode": "fight", "chat": [".t aimassist"], "scenario": "Wurst AimAssist (human clicking)"}
+  ]
+}

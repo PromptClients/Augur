@@ -1,0 +1,6 @@
+{"clients": [
+  {"name": "w_aimassist", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "clickonly", "chat": [".t aimassist"], "scenario": "Wurst AimAssist (aims alone)"},
+  {"name": "w_reach", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "fight", "driver": {"spacing": 4.2}, "chat": [".t reach"], "scenario": "Wurst Reach"},
+  {"name": "w_crits", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "fight", "chat": [".t criticals"], "scenario": "Wurst Criticals (human aim)"},
+  {"name": "w_antikb", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"], "mode": "fight", "chat": [".t antiknockback"], "scenario": "Wurst AntiKnockback"}
+]}

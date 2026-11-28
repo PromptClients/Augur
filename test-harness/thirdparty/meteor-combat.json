@@ -1,0 +1,7 @@
+{"note": "Meteor Client 0.5.8 for 1.21.1, built from the official tag v0.5.8 (Lithium compile-only pin moved to an available build), default settings.",
+ "clients": [
+  {"name": "m_killaura", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/meteor-client-0.5.8.jar"], "mode": "approach", "chat": [".t kill-aura"], "scenario": "Meteor KillAura"},
+  {"name": "m_velocity", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/meteor-client-0.5.8.jar"], "mode": "fight", "chat": [".t velocity"], "scenario": "Meteor Velocity"},
+  {"name": "m_crits", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/meteor-client-0.5.8.jar"], "mode": "fight", "chat": [".t criticals"], "scenario": "Meteor Criticals (human aim)"},
+  {"name": "m_autoclick", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/meteor-client-0.5.8.jar"], "mode": "aimonly", "chat": [".t auto-clicker"], "scenario": "Meteor AutoClicker (human aim)"}
+]}
