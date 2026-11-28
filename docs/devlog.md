@@ -83,6 +83,13 @@ within 30 s, but two legit sessions alerted, both on tails of 0.2.0 checks.
 - **Backtrack.** Four attacks arrived in the same millisecond after the bot process stalled, all
   aimed at one frozen view. Catch-up bursts now count once.
 
+**Numbers.**
+- **Cheat sessions**: 114/114 caught within 30 s on both seeds.
+- **Legit sessions**: 0/192 flagged on seed 9001 and 1/192 on seed 1337. That one is a bot moving
+  through a block face its world copy apparently lacked.
+- **Slow cases**: the strong aim assist went from up to 41 s to 17–23 s.
+- **Effort**: six full runs on seed 1337 to get there.
+
 **What didn't work.** LiquidBounce's "human" clicker (independent log-normal intervals) does
 differ from the bots' human clicker, but there's no real PvP click data to set a safe line, so
 AutoClicker was left alone and the profile is documented as undetected. The Aim/Smooth "early

@@ -6,6 +6,10 @@ Each release lists the harness results it was validated with. The full scorecard
 
 ## [0.3.0] - 2026-11-27: bypass techniques from real clients, real-player calibration
 
+Validated: 114/114 cheat sessions caught within 30 s on seeds 1337 and 9001. Legit sessions
+flagged: 0/192 on seed 9001, 1/192 on seed 1337 (a bot walking through a block face; see
+docs/results.md).
+
 ### Research
 - Read the anticheat-bypass modes of LiquidBounce, Meteor, ThunderHack and FDPClient (all GPL-3.0;
   concepts only, no code copied) and tested each against Augur. Nine techniques beat Augur 0.2.0
