@@ -24,6 +24,8 @@ public final class PhysicsParams {
     double scale = 1.0;
     double sneakingSpeed = 0.3;
     double movementEfficiency;
+    /** water_movement_efficiency (Depth Strider), clamped to [0, 1] like the attribute. */
+    double waterEfficiency;
 
     /** amplifier + 1, or 0 when the effect is absent. */
     int jumpBoost;
@@ -54,6 +56,7 @@ public final class PhysicsParams {
         p.scale = scale;
         p.sneakingSpeed = sneakingSpeed;
         p.movementEfficiency = movementEfficiency;
+        p.waterEfficiency = waterEfficiency;
         p.jumpBoost = jumpBoost;
         p.levitation = levitation;
         p.slowFalling = slowFalling;
@@ -111,6 +114,7 @@ public final class PhysicsParams {
             case "scale" -> p.scale = value;
             case "sneaking_speed" -> p.sneakingSpeed = value;
             case "movement_efficiency" -> p.movementEfficiency = value;
+            case "water_movement_efficiency" -> p.waterEfficiency = Math.max(0.0, Math.min(1.0, value));
             default -> {
                 return this;
             }
@@ -188,6 +192,14 @@ public final class PhysicsParams {
         return slowFalling;
     }
 
+    public double waterEfficiency() {
+        return waterEfficiency;
+    }
+
+    public boolean dolphinsGrace() {
+        return dolphinsGrace;
+    }
+
     public boolean blindness() {
         return blindness;
     }
@@ -218,7 +230,8 @@ public final class PhysicsParams {
                 && Arrays.equals(speedMulBase, o.speedMulBase) && Arrays.equals(speedMulTotal, o.speedMulTotal)
                 && jumpStrength == o.jumpStrength && gravity == o.gravity && stepHeight == o.stepHeight
                 && scale == o.scale && sneakingSpeed == o.sneakingSpeed && jumpBoost == o.jumpBoost
-                && levitation == o.levitation && slowFalling == o.slowFalling && weaving == o.weaving;
+                && levitation == o.levitation && slowFalling == o.slowFalling && weaving == o.weaving
+                && dolphinsGrace == o.dolphinsGrace && waterEfficiency == o.waterEfficiency;
     }
 
     /** Small local clamp to avoid a dependency cycle with util. */

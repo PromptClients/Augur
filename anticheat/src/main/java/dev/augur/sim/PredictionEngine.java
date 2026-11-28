@@ -24,8 +24,8 @@ import dev.augur.world.BlockTable;
  */
 public final class PredictionEngine {
     /**
-     * Environments outside the model. Fluids are not listed: the exact vanilla contact test decides
-     * (standing next to or above water is simulated; being in it is not). Cobwebs, berry bushes and
+     * Environments outside the model. Fluids are not listed: water and lava are simulated (unless the
+     * context turns fluid physics off), and bubble columns stay outside. Cobwebs, berry bushes and
      * honey are simulated.
      */
     private static final int UNSUPPORTED = BlockTable.POWDER_SNOW | BlockTable.SCAFFOLDING | BlockTable.BUBBLE_COLUMN
@@ -89,6 +89,35 @@ public final class PredictionEngine {
     private double climbAlternativeVy;
     private final SimState altBest = new SimState();
     private final TickInput altInput = new TickInput();
+
+    // Fluid ticks: hidden swimming / eye state options and the sprint state at baseTick.
+    private boolean wetTick;
+    private boolean prevSprint;
+    private boolean prevSprintUncertain = true;
+    private boolean curSprintBase;
+    /** Some strict hypothesis within the threshold ended swimming / not swimming, eye wet / dry. */
+    private boolean fitSwimTrue;
+    private boolean fitSwimFalse;
+    private boolean fitEyeTrue;
+    private boolean fitEyeFalse;
+    private boolean trackFits;
+    /** This tick's fitting end states were collected (fluid ticks, sneak-edge ticks). */
+    private boolean altScan;
+    /**
+     * Fluid ticks often have equally good hypotheses that end with different velocities (pressing
+     * into a wall triggers the 0.3 jump out of water or lava, not pressing does not; the position
+     * is the same). The first two distinct fitting end states are kept; if the best one fails next
+     * tick, the other one is tried.
+     */
+    private final SimState fitAltA = new SimState();
+    private final SimState fitAltB = new SimState();
+    private boolean hasAltA;
+    private boolean hasAltB;
+    private boolean velAlternative;
+    private double velAltVx;
+    private double velAltVy;
+    private double velAltVz;
+    private boolean velAltGround;
 
     // Per-tick environment around the start position.
     private int crouchMode;
@@ -170,6 +199,9 @@ public final class PredictionEngine {
         }
 
         // ---- gather the world around the player once for every hypothesis ----
+        sim.clearFluidCache();
+        sim.setFluidPhysics(c.fluidPhysics);
+        wetTick = false;
         double maxH = Math.max(Math.abs(state.vx), Math.abs(state.vz));
         double minVy = state.vy;
         double maxVy = state.vy;
@@ -222,13 +254,17 @@ public final class PredictionEngine {
             // Fluid physics apply when the start-of-tick box (baseTick) touches a fluid surface.
             boolean wet = early.inFluid(sx - hw, sy, sz - hw, sx + hw, sy + Simulator.HEIGHT_STANDING, sz + hw)
                     || (twoViews && late.inFluid(sx - hw, sy, sz - hw, sx + hw, sy + Simulator.HEIGHT_STANDING, sz + hw));
-            if (wet) {
+            if (wet && (!c.fluidPhysics || c.glideMode != PredictionContext.GLIDE_NONE)) {
                 resync(c);
                 r.exemptReason = "fluid";
                 return r;
             }
-            r.overFluid = early.fluidBelow(sx - hw, sz - hw, sx + hw, sz + hw, sy, 1.2);
+            wetTick = wet;
+            if (!wet) {
+                r.overFluid = early.fluidBelow(sx - hw, sz - hw, sx + hw, sz + hw, sy, 1.2);
+            }
         }
+
         // Pose: updatePlayerPose at the end of last tick forces a crouch under a low ceiling and a
         // crawl (swimming pose) where even a crouch does not fit.
         boolean standFree = fits(early, sx, sy, sz, Simulator.HEIGHT_STANDING);
@@ -242,7 +278,7 @@ public final class PredictionEngine {
         } else {
             boolean crouchFree = fits(early, sx, sy, sz, Simulator.HEIGHT_CROUCHING)
                     && (!twoViews || fits(late, sx, sy, sz, Simulator.HEIGHT_CROUCHING));
-            if (!crouchFree) {
+            if (!crouchFree && !(state.swimming && !state.swimUnknown)) {
                 resync(c);
                 r.exemptReason = "crawl";
                 return r;
@@ -287,7 +323,20 @@ public final class PredictionEngine {
         relaxAirJump = false;
         relaxVelocity = false;
         relaxStuck = false;
+        fitSwimTrue = fitSwimFalse = fitEyeTrue = fitEyeFalse = false;
+        hasAltA = hasAltB = false;
+        // Only fluid ticks have hidden swim state worth tracking (and pay for the full search).
+        trackFits = wetTick;
         double strict = search(c, twoViews);
+        altScan = wetTick;
+        if (!wetTick && strict <= threshold && best.backedOff) {
+            // A sneak edge cut the movement: inputs that differ only in what was cut all fit, but
+            // leave different velocities. Search again keeping every fitting end state.
+            trackFits = true;
+            altScan = true;
+            hasAltA = hasAltB = false;
+            strict = search(c, twoViews);
+        }
         if (strict > threshold && groundAlternative) {
             state.onGround = !state.onGround;
             if (!retainAlternative(c, twoViews, strict)) {
@@ -307,6 +356,26 @@ public final class PredictionEngine {
                 r.startAlternative = "climb";
             }
         }
+        if (strict > threshold && velAlternative) {
+            double vx = state.vx;
+            double vy = state.vy;
+            double vz = state.vz;
+            boolean g = state.onGround;
+            state.vx = velAltVx;
+            state.vy = velAltVy;
+            state.vz = velAltVz;
+            state.onGround = velAltGround;
+            if (!retainAlternative(c, twoViews, strict)) {
+                state.vx = vx;
+                state.vy = vy;
+                state.vz = vz;
+                state.onGround = g;
+            } else {
+                strict = bestOffset;
+                r.startAlternative = "fluid";
+            }
+        }
+        velAlternative = false;
         r.startOnGround = state.onGround;
         groundAlternative = false;
         boolean startOnGround = state.onGround;
@@ -457,6 +526,7 @@ public final class PredictionEngine {
         }
         double limit = threshold + pushSlack + (c.skippedTicksPossible ? 2.0E-4 : 0.0);
         r.threshold = threshold + pushSlack;
+        trackFits = false;
 
         boolean relaxedFits = false;
         if (c.positionChanged && strict > limit) {
@@ -559,6 +629,44 @@ public final class PredictionEngine {
         r.predictedX = best.x - state.x;
         r.predictedY = best.y - state.y;
         r.predictedZ = best.z - state.z;
+        r.fluid = best.inFluid;
+        r.swimming = best.swimming;
+        if (debugFluidCells && wetTick) {
+            double dh = state.swimming ? Simulator.HEIGHT_GLIDING : Simulator.HEIGHT_STANDING;
+            r.fluidCells = early.debugFluidCells(state.x - Simulator.HALF_WIDTH, state.y, state.z - Simulator.HALF_WIDTH,
+                    state.x + Simulator.HALF_WIDTH, state.y + dh, state.z + Simulator.HALF_WIDTH);
+        }
+        if (altScan) {
+            SimState alt = hasAltA && velocityDiffers(fitAltA, best) ? fitAltA
+                    : (hasAltB && velocityDiffers(fitAltB, best) ? fitAltB : null);
+            if (alt != null && bestOffset <= threshold) {
+                velAlternative = true;
+                velAltVx = alt.vx;
+                velAltVy = alt.vy;
+                velAltVz = alt.vz;
+                velAltGround = alt.onGround;
+            }
+        }
+        if (wetTick) {
+            // Hidden state for the next tick: certain only if every fitting hypothesis agrees.
+            boolean anyFit = fitSwimTrue || fitSwimFalse;
+            boolean nextSwimUnknown = !anyFit || (fitSwimTrue && fitSwimFalse);
+            boolean nextEyeUnknown = !anyFit || (fitEyeTrue && fitEyeFalse);
+            best.swimUnknown = nextSwimUnknown;
+            best.eyeUnknown = nextEyeUnknown;
+            if (anyFit && !nextSwimUnknown) {
+                best.swimming = fitSwimTrue;
+            }
+            if (anyFit && !nextEyeUnknown) {
+                best.eyeWater = fitEyeTrue;
+            }
+        } else {
+            // Out of fluids both are false (the eye cannot be wet without the box touching water).
+            best.swimUnknown = false;
+            best.eyeUnknown = false;
+        }
+        prevSprintUncertain = c.sprintUncertain;
+        prevSprint = c.sprinting;
 
         if (!c.positionChanged) {
             // Rotation / ground-only packet: vanilla's sendPosition omits the position only when
@@ -605,10 +713,19 @@ public final class PredictionEngine {
             climbAlternativeVy = (0.2 - c.versions[0].gravity) * (double) 0.98F;
         }
         if (bestOffset <= limit) {
+            boolean carry = pushSlack > 0.0 && bestOffset > 1.0E-6;
+            double ex = c.x - best.x;
+            double ey = c.y - best.y;
+            double ez = c.z - best.z;
             state.copyFrom(best);
             state.x = c.x;
             state.y = c.y;
             state.z = c.z;
+            if (carry) {
+                // A push explained the tick only approximately (where the client rendered the other
+                // player is uncertain): the remainder is the better estimate of the real push.
+                carryResidual(ex, ey, ez);
+            }
         } else if (relaxedFits) {
             state.copyFrom(relaxedBest);
             state.x = c.x;
@@ -652,7 +769,12 @@ public final class PredictionEngine {
     }
 
     /** Best-hypothesis search; fills best/bestInput/bestVelocity and returns the offset. */
+    private boolean bestGroundMatch;
+    /** Debugging: describe the water cells and their flows of every fluid tick (simulation trace). */
+    public static volatile boolean debugFluidCells;
+
     private double search(PredictionContext c, boolean twoViews) {
+        bestGroundMatch = false;
         bestOffset = Double.MAX_VALUE;
         bestNoInput = Double.MAX_VALUE;
         bestVelocity = -1;
@@ -670,16 +792,40 @@ public final class PredictionEngine {
                 return g;
             }
         }
-        int heightOptions = c.glideBoxPossible ? 2 : 1;
-        for (int ho = 0; ho < heightOptions; ho++) {
-            heightOverride = ho == 1 ? Simulator.HEIGHT_GLIDING : 0.0;
-            double off = searchNormal(c, twoViews, tx, ty, tz);
-            if (off < 1.0E-9) {
-                heightOverride = 0.0;
-                return off;
+        boolean swim0 = state.swimming;
+        boolean eye0 = state.eyeWater;
+        // Hidden start state of a fluid tick: the swimming flag (and with it the 0.6 pose), the eye
+        // submersion of the previous tick and the sprint flag at baseTick. Out of fluids only the
+        // pose matters.
+        boolean swimEither = wetTick && (state.swimUnknown || c.selfFlagsUncertain);
+        int swimFrom = swimEither ? 0 : (swim0 ? 1 : 0);
+        int swimTo = swimEither ? 1 : (swim0 ? 1 : 0);
+        int eyeFrom = state.eyeUnknown && wetTick ? 0 : (eye0 ? 1 : 0);
+        int eyeTo = state.eyeUnknown && wetTick ? 1 : (eye0 ? 1 : 0);
+        boolean sprintBaseBoth = wetTick && (c.sprintUncertain || prevSprintUncertain || c.selfFlagsUncertain);
+        try {
+            for (int sw = swimFrom; sw <= swimTo; sw++) {
+                state.swimming = sw == 1;
+                for (int ey = eyeFrom; ey <= eyeTo; ey++) {
+                    state.eyeWater = ey == 1;
+                    for (int sb = 0; sb < (sprintBaseBoth ? 2 : 1); sb++) {
+                        curSprintBase = sprintBaseBoth ? sb == 1 : prevSprint;
+                        int heightOptions = state.swimming ? 1 : (c.glideBoxPossible ? 2 : 1);
+                        for (int ho = 0; ho < heightOptions; ho++) {
+                            heightOverride = state.swimming || ho == 1 ? Simulator.HEIGHT_GLIDING : 0.0;
+                            double off = searchNormal(c, twoViews, tx, ty, tz);
+                            if (off < 1.0E-9 && !trackFits) {
+                                return off;
+                            }
+                        }
+                    }
+                }
             }
+        } finally {
+            state.swimming = swim0;
+            state.eyeWater = eye0;
+            heightOverride = 0.0;
         }
-        heightOverride = 0.0;
         return bestOffset;
     }
 
@@ -745,6 +891,7 @@ public final class PredictionEngine {
                                     }
                                     if (off < bestOffset) {
                                         bestOffset = off;
+                                        bestGroundMatch = trial.onGround == c.onGround;
                                         best.copyFrom(trial);
                                         bestInput.copyFrom(input);
                                         bestVelocity = vi >= 0 ? Math.min(vi, c.velocityCount - 1) : -1;
@@ -832,11 +979,13 @@ public final class PredictionEngine {
                                         for (int ai = slowLo; ai <= c.attackSlowdownMax; ai++) {
                                             for (int ji = 0; ji < 2; ji++) {
                                                 boolean jump = ji == 1;
-                                                if (jump && !state.onGround && !relaxAirJump && !maybeClimbing(cs)) {
+                                                // In water or lava a held jump swims up in mid-air.
+                                                if (jump && !state.onGround && !relaxAirJump && !maybeClimbing(cs) && !wetTick) {
                                                     continue;
                                                 }
                                                 for (int f = 1; f >= -1; f--) {
-                                                    if (sprint && f != 1 && !relaxOmni) {
+                                                    // A swimmer on the ground or sneaking keeps sprinting without forward input.
+                                                    if (sprint && f != 1 && !relaxOmni && !wetTick) {
                                                         continue;
                                                     }
                                                     for (int s = 0; s >= -1; s = s == 0 ? 1 : (s == 1 ? -1 : -2)) {
@@ -850,12 +999,22 @@ public final class PredictionEngine {
                                                         input.useItem = ui == 1;
                                                         input.attackSlowdowns = ai;
                                                         input.yaw = c.yaw;
+                                                        input.pitch = c.pitch;
+                                                        input.sprintBase = curSprintBase;
+                                                        input.swimPose = state.swimming;
                                                         setStuck(input, stuckMode, p);
                                                         double off = trial(c, cs, p, vi, sneakSlow, tx, ty, tz);
                                                         if (f == 0 && s == 0 && off < bestNoInput) {
                                                             bestNoInput = off;
                                                         }
-                                                        if (off < bestOffset) {
+                                                        // Equal positions: prefer the ground state the client reports
+                                                        // (resting on a pool floor while swimming down, for one).
+                                                        boolean groundMatch = trial.onGround == c.onGround;
+                                                        boolean better = off < bestOffset - 1.0E-9
+                                                                || (off <= bestOffset + 1.0E-9 && (groundMatch && !bestGroundMatch
+                                                                || groundMatch == bestGroundMatch && off < bestOffset));
+                                                        if (better) {
+                                                            bestGroundMatch = groundMatch;
                                                             bestOffset = off;
                                                             best.copyFrom(trial);
                                                             bestInput.copyFrom(input);
@@ -864,7 +1023,7 @@ public final class PredictionEngine {
                                                             bestSpace = cs;
                                                             bestGlide = false;
                                                             bestBoosts = 0;
-                                                            if (off < 1.0E-9 && (!c.needNoInputOffset || (f == 0 && s == 0))) {
+                                                            if (off < 1.0E-9 && groundMatch && !trackFits && (!c.needNoInputOffset || (f == 0 && s == 0))) {
                                                                 return off;
                                                             }
                                                         }
@@ -951,7 +1110,32 @@ public final class PredictionEngine {
         double dx = trial.x - tx;
         double dy = trial.y - ty;
         double dz = trial.z - tz;
-        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+        double off = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (trackFits && off <= threshold) {
+            if (!hasAltA) {
+                fitAltA.copyFrom(trial);
+                hasAltA = true;
+            } else if (!hasAltB && velocityDiffers(trial, fitAltA)) {
+                fitAltB.copyFrom(trial);
+                hasAltB = true;
+            }
+            if (trial.swimming) {
+                fitSwimTrue = true;
+            } else {
+                fitSwimFalse = true;
+            }
+            if (trial.eyeWater) {
+                fitEyeTrue = true;
+            } else {
+                fitEyeFalse = true;
+            }
+        }
+        return off;
+    }
+
+    private static boolean velocityDiffers(SimState a, SimState b) {
+        return Math.abs(a.vx - b.vx) > 1.0E-4 || Math.abs(a.vy - b.vy) > 1.0E-4 || Math.abs(a.vz - b.vz) > 1.0E-4
+                || a.onGround != b.onGround;
     }
 
     /** Some block box is close enough to the player for collisions to matter this tick. */
@@ -990,6 +1174,15 @@ public final class PredictionEngine {
         }
     }
 
+    /** Adds an unexplained part of the movement to the velocity carried into the next tick. */
+    private void carryResidual(double ex, double ey, double ez) {
+        double rx = Math.abs(best.mx) > 1.0E-6 && !best.horizontalCollision ? best.vx / best.mx : (best.onGround ? 0.546 : 0.91);
+        double rz = Math.abs(best.mz) > 1.0E-6 && !best.horizontalCollision ? best.vz / best.mz : (best.onGround ? 0.546 : 0.91);
+        state.vx += ex * rx;
+        state.vz += ez * rz;
+        state.vy += ey * 0.98;
+    }
+
     private PredictionResult r() {
         return result;
     }
@@ -1024,6 +1217,10 @@ public final class PredictionEngine {
         state.fallDistance = 0.0F;
         state.horizontalCollision = false;
         state.verticalCollision = false;
+        state.swimUnknown = true;
+        state.eyeUnknown = true;
+        prevSprintUncertain = true;
+        velAlternative = false;
     }
 
     private static String environmentName(int env) {

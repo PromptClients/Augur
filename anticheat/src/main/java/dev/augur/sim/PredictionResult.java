@@ -85,6 +85,11 @@ public final class PredictionResult {
     public boolean stuck;
     /** The tick started right above a water or lava surface (not in it). */
     public boolean overFluid;
+    /** The best hypothesis used water or lava physics, and whether it was swimming. */
+    public boolean fluid;
+    public boolean swimming;
+    /** Debugging only: the water cells of a fluid tick with their flows (simulation trace). */
+    public String fluidCells;
     /** Fall flying (elytra) was possible this tick; {@link #glideUsed} if the best hypothesis glided. */
     public boolean glide;
     public boolean glideUsed;
@@ -112,6 +117,9 @@ public final class PredictionResult {
         pushPossible = false;
         stuck = false;
         overFluid = false;
+        fluid = false;
+        swimming = false;
+        fluidCells = null;
         glide = false;
         glideUsed = false;
         boostsUsed = 0;

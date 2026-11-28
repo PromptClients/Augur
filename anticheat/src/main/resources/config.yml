@@ -24,6 +24,17 @@ alerts:
 # Log Augur's own packet-processing cost (count, average and worst time per packet) every 30 s.
 performance-log: false
 
+# Records real gameplay for offline calibration and regression tests (see docs/recorder.md).
+# Off by default. Only players who opted in are recorded: those with the augur.record permission
+# (or everyone with all-players: true, which you should only use with your players' consent), and
+# players an admin starts with /augur record <player> start [label]. Identities are a salted hash,
+# coordinates are shifted per recording, and only movement, click and combat inputs are stored.
+recorder:
+  enabled: false
+  all-players: false
+  directory: recordings
+  max-megabytes: 1024       # stop recording once this much text was written in this server run
+
 # Per-check diagnostic metrics (distances, correlation scores, click statistics...). Verbose;
 # meant for threshold tuning, not production.
 telemetry:
@@ -160,6 +171,7 @@ checks:
     threshold: 0.003        # blocks; vanilla clients match to ~1e-9, harness bots (prismarine physics) less exactly
     strong-offset: 0.1      # offsets above this add a full VL point per tick
     push-tolerance: 0.01    # extra blocks allowed on ticks explained by a vanilla entity push (pusher interpolation)
+    fluid-physics: true     # predict water and lava (1.21 clients); older clients through ViaVersion stay exempt there
     telemetry-every: 20
     trace: false            # every movement packet (incl. exempt ticks) to telemetry, for debugging
 

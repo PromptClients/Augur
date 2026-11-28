@@ -26,6 +26,9 @@ public final class Simulation extends Check {
         this.strong = config.getDouble("strong-offset", 0.1);
         this.telemetryEvery = config.getInt("telemetry-every", 20);
         this.trace = config.getBoolean("trace", false);
+        if (trace) {
+            dev.augur.sim.PredictionEngine.debugFluidCells = true;
+        }
     }
 
     private final boolean trace;
@@ -42,6 +45,7 @@ public final class Simulation extends Check {
                     .put("x", c.x, 6).put("y", c.y, 6).put("z", c.z, 6)
                     .put("pos", c.positionChanged)
                     .put("tp", c.teleport)
+                    .put("cells", r.fluidCells == null ? "" : r.fluidCells)
                     .end());
         }
         if (!r.predicted) {
@@ -134,6 +138,8 @@ public final class Simulation extends Check {
                 .put("glideUsed", r.glideUsed)
                 .put("boosts", r.boostsUsed)
                 .put("overFluid", r.overFluid)
+                .put("fluid", r.fluid)
+                .put("swim", r.swimming)
                 .put("push", r.pushUsed, 4)
                 .put("pushNear", r.pushPossible)
                 .put("pushers", r.pushers)

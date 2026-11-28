@@ -20,6 +20,12 @@ public final class TickInput {
     public int attackSlowdowns;
     /** Yaw used for movement (the tick's rotation). */
     public float yaw;
+    /** Pitch of the tick (swimming steers vertically along the look). */
+    public float pitch;
+    /** Sprint state at the start of the tick (baseTick), before this tick's sprint changes. */
+    public boolean sprintBase;
+    /** The tick starts in the swimming pose (0.6 high): out of water that is crawling, which slows like sneaking. */
+    public boolean swimPose;
     /**
      * Stuck-in-block multiplier left by the previous tick's {@code checkInsideBlocks} (cobweb
      * 0.25/0.05/0.25, sweet berry bush 0.8/0.75/0.8); all zero when not stuck.
@@ -39,6 +45,9 @@ public final class TickInput {
         useItem = o.useItem;
         attackSlowdowns = o.attackSlowdowns;
         yaw = o.yaw;
+        pitch = o.pitch;
+        sprintBase = o.sprintBase;
+        swimPose = o.swimPose;
         stuckX = o.stuckX;
         stuckY = o.stuckY;
         stuckZ = o.stuckZ;

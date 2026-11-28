@@ -255,6 +255,7 @@ public final class PlayerData {
         this.predictionEnabled = config.check("simulation").enabled();
         this.engine = new PredictionEngine(config.check("simulation").getDouble("threshold", 0.003));
         this.engine.setPushTolerance(config.check("simulation").getDouble("push-tolerance", 0.01));
+        this.fluidPhysics = config.check("simulation").getBoolean("fluid-physics", true);
         this.checks = CheckRegistry.create(this, config);
     }
 
@@ -460,9 +461,35 @@ public final class PlayerData {
         world.expirePredictions(tick);
     }
 
+    /** Simulate water and lava (config), for clients with 1.21 fluid physics. */
+    private final boolean fluidPhysics;
+    private int nativeFluids = -1;
+
+    /**
+     * Older clients behind a protocol translator (ViaVersion) have other fluid physics (no swimming
+     * before 1.13, other contact boxes before 1.13, no depth-strider attribute before 1.21), so their
+     * fluid ticks stay exempt.
+     */
+    private boolean nativeFluidPhysics() {
+        if (nativeFluids < 0) {
+            boolean modern = true;
+            try {
+                if (user != null && user.getClientVersion() != null && user.getClientVersion().getProtocolVersion() > 0) {
+                    modern = user.getClientVersion().isNewerThanOrEquals(
+                            com.github.retrooper.packetevents.protocol.player.ClientVersion.V_1_21);
+                }
+            } catch (RuntimeException e) {
+                modern = true;
+            }
+            nativeFluids = modern ? 1 : 0;
+        }
+        return nativeFluids == 1;
+    }
+
     private PredictionResult predict(boolean positionChanged, boolean teleport, boolean gap, long now) {
         PredictionContext p = pctx;
         p.resetTick();
+        p.fluidPhysics = fluidPhysics && nativeFluidPhysics();
         p.world = world;
         p.table = BlockTable.get();
         p.tick = tick;
@@ -491,6 +518,8 @@ public final class PlayerData {
         }
         p.sprinting = sprinting;
         p.sprintUncertain = tick - sprintChangedTick <= 1;
+        long flagsAcked = transactions.ackedSeq();
+        p.selfFlagsUncertain = selfFlagsTag >= 0L && flagsAcked >= selfFlagsTag && flagsAcked <= selfFlagsTag + 1;
         p.shiftDown = sneaking;
         p.shiftPrevious = sneakingPrevTick;
         p.shiftUncertain = tick - sneakChangedTick <= 2;
@@ -1413,7 +1442,11 @@ public final class PlayerData {
     }
 
     /** Our own entity's metadata (shared flags) passed through the encoder. */
+    /** Transaction tag of the last self shared-flags metadata (sprint / swim overwrite), or -1. */
+    private long selfFlagsTag = -1L;
+
     public void onSelfFlags(boolean sprintFlag, boolean fallFlyingFlag) {
+        selfFlagsTag = transactions.sentSeq();
         clientState.onSelfSprintMetadata(sprintFlag, transactions.sentSeq());
         // Self entity data replaces the client's own shared flags when processed.
         if (!fallFlyingFlag && (glideLocal || glideOnTag >= 0L)) {
@@ -1755,6 +1788,11 @@ public final class PlayerData {
                                    boolean serverSprinting, double blockFriction, double entityReach,
                                    double attackSpeed, int knockbackLevel, boolean handRaised, int foodLevel,
                                    int useRemaining, boolean useMainHand, boolean elytraUsable) {
+        dev.augur.record.Journal j = journal;
+        if (j != null) {
+            j.bukkit(movementSpeed, serverSprinting, blockFriction, entityReach, attackSpeed, knockbackLevel, handRaised,
+                    foodLevel, useRemaining, useMainHand, System.nanoTime());
+        }
         this.serverUseRemaining = useRemaining;
         this.serverUseMainHand = useMainHand;
         this.elytraUsable = elytraUsable;
@@ -1795,6 +1833,22 @@ public final class PlayerData {
 
     public AlertSink sink() {
         return sink;
+    }
+
+    /** Set while this player is being recorded (see {@code dev.augur.record.Recorder}). */
+    public volatile dev.augur.record.Journal journal;
+
+    public boolean sprinting() {
+        return sprinting;
+    }
+
+    /** A server teleport is waiting for the client's confirmation (or its position answer). */
+    public boolean teleportPending() {
+        return pendingServerTeleports > 0 || teleportConfirmed;
+    }
+
+    public boolean sneaking() {
+        return sneaking;
     }
 
     public User user() {

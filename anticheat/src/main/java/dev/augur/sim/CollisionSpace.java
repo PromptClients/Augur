@@ -491,6 +491,248 @@ public final class CollisionSpace {
         return false;
     }
 
+    // ---------------------------------------------------------------------------------------
+    // Fluid physics: Entity.updateMovementInFluid, FlowingFluid.getFlow, eye submersion
+    // ---------------------------------------------------------------------------------------
+
+    /** One fluid kind's contact with a box: touching, height above the box bottom, summed flow. */
+    public static final class FluidScan {
+        public boolean touching;
+        public double height;
+        public double flowX;
+        public double flowY;
+        public double flowZ;
+        public int count;
+
+        void clear() {
+            touching = false;
+            height = 0.0;
+            flowX = flowY = flowZ = 0.0;
+            count = 0;
+        }
+    }
+
+    private static final int[] SIDE_DX = {0, 1, 0, -1};
+    private static final int[] SIDE_DZ = {-1, 0, 1, 0};
+    private static final int[] SIDE_FLAG = {BlockTable.SOLID_NORTH, BlockTable.SOLID_EAST, BlockTable.SOLID_SOUTH,
+            BlockTable.SOLID_WEST};
+    private final double[] flowTmp = new double[3];
+
+    /** Block flags in this view; unloaded cells read as air (as the client's empty chunk does). */
+    private int cellFlags(int x, int y, int z) {
+        int id = id(x, y, z);
+        return id == ClientWorld.UNLOADED ? BlockTable.AIR | BlockTable.NO_COLLISION : table.flags(id);
+    }
+
+    private float ownHeight(int x, int y, int z) {
+        int id = id(x, y, z);
+        return id == ClientWorld.UNLOADED ? 0.0F : table.fluidOwnHeight(id);
+    }
+
+    private static boolean isKind(int flags, int kind) {
+        return (flags & BlockTable.FLUID) != 0 && (flags & kind) != 0;
+    }
+
+    /** {@code FluidState.getHeight(level, pos)}: 1 when the same fluid is above, else own height; 0 if not {@code kind}. */
+    public float fluidHeight(int x, int y, int z, int kind) {
+        if (!isKind(cellFlags(x, y, z), kind)) {
+            return 0.0F;
+        }
+        return isKind(cellFlags(x, y + 1, z), kind) ? 1.0F : ownHeight(x, y, z);
+    }
+
+    /** The cell holds a fluid of {@code kind} (water or lava flag). */
+    public boolean fluidAt(int x, int y, int z, int kind) {
+        return isKind(cellFlags(x, y, z), kind);
+    }
+
+    /** {@code Level.containsAnyLiquid}: any fluid in the cells the box overlaps (floor to ceil, exclusive). */
+    public boolean containsFluid(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        int i0 = floor(minX);
+        int i1 = ceil(maxX);
+        int j0 = floor(minY);
+        int j1 = ceil(maxY);
+        int k0 = floor(minZ);
+        int k1 = ceil(maxZ);
+        for (int x = i0; x < i1; x++) {
+            for (int y = j0; y < j1; y++) {
+                for (int z = k0; z < k1; z++) {
+                    if ((cellFlags(x, y, z) & BlockTable.FLUID) != 0) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * {@code Entity.updateMovementInFluid} for one fluid kind over the entity box: cells from the box
+     * contracted by 0.001 (floor..ceil exclusive, x then y then z) whose surface reaches the box
+     * bottom. Each one adds its flow, scaled by the running maximum height while that is below 0.4.
+     */
+    public void scanFluid(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, int kind,
+                          FluidScan out) {
+        out.clear();
+        double bMinX = minX + 0.001;
+        double bMinY = minY + 0.001;
+        double bMinZ = minZ + 0.001;
+        double bMaxX = maxX - 0.001;
+        double bMaxY = maxY - 0.001;
+        double bMaxZ = maxZ - 0.001;
+        int i = floor(bMinX);
+        int j = ceil(bMaxX);
+        int k = floor(bMinY);
+        int l = ceil(bMaxY);
+        int m = floor(bMinZ);
+        int n = ceil(bMaxZ);
+        double d = 0.0;
+        for (int p = i; p < j; p++) {
+            for (int q = k; q < l; q++) {
+                for (int r = m; r < n; r++) {
+                    if (!isKind(cellFlags(p, q, r), kind)) {
+                        continue;
+                    }
+                    double e = (double) ((float) q + fluidHeight(p, q, r, kind));
+                    if (e >= bMinY) {
+                        out.touching = true;
+                        d = Math.max(e - bMinY, d);
+                        flow(p, q, r, kind, flowTmp);
+                        double fx = flowTmp[0];
+                        double fy = flowTmp[1];
+                        double fz = flowTmp[2];
+                        if (d < 0.4) {
+                            fx *= d;
+                            fy *= d;
+                            fz *= d;
+                        }
+                        out.flowX += fx;
+                        out.flowY += fy;
+                        out.flowZ += fz;
+                        out.count++;
+                    }
+                }
+            }
+        }
+        out.height = d;
+    }
+
+    /** {@code FlowingFluid.getFlow}: the normalized flow of the fluid cell at (x, y, z), into {@code out}. */
+    public void flow(int x, int y, int z, int kind, double[] out) {
+        float own = ownHeight(x, y, z);
+        double d = 0.0;
+        double e = 0.0;
+        for (int dir = 0; dir < 4; dir++) {
+            int nx = x + SIDE_DX[dir];
+            int nz = z + SIDE_DZ[dir];
+            int nf = cellFlags(nx, y, nz);
+            boolean nEmpty = (nf & BlockTable.FLUID) == 0;
+            boolean nSame = isKind(nf, kind);
+            if (!nEmpty && !nSame) {
+                continue;
+            }
+            float f = nSame ? ownHeight(nx, y, nz) : 0.0F;
+            float g = 0.0F;
+            if (f == 0.0F) {
+                if ((nf & BlockTable.BLOCKS_MOTION) == 0) {
+                    int bf = cellFlags(nx, y - 1, nz);
+                    if ((bf & BlockTable.FLUID) == 0 || isKind(bf, kind)) {
+                        f = isKind(bf, kind) ? ownHeight(nx, y - 1, nz) : 0.0F;
+                        if (f > 0.0F) {
+                            g = own - (f - 0.8888889F);
+                        }
+                    }
+                }
+            } else if (f > 0.0F) {
+                g = own - f;
+            }
+            if (g != 0.0F) {
+                d += (float) SIDE_DX[dir] * g;
+                e += (float) SIDE_DZ[dir] * g;
+            }
+        }
+        double vx = d;
+        double vy = 0.0;
+        double vz = e;
+        if ((cellFlags(x, y, z) & BlockTable.FLUID_FALLING) != 0) {
+            for (int dir = 0; dir < 4; dir++) {
+                int nx = x + SIDE_DX[dir];
+                int nz = z + SIDE_DZ[dir];
+                if (flowBlocked(nx, y, nz, dir, kind) || flowBlocked(nx, y + 1, nz, dir, kind)) {
+                    double len = Math.sqrt(vx * vx + vy * vy + vz * vz);
+                    if (len < 1.0E-4) {
+                        vx = vy = vz = 0.0;
+                    } else {
+                        vx /= len;
+                        vy /= len;
+                        vz /= len;
+                    }
+                    vy += -6.0;
+                    break;
+                }
+            }
+        }
+        double len = Math.sqrt(vx * vx + vy * vy + vz * vz);
+        if (len < 1.0E-4) {
+            out[0] = out[1] = out[2] = 0.0;
+        } else {
+            out[0] = vx / len;
+            out[1] = vy / len;
+            out[2] = vz / len;
+        }
+    }
+
+    /** Debugging: every water cell of a box with its height and flow, "x,y,z:h:fx,fy,fz;". */
+    public String debugFluidCells(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        StringBuilder b = new StringBuilder();
+        int i = floor(minX + 0.001);
+        int j = ceil(maxX - 0.001);
+        int k = floor(minY + 0.001);
+        int l = ceil(maxY - 0.001);
+        int m = floor(minZ + 0.001);
+        int n = ceil(maxZ - 0.001);
+        for (int p = i; p < j; p++) {
+            for (int q = k; q < l; q++) {
+                for (int r = m; r < n; r++) {
+                    if (!isKind(cellFlags(p, q, r), BlockTable.WATER)) {
+                        continue;
+                    }
+                    flow(p, q, r, BlockTable.WATER, flowTmp);
+                    b.append(p).append(',').append(q).append(',').append(r).append(':')
+                            .append(String.format(java.util.Locale.ROOT, "%.4f:%.4f,%.4f,%.4f;", fluidHeight(p, q, r, BlockTable.WATER),
+                                    flowTmp[0], flowTmp[1], flowTmp[2]));
+                }
+            }
+        }
+        return b.toString();
+    }
+
+    /** {@code FlowingFluid.isSolidFace} for a horizontal direction. */
+    private boolean flowBlocked(int x, int y, int z, int dir, int kind) {
+        int f = cellFlags(x, y, z);
+        if (isKind(f, kind) || (f & BlockTable.ICE) != 0) {
+            return false;
+        }
+        return (f & SIDE_FLAG[dir]) != 0;
+    }
+
+    /** {@code Entity.updateFluidOnEyes} water test: the cell at the eye holds water whose surface is above the eye. */
+    public boolean eyeInWater(double x, double eyeY, double z) {
+        int bx = floor(x);
+        int by = floor(eyeY);
+        int bz = floor(z);
+        int f = cellFlags(bx, by, bz);
+        if ((f & BlockTable.FLUID) == 0 || (f & BlockTable.WATER) == 0) {
+            return false;
+        }
+        double e = (double) ((float) by + fluidHeight(bx, by, bz, BlockTable.WATER));
+        return e > eyeY;
+    }
+
+    public boolean ultraWarm() {
+        return world != null && world.ultraWarm();
+    }
+
     /** No stuck block. */
     public static final int STUCK_NONE = 0;
     public static final int STUCK_WEB = 1;

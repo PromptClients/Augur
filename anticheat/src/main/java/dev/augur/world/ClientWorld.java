@@ -77,6 +77,17 @@ public final class ClientWorld {
         return minY;
     }
 
+    private volatile boolean ultraWarm;
+
+    /** Nether-like dimension: lava pushes entities 0.007 per tick instead of 0.0023333. */
+    public void setUltraWarm(boolean ultraWarm) {
+        this.ultraWarm = ultraWarm;
+    }
+
+    public boolean ultraWarm() {
+        return ultraWarm;
+    }
+
     public int maxY() {
         return minY + height;
     }

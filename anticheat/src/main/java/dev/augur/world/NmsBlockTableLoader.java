@@ -34,6 +34,11 @@ public final class NmsBlockTableLoader {
         Class<?> fluidStateCls = Class.forName("net.minecraft.world.level.material.FluidState");
         Class<?> fluidTags = Class.forName("net.minecraft.tags.FluidTags");
         Class<?> bedBlockCls = Class.forName("net.minecraft.world.level.block.BedBlock");
+        Class<?> iceBlockCls = Class.forName("net.minecraft.world.level.block.IceBlock");
+        Class<?> directionCls = Class.forName("net.minecraft.core.Direction");
+        Class<?> propertyCls = Class.forName("net.minecraft.world.level.block.state.properties.Property");
+        Class<?> stateHolderCls = Class.forName("net.minecraft.world.level.block.state.StateHolder");
+        Class<?> flowingFluidCls = Class.forName("net.minecraft.world.level.material.FlowingFluid");
 
         Object registry = blockCls.getField("BLOCK_STATE_REGISTRY").get(null);
         Method size = registry.getClass().getMethod("size");
@@ -53,6 +58,16 @@ public final class NmsBlockTableLoader {
         Method fluidEmpty = fluidStateCls.getMethod("isEmpty");
         Method fluidIs = fluidStateCls.getMethod("is", tagKeyCls);
         Method fluidOwnHeight = fluidStateCls.getMethod("getOwnHeight");
+        Method blocksMotion = stateBase.getMethod("blocksMotion");
+        Method isFaceSturdy = stateBase.getMethod("isFaceSturdy", getterCls, posCls, directionCls);
+        Method hasProperty = stateHolderCls.getMethod("hasProperty", propertyCls);
+        Method getValue = stateHolderCls.getMethod("getValue", propertyCls);
+        Object falling = flowingFluidCls.getField("FALLING").get(null);
+        // Fluid flow checks the four horizontal faces in Direction.Plane.HORIZONTAL order.
+        Object[] sides = {
+                directionCls.getField("NORTH").get(null), directionCls.getField("EAST").get(null),
+                directionCls.getField("SOUTH").get(null), directionCls.getField("WEST").get(null)};
+        int[] sideFlags = {BlockTable.SOLID_NORTH, BlockTable.SOLID_EAST, BlockTable.SOLID_SOUTH, BlockTable.SOLID_WEST};
         Method toAabbs = voxelCls.getMethod("toAabbs");
         Method friction = blockCls.getMethod("getFriction");
         Method speed = blockCls.getMethod("getSpeedFactor");
@@ -118,6 +133,24 @@ public final class NmsBlockTableLoader {
                 }
                 if ((Boolean) fluidIs.invoke(fluid, lava)) {
                     flags |= BlockTable.LAVA;
+                }
+                if ((Boolean) hasProperty.invoke(fluid, falling) && (Boolean) getValue.invoke(fluid, falling)) {
+                    flags |= BlockTable.FLUID_FALLING;
+                }
+            }
+            if ((Boolean) blocksMotion.invoke(state)) {
+                flags |= BlockTable.BLOCKS_MOTION;
+            }
+            if (iceBlockCls.isInstance(block)) {
+                flags |= BlockTable.ICE;
+            }
+            for (int si = 0; si < sides.length; si++) {
+                try {
+                    if ((Boolean) isFaceSturdy.invoke(state, emptyGetter, zero, sides[si])) {
+                        flags |= sideFlags[si];
+                    }
+                } catch (ReflectiveOperationException | RuntimeException e) {
+                    // context-dependent face: treat as not sturdy
                 }
             }
             if ((Boolean) isBlock.invoke(state, slime)) {

@@ -6,10 +6,13 @@ description: Packet-level combat anticheat (aim, reach, autoclicker, velocity).
 commands:
   augur:
     description: Show Augur player status.
-    usage: /augur [player]
+    usage: /augur [player] | /augur record <player> start [label] | stop
     permission: augur.command
 permissions:
   augur.command:
     default: op
   augur.alerts:
     default: op
+  augur.record:
+    description: Opt in to gameplay recording (only when recorder.enabled is true).
+    default: false

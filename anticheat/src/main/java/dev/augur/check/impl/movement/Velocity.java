@@ -81,13 +81,24 @@ public final class Velocity extends Check {
     /** The engine saw a stuck-in-block multiplier or fall flying this tick (outside the fit's model). */
     private boolean modelledElsewhere;
 
+    /**
+     * The prediction engine explained this tick exactly with a knockback applied (its strict search,
+     * pushes from overlapping players included): the client took the full knockback, whatever the
+     * simple fit below would make of the movement.
+     */
+    private boolean engineExplained;
+
     @Override
     public void onPrediction(dev.augur.sim.PredictionResult r, FlyingContext c) {
         modelledElsewhere = r.stuck || r.glide;
+        engineExplained = r.predicted && r.velocityUsed >= 0 && r.offset <= r.threshold
+                && r.relaxation == dev.augur.sim.PredictionResult.Relaxation.NONE;
     }
 
     @Override
     public void onFlying(FlyingContext c) {
+        boolean explained = engineExplained;
+        engineExplained = false;
         if (pCount == 0) {
             return;
         }
@@ -105,6 +116,13 @@ public final class Velocity extends Check {
             if (definite) {
                 pop();
             }
+            return;
+        }
+        if (explained) {
+            if (telemetryEnabled()) {
+                report(i, c, definite, true);
+            }
+            pop();
             return;
         }
 

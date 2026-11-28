@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "dev.augur"
-version = "0.4.0"
+version = "0.5.0"
 
 java {
     toolchain {
@@ -42,6 +42,9 @@ tasks.test {
     // Offline replay of recorded human input (skipped unless set): -Daugur.humanReplay=<dir>
     System.getProperty("augur.humanReplay")?.let { systemProperty("augur.humanReplay", it) }
     System.getProperty("augur.clickReplay")?.let { systemProperty("augur.clickReplay", it) }
+    System.getProperty("augur.debugFluid")?.let { systemProperty("augur.debugFluid", it) }
+    System.getProperty("augur.halReplay")?.let { systemProperty("augur.halReplay", it) }
+    System.getProperty("augur.recordingReplay")?.let { systemProperty("augur.recordingReplay", it) }
     maxHeapSize = "2g"
     testLogging {
         events("failed")

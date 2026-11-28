@@ -48,6 +48,17 @@ public final class BlockTable {
     public static final int SPECIAL_MOVEMENT = 1 << 19;
     /** Sweet berry bush (a {@link #STUCK} block with the 0.8/0.75/0.8 multiplier); cobweb otherwise. */
     public static final int BERRY = 1 << 21;
+    /** Flowing fluid with {@code FALLING=true} (its flow turns downward next to solid faces). */
+    public static final int FLUID_FALLING = 1 << 22;
+    /** {@code BlockState.blocksMotion()}: fluid flow does not look below this neighbour. */
+    public static final int BLOCKS_MOTION = 1 << 23;
+    /** An {@code IceBlock}: never blocks a falling fluid's flow. */
+    public static final int ICE = 1 << 24;
+    /** {@code isFaceSturdy} (full square) for the north, east, south and west faces. */
+    public static final int SOLID_NORTH = 1 << 25;
+    public static final int SOLID_EAST = 1 << 26;
+    public static final int SOLID_SOUTH = 1 << 27;
+    public static final int SOLID_WEST = 1 << 28;
 
     private static final double[] UNIT_CUBE = {0, 0, 0, 1, 1, 1};
     private static final double[] NONE = new double[0];

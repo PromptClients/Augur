@@ -32,6 +32,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class AugurPlugin extends JavaPlugin implements Listener {
     private AlertManager alerts;
     private PlayerDataManager players;
+    private dev.augur.record.Recorder recorder;
+    private int recorderScan;
 
     @Override
     public void onLoad() {
@@ -55,9 +57,21 @@ public final class AugurPlugin extends JavaPlugin implements Listener {
         PacketEvents.getAPI().init();
 
         getServer().getPluginManager().registerEvents(this, this);
+        if (getConfig().getBoolean("recorder.enabled", false)) {
+            try {
+                recorder = new dev.augur.record.Recorder(getDataFolder().toPath().resolve(
+                        getConfig().getString("recorder.directory", "recordings")),
+                        getConfig().getLong("recorder.max-megabytes", 1024L) << 20,
+                        getConfig().getBoolean("recorder.all-players", false), getLogger());
+                getLogger().info("Recorder on: " + (recorder.recordsEveryone() ? "every player"
+                        : "players with augur.record and /augur record"));
+            } catch (java.io.IOException e) {
+                getLogger().warning("Recorder disabled: " + e);
+            }
+        }
         PluginCommand command = getCommand("augur");
         if (command != null) {
-            AugurCommand executor = new AugurCommand(players);
+            AugurCommand executor = new AugurCommand(players, recorder);
             command.setExecutor(executor);
             command.setTabCompleter(executor);
         }
@@ -82,6 +96,9 @@ public final class AugurPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (recorder != null) {
+            recorder.shutdown();
+        }
         PacketEvents.getAPI().terminate();
         if (alerts != null) {
             alerts.stop();
@@ -91,6 +108,18 @@ public final class AugurPlugin extends JavaPlugin implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onTickEnd(ServerTickEndEvent event) {
         players.onServerTickEnd(getServer().getOnlinePlayers());
+        if (recorder != null && ++recorderScan >= 20) {
+            // Opted-in players start recording once their data exists (after the first packets).
+            recorderScan = 0;
+            for (Player p : getServer().getOnlinePlayers()) {
+                PlayerData d = players.get(p.getUniqueId());
+                if (d != null && d.journal == null && !recorder.recording(p.getUniqueId())
+                        && (recorder.recordsEveryone() || recorder.requested(p.getUniqueId())
+                        || p.hasPermission("augur.record"))) {
+                    recorder.start(d, null);
+                }
+            }
+        }
     }
 
     /**
@@ -156,6 +185,9 @@ public final class AugurPlugin extends JavaPlugin implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
+        if (recorder != null) {
+            recorder.stop(event.getPlayer().getUniqueId());
+        }
         players.remove(event.getPlayer().getUniqueId());
     }
 }

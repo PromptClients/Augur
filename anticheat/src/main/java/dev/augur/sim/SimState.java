@@ -34,6 +34,17 @@ public final class SimState {
     public boolean stuck;
     /** The last simulated tick slid down a honey block wall. */
     public boolean honeySlide;
+    /** {@code Entity.isSwimming()} after the last tick's baseTick (decides the next pose). */
+    public boolean swimming;
+    /** The eye was in water at the start of the last tick ({@code isSubmergedInWater} one tick later). */
+    public boolean eyeWater;
+    /** {@link #swimming} / {@link #eyeWater} could be either (an exempt or ambiguous tick before). */
+    public boolean swimUnknown;
+    public boolean eyeUnknown;
+    /** The last simulated tick used water or lava physics. */
+    public boolean inFluid;
+    /** The sneak edge back-off shortened the last tick's movement. */
+    public boolean backedOff;
 
     public void copyFrom(SimState o) {
         x = o.x;
@@ -60,5 +71,11 @@ public final class SimState {
         stepped = o.stepped;
         stuck = o.stuck;
         honeySlide = o.honeySlide;
+        swimming = o.swimming;
+        eyeWater = o.eyeWater;
+        swimUnknown = o.swimUnknown;
+        eyeUnknown = o.eyeUnknown;
+        inFluid = o.inFluid;
+        backedOff = o.backedOff;
     }
 }

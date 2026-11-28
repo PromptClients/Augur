@@ -45,7 +45,19 @@ public final class PredictionContext {
     public int teleportRelative;
     /** Movement is outside the model (creative flight, elytra, vehicle, ...). */
     public boolean exempt;
+    /**
+     * Predict ticks that start in water or lava (vanilla 1.21 fluid physics). Off for clients whose
+     * fluid physics differ (older versions through a protocol translator): those ticks are exempted.
+     */
+    public boolean fluidPhysics = true;
     public String exemptReason;
+
+    /**
+     * The server's own copy of this player's shared flags (sprinting, swimming) may be applied by
+     * the client before this tick: it overwrites the client's flags, so the sprint and swim state
+     * at baseTick could be either.
+     */
+    public boolean selfFlagsUncertain;
 
     /** Sprint state after this tick's sprint packets, and whether it changed this or last tick. */
     public boolean sprinting;
@@ -166,5 +178,6 @@ public final class PredictionContext {
         glideBoxPossible = false;
         normalBoxPossible = true;
         boostsMax = 0;
+        selfFlagsUncertain = false;
     }
 }

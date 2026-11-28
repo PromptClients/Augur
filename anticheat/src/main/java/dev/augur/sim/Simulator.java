@@ -15,8 +15,11 @@ import dev.augur.world.BlockTable;
  * boundaries) is used, not the older "step up, then down" one.</p>
  *
  * <p>Cobwebs and sweet berry bushes (the stuck multiplier of the previous tick) and honey wall
- * slides are simulated. Being in a fluid, powder snow, elytra, riding and creative flight are
- * outside this model; the engine detects those environments and does not predict them.</p>
+ * slides are simulated. Water and lava follow {@code Entity.baseTick} (fluid contact, flow push,
+ * eye submersion, swimming), {@code LocalPlayer.aiStep} (sinking while sneaking),
+ * {@code LivingEntity.aiStep} (swimming up) and the water and lava branches of
+ * {@code LivingEntity.travel} and {@code Player.travel}. Powder snow, riding and creative flight
+ * are outside this model; the engine detects those environments and does not predict them.</p>
  */
 public final class Simulator {
     /** {@code (double) 0.3F}: half of the 0.6F player width, as vanilla's float dimensions produce. */
@@ -36,6 +39,18 @@ public final class Simulator {
 
     /** Use pre-1.21 collision (Y-X-Z order, step up then down), as older clients and prismarine do. */
     private boolean legacy;
+    /** Simulate water and lava (otherwise the engine exempts ticks that start in a fluid). */
+    private boolean fluidPhysics = true;
+    private final FluidEnv[] envCache = {new FluidEnv(), new FluidEnv(), new FluidEnv(), new FluidEnv()};
+    private int envNext;
+    private final double[] fluidPush = new double[3];
+    /**
+     * {@code LivingEntity.fall}, called from {@code Entity.move}, re-runs the water check at the
+     * moved position when the tick did not start touching water: stepping or falling into water
+     * gets its flow push (and touches water) in the same tick.
+     */
+    private boolean moveWaterCheck;
+    private final CollisionSpace.FluidScan moveScan = new CollisionSpace.FluidScan();
     private boolean steppedFlag;
 
     private int posX;
@@ -52,7 +67,86 @@ public final class Simulator {
         this.legacy = legacy;
     }
 
+    public void setFluidPhysics(boolean enabled) {
+        this.fluidPhysics = enabled;
+    }
+
+    /**
+     * What {@code Entity.baseTick} finds at the start of a tick for one box: water and lava contact,
+     * height and flow, whether the eye is in water, whether the feet cell holds water, and whether
+     * the cell 0.9 above the feet holds any fluid ({@code Player.travel}'s swim test).
+     */
+    public static final class FluidEnv {
+        CollisionSpace cs;
+        double x;
+        double y;
+        double z;
+        double height;
+        boolean late;
+        public final CollisionSpace.FluidScan water = new CollisionSpace.FluidScan();
+        public final CollisionSpace.FluidScan lava = new CollisionSpace.FluidScan();
+        public boolean eyeWater;
+        public boolean waterAtFeet;
+        public boolean headFluid;
+
+        public boolean wet() {
+            return water.touching || lava.height > 0.0;
+        }
+    }
+
+    /** Eye height of the pose whose box is {@code height} high. */
+    static double eyeHeight(double height) {
+        if (height <= HEIGHT_GLIDING + 1.0E-6) {
+            return 0.4F;
+        }
+        return height <= HEIGHT_CROUCHING + 1.0E-6 ? 1.27F : 1.62F;
+    }
+
+    /** The fluid environment for a start position and box height (cached per tick and view). */
+    public FluidEnv fluidEnv(CollisionSpace cs, double x, double y, double z, double height) {
+        for (FluidEnv e : envCache) {
+            if (e.cs == cs && e.late == cs.late && e.x == x && e.y == y && e.z == z && e.height == height) {
+                return e;
+            }
+        }
+        FluidEnv e = envCache[envNext];
+        envNext = (envNext + 1) & 3;
+        e.cs = cs;
+        e.late = cs.late;
+        e.x = x;
+        e.y = y;
+        e.z = z;
+        e.height = height;
+        double hw = HALF_WIDTH;
+        cs.scanFluid(x - hw, y, z - hw, x + hw, y + height, z + hw, BlockTable.WATER, e.water);
+        cs.scanFluid(x - hw, y, z - hw, x + hw, y + height, z + hw, BlockTable.LAVA, e.lava);
+        e.eyeWater = cs.eyeInWater(x, y + eyeHeight(height), z);
+        e.waterAtFeet = cs.fluidAt(Mth.floor(x), Mth.floor(y), Mth.floor(z), BlockTable.WATER);
+        int hx = Mth.floor(x);
+        int hy = Mth.floor(y + 1.0 - 0.1);
+        int hz = Mth.floor(z);
+        e.headFluid = cs.fluidAt(hx, hy, hz, BlockTable.WATER) || cs.fluidAt(hx, hy, hz, BlockTable.LAVA);
+        return e;
+    }
+
+    /** Forget cached fluid environments (the world views were re-gathered). */
+    public void clearFluidCache() {
+        for (FluidEnv e : envCache) {
+            e.cs = null;
+        }
+    }
+
     public void tick(SimState s, TickInput in, PhysicsParams p, CollisionSpace cs, double height) {
+        if (fluidPhysics && (cs.envFlags & (BlockTable.WATER | BlockTable.LAVA)) != 0) {
+            FluidEnv env = fluidEnv(cs, s.x, s.y, s.z, height);
+            if (env.wet()) {
+                fluidTick(s, in, p, cs, height, env);
+                return;
+            }
+        }
+        s.swimming = false;
+        s.eyeWater = false;
+        s.inFluid = false;
         BlockTable t = cs.table();
         double vx = s.vx;
         double vy = s.vy;
@@ -94,7 +188,8 @@ public final class Simulator {
         // KeyboardInput.tick (sneak), LocalPlayer.aiStep (item use), LivingEntity.aiStep (0.98).
         float left = in.strafe;
         float fwd = in.forward;
-        if (in.sneakSlow) {
+        // shouldSlowDown: crouching, or crawling (swimming pose while not touching water).
+        if (in.sneakSlow || in.swimPose) {
             float sneak = (float) p.sneakingSpeed;
             left *= sneak;
             fwd *= sneak;
@@ -105,7 +200,14 @@ public final class Simulator {
         }
         float xxa = left * 0.98F;
         float zza = fwd * 0.98F;
+        moveWaterCheck = true;
+        landTravel(s, in, p, cs, height, vx, vy, vz, xxa, zza);
+    }
 
+    /** {@code LivingEntity.travel}, normal branch, from the post-input velocity. */
+    private void landTravel(SimState s, TickInput in, PhysicsParams p, CollisionSpace cs, double height,
+                            double vx, double vy, double vz, float xxa, float zza) {
+        BlockTable t = cs.table();
         // ---- LivingEntity.travel (normal) ----
         double gravity = p.gravity;
         if (vy <= 0.0 && p.slowFalling) {
@@ -172,6 +274,268 @@ public final class Simulator {
     }
 
 
+    /**
+     * One client tick that starts touching water, or inside lava. Vanilla order: attack slowdowns
+     * (handleKeybinds), {@code baseTick} (water push 0.014, then lava push, eye submersion, swimming),
+     * {@code LocalPlayer.aiStep} (sneaking sinks by 0.04), {@code LivingEntity.aiStep} (negligible
+     * velocity, swim up or jump), {@code Player.travel} (swim steering) and the water or lava branch of
+     * {@code LivingEntity.travel}.
+     */
+    private void fluidTick(SimState s, TickInput in, PhysicsParams p, CollisionSpace cs, double height,
+                           FluidEnv env) {
+        BlockTable t = cs.table();
+        double vx = s.vx;
+        double vy = s.vy;
+        double vz = s.vz;
+        s.bounced = false;
+        s.stepped = false;
+        s.honeySlide = false;
+        s.inFluid = true;
+        for (int i = 0; i < in.attackSlowdowns; i++) {
+            vx *= 0.6;
+            vz *= 0.6;
+        }
+        // A sprint-hit clears the sprint flag before the player ticks.
+        boolean sprintBase = in.sprintBase && in.attackSlowdowns == 0;
+
+        // ---- Entity.baseTick: updateInWaterStateAndDoFluidPushing ----
+        if (pushFrom(env.water, 0.014, vx, vz)) {
+            vx += fluidPush[0];
+            vy += fluidPush[1];
+            vz += fluidPush[2];
+        }
+        if (pushFrom(env.lava, cs.ultraWarm() ? 0.007 : 0.0023333333333333335, vx, vz)) {
+            vx += fluidPush[0];
+            vy += fluidPush[1];
+            vz += fluidPush[2];
+        }
+        boolean touchingWater = env.water.touching;
+        boolean inLava = env.lava.height > 0.0;
+        boolean submerged = s.eyeWater && touchingWater;
+        boolean swimming = s.swimming ? sprintBase && touchingWater
+                : sprintBase && submerged && env.waterAtFeet;
+        s.swimming = swimming;
+        s.eyeWater = env.eyeWater;
+
+        // ---- LocalPlayer.aiStep ----
+        if (touchingWater && in.shiftDown) {
+            vy += (double) -0.04F;
+        }
+        // ---- LivingEntity.aiStep ----
+        if (Math.abs(vx) < 0.003) {
+            vx = 0.0;
+        }
+        if (Math.abs(vy) < 0.003) {
+            vy = 0.0;
+        }
+        if (Math.abs(vz) < 0.003) {
+            vz = 0.0;
+        }
+        if (in.jump) {
+            double g = inLava ? env.lava.height : env.water.height;
+            boolean bl = touchingWater && g > 0.0;
+            double swimHeight = 0.4;
+            if (!bl || s.onGround && !(g > swimHeight)) {
+                if (!inLava || s.onGround && !(g > swimHeight)) {
+                    if (s.onGround || bl && g <= swimHeight) {
+                        float power = (float) p.jumpStrength * 1.0F * jumpFactor(s, cs, t) + p.jumpBoostPower();
+                        if (power > 1.0E-5F) {
+                            vy = power;
+                            if (in.sprint) {
+                                float f1 = in.yaw * Mth.DEG_TO_RAD;
+                                vx += (double) (-Mth.sin(f1)) * 0.2;
+                                vz += (double) Mth.cos(f1) * 0.2;
+                            }
+                        }
+                    }
+                } else {
+                    vy += (double) 0.04F;
+                }
+            } else {
+                vy += (double) 0.04F;
+            }
+        }
+        float left = in.strafe;
+        float fwd = in.forward;
+        if ((in.sneakSlow && !swimming) || (in.swimPose && !touchingWater)) {
+            float sneak = (float) p.sneakingSpeed;
+            left *= sneak;
+            fwd *= sneak;
+        }
+        if (in.useItem) {
+            left *= 0.2F;
+            fwd *= 0.2F;
+        }
+        float xxa = left * 0.98F;
+        float zza = fwd * 0.98F;
+
+        // ---- Player.travel: swimming steers along the look ----
+        if (swimming) {
+            double d = (double) -Mth.sin(in.pitch * Mth.DEG_TO_RAD);
+            double e = d < -0.2 ? 0.085 : 0.06;
+            if (d <= 0.0 || in.jump || env.headFluid) {
+                vy += (d - vy) * e;
+            }
+        }
+
+        // ---- LivingEntity.travel ----
+        double gravity = p.gravity;
+        boolean falling = vy <= 0.0;
+        if (falling && p.slowFalling) {
+            gravity = Math.min(gravity, 0.01);
+        }
+        s.climbing = false;
+        s.climbableAfter = false;
+        moveWaterCheck = !touchingWater;
+        if (touchingWater) {
+            double startY = s.y;
+            float f = in.sprint ? 0.9F : 0.8F;
+            float g = 0.02F;
+            float h = (float) p.waterEfficiency;
+            if (!s.onGround) {
+                h *= 0.5F;
+            }
+            if (h > 0.0F) {
+                f += (0.54600006F - f) * h;
+                g += (p.movementSpeed(in.sprintModifier) - g) * h;
+            }
+            if (p.dolphinsGrace) {
+                f = 0.96F;
+            }
+            double[] v = moveRelative(vx, vz, xxa, zza, g, in.yaw);
+            entityMove(s, in, p, cs, height, v[0], vy, v[1]);
+            double nvx = ovx;
+            double nvy = ovy;
+            double nvz = ovz;
+            if (s.horizontalCollision && onClimbable(s, cs, t)) {
+                nvy = 0.2;
+            }
+            nvx *= (double) f;
+            nvy *= (double) 0.8F;
+            nvz *= (double) f;
+            nvy = fluidFalling(gravity, falling, nvy, in.sprint);
+            if (s.horizontalCollision && fluidFree(s, height, cs, nvx, nvy + (double) 0.6F - s.y + startY, nvz)) {
+                nvy = (double) 0.3F;
+            }
+            s.vx = nvx;
+            s.vy = nvy;
+            s.vz = nvz;
+        } else {
+            // in lava (touching water takes precedence)
+            double startY = s.y;
+            double[] v = moveRelative(vx, vz, xxa, zza, 0.02F, in.yaw);
+            entityMove(s, in, p, cs, height, v[0], vy, v[1]);
+            double nvx = ovx;
+            double nvy = ovy;
+            double nvz = ovz;
+            if (env.lava.height <= 0.4) {
+                nvx *= 0.5;
+                nvy *= (double) 0.8F;
+                nvz *= 0.5;
+                nvy = fluidFalling(gravity, falling, nvy, in.sprint);
+            } else {
+                nvx *= 0.5;
+                nvy *= 0.5;
+                nvz *= 0.5;
+            }
+            if (gravity != 0.0) {
+                nvy += -gravity / 4.0;
+            }
+            if (s.horizontalCollision && fluidFree(s, height, cs, nvx, nvy + (double) 0.6F - s.y + startY, nvz)) {
+                nvy = (double) 0.3F;
+            }
+            s.vx = nvx;
+            s.vy = nvy;
+            s.vz = nvz;
+        }
+    }
+
+    /**
+     * The push {@code updateMovementInFluid} adds for one fluid: the mean flow times {@code speed},
+     * raised to 0.0045 for an almost resting entity. Returns false when there is none.
+     */
+    private boolean pushFrom(CollisionSpace.FluidScan f, double speed, double vx, double vz) {
+        double x = f.flowX;
+        double y = f.flowY;
+        double z = f.flowZ;
+        if (!(Math.sqrt(x * x + y * y + z * z) > 0.0)) {
+            return false;
+        }
+        if (f.count > 0) {
+            double k = 1.0 / (double) f.count;
+            x *= k;
+            y *= k;
+            z *= k;
+        }
+        x *= speed;
+        y *= speed;
+        z *= speed;
+        if (Math.abs(vx) < 0.003 && Math.abs(vz) < 0.003 && Math.sqrt(x * x + y * y + z * z) < 0.0045000000000000005) {
+            double len = Math.sqrt(x * x + y * y + z * z);
+            if (len < 1.0E-4) {
+                x = y = z = 0.0;
+            } else {
+                x /= len;
+                y /= len;
+                z /= len;
+            }
+            x *= 0.0045000000000000005;
+            y *= 0.0045000000000000005;
+            z *= 0.0045000000000000005;
+        }
+        fluidPush[0] = x;
+        fluidPush[1] = y;
+        fluidPush[2] = z;
+        return true;
+    }
+
+    /** {@code LivingEntity.getFluidFallingAdjustedMovement}. */
+    private static double fluidFalling(double gravity, boolean falling, double vy, boolean sprinting) {
+        if (gravity != 0.0 && !sprinting) {
+            if (falling && Math.abs(vy - 0.005) >= 0.003 && Math.abs(vy - gravity / 16.0) < 0.003) {
+                return -0.003;
+            }
+            return vy - gravity / 16.0;
+        }
+        return vy;
+    }
+
+    /** {@code Entity.isFree(dx, dy, dz)}: the moved box collides with no block and holds no fluid. */
+    private static boolean fluidFree(SimState s, double height, CollisionSpace cs, double dx, double dy, double dz) {
+        double minX = s.x - HALF_WIDTH + dx;
+        double minY = s.y + dy;
+        double minZ = s.z - HALF_WIDTH + dz;
+        double maxX = s.x + HALF_WIDTH + dx;
+        double maxY = s.y + height + dy;
+        double maxZ = s.z + HALF_WIDTH + dz;
+        return cs.noCollision(minX, minY, minZ, maxX, maxY, maxZ) && !cs.containsFluid(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    private final double[] relative = new double[2];
+
+    /** {@code Entity.moveRelative}: adds the input impulse to (vx, vz); returns the new pair. */
+    private double[] moveRelative(double vx, double vz, float xxa, float zza, float speed, float yaw) {
+        double ix = xxa;
+        double iz = zza;
+        double lenSq = ix * ix + iz * iz;
+        if (lenSq >= 1.0E-7) {
+            if (lenSq > 1.0) {
+                double len = Math.sqrt(lenSq);
+                ix /= len;
+                iz /= len;
+            }
+            ix *= speed;
+            iz *= speed;
+            float sin = Mth.sin(yaw * Mth.DEG_TO_RAD);
+            float cos = Mth.cos(yaw * Mth.DEG_TO_RAD);
+            vx += ix * (double) cos - iz * (double) sin;
+            vz += iz * (double) cos + ix * (double) sin;
+        }
+        relative[0] = vx;
+        relative[1] = vz;
+        return relative;
+    }
+
     /** Post-move deltaMovement written by {@link #entityMove}. */
     private double ovx;
     private double ovy;
@@ -203,6 +567,8 @@ public final class Simulator {
             s.fallDistance = 0.0F;
         }
         float step = (float) p.stepHeight;
+        double preX = mx;
+        double preZ = mz;
         if (!p.flying && my <= 0.0 && in.shiftDown && isAboveGround(s, step, cs, height)) {
             double d3 = Math.signum(mx) * 0.05;
             double d4 = Math.signum(mz) * 0.05;
@@ -234,6 +600,7 @@ public final class Simulator {
             }
         }
 
+        s.backedOff = mx != preX || mz != preZ;
         setBox(box, s.x, s.y, s.z, height);
         steppedFlag = false;
         collide(mx, my, mz, s.onGround, step, cs);
@@ -254,6 +621,19 @@ public final class Simulator {
         s.onGround = below;
         checkSupportingBlock(s, below, cx, cz, cs, height);
 
+        // LivingEntity.fall: the water check at the new position (when not already touching water).
+        if (moveWaterCheck && fluidPhysics && (cs.envFlags & BlockTable.WATER) != 0) {
+            cs.scanFluid(s.x - HALF_WIDTH, s.y, s.z - HALF_WIDTH, s.x + HALF_WIDTH, s.y + height, s.z + HALF_WIDTH,
+                    BlockTable.WATER, moveScan);
+            if (moveScan.touching) {
+                if (pushFrom(moveScan, 0.014, vx, vz)) {
+                    vx += fluidPush[0];
+                    vy += fluidPush[1];
+                    vz += fluidPush[2];
+                }
+                s.fallDistance = 0.0F;
+            }
+        }
         // checkFallDamage
         if (below) {
             s.fallDistance = 0.0F;
@@ -350,6 +730,9 @@ public final class Simulator {
         s.bounced = false;
         s.stepped = false;
         s.honeySlide = false;
+        s.swimming = false;
+        s.eyeWater = false;
+        s.inFluid = false;
         // FireworkRocketEntity.tick (after the player's tick): look of the previous tick.
         if (boosts > 0) {
             float pf = prevPitch * Mth.DEG_TO_RAD;
@@ -423,6 +806,7 @@ public final class Simulator {
         vz *= (double) 0.99F;
         s.climbing = false;
         s.climbableAfter = false;
+        moveWaterCheck = true;
         entityMove(s, in, p, cs, height, vx, vy, vz);
         s.vx = ovx;
         s.vy = ovy;

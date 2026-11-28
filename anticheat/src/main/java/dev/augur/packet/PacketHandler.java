@@ -146,21 +146,53 @@ public final class PacketHandler extends PacketListenerAbstract {
             Location loc = f.getLocation();
             boolean pos = f.hasPositionChanged();
             boolean rot = f.hasRotationChanged();
+            dev.augur.record.Journal j = data.journal;
+            if (j != null) {
+                j.flying(pos, loc.getX(), loc.getY(), loc.getZ(), rot, loc.getYaw(), loc.getPitch(), f.isOnGround(), now);
+            }
             data.handleFlying(pos, pos ? loc.getX() : 0.0, pos ? loc.getY() : 0.0, pos ? loc.getZ() : 0.0,
                     rot, rot ? loc.getYaw() : 0.0F, rot ? loc.getPitch() : 0.0F, f.isOnGround(), now);
         } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
             WrapperPlayClientInteractEntity w = new WrapperPlayClientInteractEntity(event);
+            dev.augur.record.Journal j = data.journal;
             if (w.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
+                if (j != null) {
+                    j.attack(w.getEntityId(), now);
+                }
                 data.handleAttack(w.getEntityId(), now);
             } else {
+                if (j != null) {
+                    j.interact(w.getEntityId(), now);
+                }
                 data.handleInteract(w.getEntityId());
             }
         } else if (type == PacketType.Play.Client.ANIMATION) {
+            if (data.journal != null) {
+                data.journal.swing(now);
+            }
             data.handleSwing(now);
         } else if (type == PacketType.Play.Client.PONG) {
-            data.handlePong(new WrapperPlayClientPong(event).getId(), now);
+            int pongId = new WrapperPlayClientPong(event).getId();
+            if (data.journal != null) {
+                data.journal.pong(pongId, now);
+            }
+            data.handlePong(pongId, now);
         } else if (type == PacketType.Play.Client.ENTITY_ACTION) {
             WrapperPlayClientEntityAction w = new WrapperPlayClientEntityAction(event);
+            dev.augur.record.Journal j = data.journal;
+            if (j != null) {
+                int code = switch (w.getAction()) {
+                    case START_SPRINTING -> 1;
+                    case STOP_SPRINTING -> 2;
+                    case START_SNEAKING -> 3;
+                    case STOP_SNEAKING -> 4;
+                    case START_FLYING_WITH_ELYTRA -> 5;
+                    default -> 0;
+                };
+                if (code > 0) {
+                    j.action(code, now);
+                }
+            }
             switch (w.getAction()) {
                 case START_SPRINTING -> data.handleSprint(true);
                 case STOP_SPRINTING -> data.handleSprint(false);
@@ -171,6 +203,9 @@ public final class PacketHandler extends PacketListenerAbstract {
                 }
             }
         } else if (type == PacketType.Play.Client.TELEPORT_CONFIRM) {
+            if (data.journal != null) {
+                data.journal.teleportConfirm(now);
+            }
             data.handleTeleportConfirm();
         } else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
             WrapperPlayClientPlayerBlockPlacement w = new WrapperPlayClientPlayerBlockPlacement(event);
@@ -199,9 +234,16 @@ public final class PacketHandler extends PacketListenerAbstract {
             }
         } else if (type == PacketType.Play.Client.USE_ITEM) {
             WrapperPlayClientUseItem w = new WrapperPlayClientUseItem(event);
+            if (data.journal != null) {
+                data.journal.useItem(w.getHand() == InteractionHand.MAIN_HAND, now);
+            }
             data.handleUseItem(w.getHand() == InteractionHand.MAIN_HAND, w.getSequence(), w.getYaw(), w.getPitch());
         } else if (type == PacketType.Play.Client.HELD_ITEM_CHANGE) {
-            data.handleHeldSlot(new WrapperPlayClientHeldItemChange(event).getSlot());
+            int slot = new WrapperPlayClientHeldItemChange(event).getSlot();
+            if (data.journal != null) {
+                data.journal.heldSlot(slot, now);
+            }
+            data.handleHeldSlot(slot);
         } else if (type == PacketType.Play.Client.CLICK_WINDOW) {
             WrapperPlayClientClickWindow w = new WrapperPlayClientClickWindow(event);
             boolean totem = false;
@@ -305,18 +347,28 @@ public final class PacketHandler extends PacketListenerAbstract {
         if (type == PacketType.Play.Server.PING) {
             int id = new WrapperPlayServerPing(event).getId();
             if (TransactionTracker.isOurs(id)) {
-                data.onTransactionSent(id, System.nanoTime());
+                long sentAt = System.nanoTime();
+                if (data.journal != null) {
+                    data.journal.pingSent(id, sentAt);
+                }
+                data.onTransactionSent(id, sentAt);
             }
         } else if (type == PacketType.Play.Server.ENTITY_RELATIVE_MOVE) {
             WrapperPlayServerEntityRelativeMove w = new WrapperPlayServerEntityRelativeMove(event);
             TrackedEntity e = data.entities.get(w.getEntityId());
             if (e != null) {
+                if (e.player && data.journal != null) {
+                    data.journal.relativeMove(e.id, w.getDeltaX(), w.getDeltaY(), w.getDeltaZ(), System.nanoTime());
+                }
                 e.relativeMove(w.getDeltaX(), w.getDeltaY(), w.getDeltaZ());
             }
         } else if (type == PacketType.Play.Server.ENTITY_RELATIVE_MOVE_AND_ROTATION) {
             WrapperPlayServerEntityRelativeMoveAndRotation w = new WrapperPlayServerEntityRelativeMoveAndRotation(event);
             TrackedEntity e = data.entities.get(w.getEntityId());
             if (e != null) {
+                if (e.player && data.journal != null) {
+                    data.journal.relativeMove(e.id, w.getDeltaX(), w.getDeltaY(), w.getDeltaZ(), System.nanoTime());
+                }
                 e.relativeMove(w.getDeltaX(), w.getDeltaY(), w.getDeltaZ());
             }
         } else if (type == PacketType.Play.Server.ENTITY_TELEPORT) {
@@ -324,6 +376,9 @@ public final class PacketHandler extends PacketListenerAbstract {
             TrackedEntity e = data.entities.get(w.getEntityId());
             if (e != null) {
                 Vector3d p = w.getPosition();
+                if (e.player && data.journal != null) {
+                    data.journal.position(e.id, p.getX(), p.getY(), p.getZ(), System.nanoTime());
+                }
                 e.setPosition(p.getX(), p.getY(), p.getZ());
             }
         } else if (type == PacketType.Play.Server.ENTITY_POSITION_SYNC) {
@@ -331,12 +386,18 @@ public final class PacketHandler extends PacketListenerAbstract {
             TrackedEntity e = data.entities.get(w.getId());
             if (e != null) {
                 Vector3d p = w.getValues().getPosition();
+                if (e.player && data.journal != null) {
+                    data.journal.position(e.id, p.getX(), p.getY(), p.getZ(), System.nanoTime());
+                }
                 e.setPosition(p.getX(), p.getY(), p.getZ());
             }
         } else if (type == PacketType.Play.Server.ENTITY_VELOCITY) {
             WrapperPlayServerEntityVelocity w = new WrapperPlayServerEntityVelocity(event);
             if (w.getEntityId() == data.selfEntityId()) {
                 Vector3d v = w.getVelocity();
+                if (data.journal != null) {
+                    data.journal.velocity(v.getX(), v.getY(), v.getZ(), System.nanoTime());
+                }
                 data.onSelfVelocity(v.getX(), v.getY(), v.getZ());
             } else {
                 data.onEntityVelocity(w.getEntityId());
@@ -348,6 +409,9 @@ public final class PacketHandler extends PacketListenerAbstract {
             Vector3d p = w.getPosition();
             TrackedEntity spawned = null;
             if (EntityTypes.PLAYER.equals(et)) {
+                if (data.journal != null) {
+                    data.journal.spawnPlayer(w.getEntityId(), p.getX(), p.getY(), p.getZ(), System.nanoTime());
+                }
                 spawned = data.entities.spawnPlayer(w.getEntityId(), p.getX(), p.getY(), p.getZ());
             } else if (et != null) {
                 String key = et.getName().getKey();
@@ -373,14 +437,25 @@ public final class PacketHandler extends PacketListenerAbstract {
             WrapperPlayServerSpawnPlayer w = new WrapperPlayServerSpawnPlayer(event);
             data.onEntitySpawn(w.getEntityId());
             Vector3d p = w.getPosition();
+            if (data.journal != null) {
+                data.journal.spawnPlayer(w.getEntityId(), p.getX(), p.getY(), p.getZ(), System.nanoTime());
+            }
             data.entities.spawnPlayer(w.getEntityId(), p.getX(), p.getY(), p.getZ()).spawnSeq = seq;
         } else if (type == PacketType.Play.Server.DESTROY_ENTITIES) {
             for (int id : new WrapperPlayServerDestroyEntities(event).getEntityIds()) {
+                TrackedEntity gone = data.entities.get(id);
+                if (gone != null && gone.player && data.journal != null) {
+                    data.journal.destroy(id, System.nanoTime());
+                }
                 data.entities.remove(id);
                 data.onEntityDestroy(id);
             }
         } else if (type == PacketType.Play.Server.PLAYER_POSITION_AND_LOOK) {
             WrapperPlayServerPlayerPositionAndLook w = new WrapperPlayServerPlayerPositionAndLook(event);
+            if (data.journal != null) {
+                data.journal.serverTeleport(w.isRelativeFlag(RelativeFlag.X), w.isRelativeFlag(RelativeFlag.Y),
+                        w.isRelativeFlag(RelativeFlag.Z), System.nanoTime());
+            }
             data.onServerTeleport(w.isRelativeFlag(RelativeFlag.X), w.isRelativeFlag(RelativeFlag.Y),
                     w.isRelativeFlag(RelativeFlag.Z));
         } else if (type == PacketType.Play.Server.EXPLOSION) {
@@ -394,6 +469,11 @@ public final class PacketHandler extends PacketListenerAbstract {
         } else if (type == PacketType.Play.Server.CHUNK_DATA) {
             User user = event.getUser();
             data.world.setDimension(user.getMinWorldHeight(), user.getTotalWorldHeight());
+            try {
+                data.world.setUltraWarm(user.getDimensionType() != null && user.getDimensionType().isUltraWarm());
+            } catch (RuntimeException ignored) {
+                // dimension type unknown: keep the previous value
+            }
             WrapperPlayServerChunkData w = new WrapperPlayServerChunkData(event);
             data.world.loadColumn(w.getColumn().getX(), w.getColumn().getZ(), w.getColumn().getChunks());
         } else if (type == PacketType.Play.Server.UNLOAD_CHUNK) {

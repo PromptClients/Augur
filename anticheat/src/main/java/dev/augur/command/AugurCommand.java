@@ -12,12 +12,17 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
 
-/** {@code /augur [player]}: ping, sensitivity and per-check VL summary. */
+/**
+ * {@code /augur [player]}: ping, sensitivity and per-check VL summary.
+ * {@code /augur record <player> start [label] | stop}: gameplay recording (recorder enabled only).
+ */
 public final class AugurCommand implements TabExecutor {
     private final PlayerDataManager players;
+    private final dev.augur.record.Recorder recorder;
 
-    public AugurCommand(PlayerDataManager players) {
+    public AugurCommand(PlayerDataManager players, dev.augur.record.Recorder recorder) {
         this.players = players;
+        this.recorder = recorder;
     }
 
     @Override
@@ -29,6 +34,9 @@ public final class AugurCommand implements TabExecutor {
             }
             return true;
         }
+        if (args[0].equalsIgnoreCase("record")) {
+            return record(sender, args);
+        }
         Player target = Bukkit.getPlayerExact(args[0]);
         PlayerData d = target == null ? null : players.get(target.getUniqueId());
         if (d == null) {
@@ -39,6 +47,34 @@ public final class AugurCommand implements TabExecutor {
         for (Check c : d.checks()) {
             sender.sendMessage(String.format(Locale.ROOT, "  §7%s (%s): §f%.2f§7 / %.1f, flags %d",
                     c.name(), c.type(), c.vl(), c.alertVl(), c.flagCount()));
+        }
+        return true;
+    }
+
+    private boolean record(CommandSender sender, String[] args) {
+        if (recorder == null) {
+            sender.sendMessage("§cThe recorder is off (recorder.enabled in config.yml).");
+            return true;
+        }
+        if (args.length < 3) {
+            sender.sendMessage("§7/augur record <player> start [label] §8| §7/augur record <player> stop");
+            return true;
+        }
+        Player target = Bukkit.getPlayerExact(args[1]);
+        PlayerData d = target == null ? null : players.get(target.getUniqueId());
+        if (d == null) {
+            sender.sendMessage("§cNo data for " + args[1]);
+            return true;
+        }
+        if (args[2].equalsIgnoreCase("start")) {
+            String label = args.length > 3 ? String.join(" ", java.util.Arrays.copyOfRange(args, 3, args.length)) : "";
+            recorder.stop(d);
+            recorder.request(d.uuid, label);
+            sender.sendMessage("§7Recording §f" + d.name + "§7 as §f" + recorder.anonymousId(d.uuid)
+                    + (label.isEmpty() ? "" : "§7 (" + label + ")") + "§7 from the next second.");
+        } else {
+            recorder.stop(d);
+            sender.sendMessage("§7Stopped recording §f" + d.name);
         }
         return true;
     }
