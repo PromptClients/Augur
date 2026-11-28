@@ -4,6 +4,7 @@ How Augur's detections were found, and against what.
 
 | note | what it covers |
 |---|---|
+| [beyond-simulation.md](beyond-simulation.md) | Why prediction engines can be bypassed (tolerance riding, chosen uncertainty, legal-input cheats, information cheats), and what Augur adds on top: randomized probes with a proven false-positive bound (Probe/Aim, Probe/Ore), input forensics (Input/MoveFix, experimental) and residual drift (Simulation/Drift). |
 | [open-source-clients.md](open-source-clients.md) | Every anticheat-bypass mode in LiquidBounce, Meteor, ThunderHack and FDPClient that targets Grim, tested against Augur: what it sends, whether it beat Augur 0.2.0, what catches it now. |
 | [vape.md](vape.md) | Static analysis of Vape V4 (launcher only, client downloaded after login) and Vape Lite (Themida-packed). Why neither yields server-side signatures. |
 | [human-data.md](human-data.md) | Recorded real players: 14.7 hours of VPT play in five tasks replayed through the rotation, placement and inventory checks, 13 hours of real Minecraft click timing (40 players) that changed AutoClicker, and real 1.8 PvP with labelled 2016 cheat clients (HALData). |
@@ -55,3 +56,12 @@ How Augur's detections were found, and against what.
 - **Fluid physics checked cell by cell** against real clients' own surface heights and flow vectors.
 - **Hidden fluid state as hypotheses**: swimming, submersion and the sprint flag at baseTick enumerated where uncertain, including the server's overwrite of the client's own flags.
 - **An opt-in, anonymised gameplay recorder** whose recordings replay through any later build.
+- **Randomized probes with an anytime-valid test**: random sideways shifts of the opponent in one
+  player's packets (Probe/Aim) and placebo-controlled hidden decoy ores (Probe/Ore), scored by a
+  betting martingale or likelihood-ratio CUSUM whose false-positive bound comes from the
+  randomization itself (Ville, Lorden), with no human calibration data.
+- **The probe's share of the client's view tracked exactly**: interpolation is linear, so the
+  shifted and the unshifted views are both known, and passive aim statistics keep using the
+  unshifted one.
+- **Direction of sub-threshold residuals** (Simulation/Drift) instead of a larger per-tick
+  tolerance.

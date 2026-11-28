@@ -6,7 +6,104 @@ legit fighter, or a passive player in the building, looting and elytra arenas. A
 counts as caught when one of the profile's expected checks alerts. A legit session (legit
 subjects plus every opponent) fails on *any* alert. In 0.3.0 and 0.4.0 that gives 114 cheat
 sessions and 192 legit sessions per run (38 cheat and 13 legit profiles); 0.5.0 adds three water
-profiles (120 and 204).
+profiles (120 and 204), 0.6.0 four more (132 and 216).
+
+## 0.6.0 (2026-11-28)
+
+### Bot harness
+
+58 gated profiles (four new: `aimlock`, `movefix`, `tolerance_speed`, `tolerance_glide`), so 132
+cheat sessions and 216 legit sessions per run. Default configuration: Probe/Aim only probes
+players another aim or combat check alerted on.
+
+| seed | cheat sessions caught | within 30 s | time to flag | legit sessions flagged |
+|---|---|---|---|---|
+| 1337 | **132/132** | 128/132 | mean 7.3 s, max 44.4 s | **0/216** (56 sub-threshold violations) |
+| 9001 | **132/132** | 128/132 | mean 7.2 s, max 50.5 s | 3/216 (58 sub-threshold violations) |
+
+- **Every cheat session was caught on both seeds**, a first. The new profiles: `tolerance_speed`
+  2.2-2.6 s and `tolerance_glide` 7.6-11.4 s (Simulation/Drift; both ride below the 0.003
+  threshold that Simulation/Offset needs), `aimlock` 16.7-17.9 s (Aim/Smooth's new lock verdict;
+  before it, five of six sessions were missed), `movefix` 16.6-18.1 s (Aim/Smooth).
+- **The three legit alerts on seed 9001** are opponents, and none of them had been probed:
+  `opp_trigger_50` walked through a block face Augur's world has (the bot-side world desync of
+  0.3.0 and 0.5.0), `opp_collide_50` was pushed around by the collide-speed cheater, and
+  `opp_invmove_200` reached Aim/Smooth's ordinary verdict (lag-0 response 0.69, t 10; the thin
+  margin noted in [limitations](limitations.md)). After that alert the player became a probe
+  suspect: 80 probes did *not* confirm it (log-wealth -0.64).
+- **The gate still fails on time** (`--max-ttf 30`): `aimassist` takes 37-51 s (AutoClicker's
+  400-click stationarity), `tickbase` 31.5 s and 34.3 s in one session per seed.
+- An earlier run that probed every fight (`mode: always`) had 4 and 2 legit Reach/A or WallHit
+  alerts: see [research/beyond-simulation.md](research/beyond-simulation.md). That run is why the
+  default only probes suspects.
+
+### Probes
+
+Probe sessions run on their own: every fight probed (`AUGUR_PROBE_ALWAYS=1`), 4 minutes at 120 ms.
+
+| profile | Probe/Aim | other checks |
+|---|---|---|
+| `aimlock` | alert at 224 s (gain 0.29 shifts) | (Aim/Smooth before its lock verdict: missed) |
+| `movefix` | alert at 230 s | Aim/Smooth 18.7 s |
+| `aimassist_strong` | log-wealth 2.7 after 920 probes | Aim/Smooth 21.6 s |
+| `legit`, every opponent | no alert, log-wealth -3.6 to 0.3 | (one Reach/A at 55.7 s on `legit`; see above) |
+| `xray` | Probe/Ore: 4 sent and 6 shadow decoys reached (40% against 10%), log-ratio 2.0 | in a block of stone ten times denser in decoys than natural terrain; decoy density now follows the rock |
+| `legit_miner` | Probe/Ore: 1 sent, 2 shadow | - |
+
+A/B, probes on and off, the same four legit profiles and their opponents (eight legit players), 4
+minutes at 120 ms: no alert either way; Reach distance over 2,621 and 2,671 legit hits, 99th
+percentile 2.915 and 2.921, maximum 2.949 and 2.950.
+
+Real clients (Baritone, Meteor, Wurst): [research/real-clients.md](research/real-clients.md).
+
+Time to first alert per profile, over both seeds and all three latencies:
+
+| profile | caught first by | time to flag (all seeds and latencies) |
+|---|---|---|
+| reach | Velocity/Horizontal, Reach/A, Simulation/Offset | 7.9–16.0 s |
+| aimassist | AutoClicker/Distribution | 37.0–50.5 s |
+| aimassist_strong | Aim/Smooth | 16.7–19.8 s |
+| silentaim | Aim/Snap | 1.5–13.7 s |
+| speed | Simulation/Offset | 0.7–1.8 s |
+| fly | Simulation/Offset | 1.1–1.4 s |
+| nofall | GroundSpoof/NoFall | 0.6–2.2 s |
+| timer | Timer/Clock | 11.1–12.6 s |
+| keepsprint | KeepSprint/Slowdown | 5.5–20.3 s |
+| killaura | NoSwing/Attack | 0.4–0.8 s |
+| silentaim2 | Aim/Snap | 0.7–4.6 s |
+| triggerbot | TriggerBot/Latency | 9.4–14.2 s |
+| backtrack | Reach/A, Backtrack/Stale | 0.5–4.2 s |
+| invmove | Inventory/Rotate | 0.5–2.2 s |
+| autototem | AutoTotem/Reaction | 13.4–13.6 s |
+| scaffold | Place/Rotation | 2.4–6.2 s |
+| surround | Place/Rotation | 1.0–1.7 s |
+| fastplace | FastPlace/Interval | 3.1–3.9 s |
+| fastbreak | FastBreak/Ticks | 13.8–23.0 s |
+| crystalaura | BadPackets/Entity | 3.6–7.9 s |
+| autoblock | AutoBlock/Shield, AutoBlock/Release | 0.9–4.2 s |
+| noweb | NoWeb/Stuck | 0.7–2.4 s |
+| jesus | Simulation/Offset | 1.5–3.9 s |
+| stealer | ChestStealer/Burst | 10.7–14.3 s |
+| sprintreset | SprintReset/Order | 3.2–15.3 s |
+| pingspoof | Disabler/Transaction | 3.5–8.4 s |
+| elytrafly | Simulation/Offset | 2.9–3.3 s |
+| collidespeed | Simulation/Offset | 2.0–8.7 s |
+| velocity_dig | BadPackets/DuplicateRotation | 1.1–4.9 s |
+| noslow_reuse | BadPackets/UseWhileUsing | 0.5–3.1 s |
+| noslow_switch | NoSlow/ItemUse, BadPackets/SlotBurst | 0.5–1.5 s |
+| nofall_status | Simulation/Offset | 3.2–13.3 s |
+| noweb_dig | NoWeb/Stuck, Dig/Sequence | 0.3–2.4 s |
+| rebreak | Dig/Sequence | 3.6–6.8 s |
+| elytra_spam | BadPackets/FallFlying | 0.1–0.4 s |
+| tickbase | Timer/Balance | 8.9–34.3 s |
+| invmove_swap | Inventory/Instant | 5.3–7.4 s |
+| criticals_packet | Simulation/Offset | 0.7–1.6 s |
+| waterspeed | Simulation/Offset | 0.8–1.0 s |
+| velocity_lake | Simulation/Offset | 4.1–8.5 s |
+| aimlock | Aim/Smooth | 16.7–17.9 s |
+| movefix | Aim/Smooth | 16.6–18.1 s |
+| tolerance_speed | Simulation/Drift | 2.2–2.6 s |
+| tolerance_glide | Simulation/Drift | 7.6–11.4 s |
 
 ## 0.5.0 (2026-11-28)
 

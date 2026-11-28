@@ -1,12 +1,14 @@
 # Checks
 
-Augur 0.3.0 registers 69 checks per player. Thresholds live in `anticheat/src/main/resources/config.yml`. Each check states the vanilla behaviour it relies on in its Javadoc.
+Augur 0.6.0 registers 74 checks per player (two experimental and off by default: Aim/Reaction, Input/MoveFix). Thresholds live in `anticheat/src/main/resources/config.yml`. Each check states the vanilla behaviour it relies on in its Javadoc.
 
 **Movement (prediction engine)**
 
 | check | what it catches |
 |---|---|
 | Simulation/Offset | Any movement no legal input explains: speed, fly, step, high jump, strafe, packet criticals, mace fall-distance spoofing, walking on water, swimming, wading and lava movement (water speed, swim fly, Jesus bob modes, ignored knockback in water, since 0.5.0), elytra fly and boost, "collide" speed near players (pushes are modelled exactly), and status or rotation packets in ticks where the player must have moved. Details include a kind label (`speed`, `fly-up`, `vertical`, `criticals`, `velocity`, `jesus`, `elytra`, `no-position`). |
+| Simulation/Drift *(0.6.0)* | Tolerance riding: offsets that stay below the engine's per-tick threshold but always point the way the player gains. A one-sided CUSUM sums the residual along the horizontal motion (and upwards while airborne) beyond 0.0002 blocks per tick and flags at 0.03 blocks. Ticks with pushes, knockback, gliding or right after an unexplained tick are left out. A vanilla client's residual is ~1e-9 and has no direction. |
+| Input/MoveFix *(0.6.0, experimental, off by default)* | Movement correction for silent rotations: keys re-chosen every tick relative to the sent yaw, which is what lets silent kill auras and scaffolds pass a prediction engine. Where the world direction the player kept and this tick's yaw call for different keys, real players kept their keys: they switched to the re-chosen ones at 5% of such ticks (at most 17% in a session, a CUSUM of 3.5 against the alarm at 13.8). Plus *flicker* (a sector step and straight back on the next tick, both against the yaw): once in 14.7 h of recordings. Off by default because the re-chosen keys follow the camera, which the server never sees: a client whose camera tracks the same target as its silent rotation is not separated (see [research/beyond-simulation.md](research/beyond-simulation.md)). |
 | GroundSpoof/NoFall, /NoGround | onGround flag ≠ the ground state the explained move produced. |
 | KeepSprint/Slowdown | A charged sprint-hit on a player always slows the vanilla client to 0.6× (client-side `RemotePlayer.hurt` returns true). |
 | NoSlow/ItemUse | Movement without the 0.2× impulse slowdown while the server confirms an item in use. |
@@ -23,7 +25,7 @@ Augur 0.3.0 registers 69 checks per player. Thresholds live in `anticheat/src/ma
 
 | check | what it catches |
 |---|---|
-| Aim/Smooth | Aim assist through reaction latency: the immediate (lag-0) rotation response to target motion. Humans have ~150–250 ms of visuomotor delay; an assist responds in the same tick. A second verdict uses the response within 50 ms (lag 0 + lag 1), because latency smears an assist's response by about a tick. Both verdicts need a positive response at 200 ms too, and the lag-0 verdict a response that persists into lag 1 (an assist re-aims every tick): real tracking has both, coupling and timing artifacts do not. |
+| Aim/Smooth | Aim assist and aim lock through reaction latency. *Lock verdict (0.6.0):* a near-complete, highly significant same-tick response (R0 >= 0.8, t >= 10, R0 + R1 >= 0.8) needs no lag-4 response, because a lock leaves nothing to correct 200 ms later (legit players at most R0 0.66 with t 4; the aim-lock bot 0.89-0.98 with t 13-18). Otherwise: the immediate (lag-0) rotation response to target motion. Humans have ~150–250 ms of visuomotor delay; an assist responds in the same tick. A second verdict uses the response within 50 ms (lag 0 + lag 1), because latency smears an assist's response by about a tick. Both verdicts need a positive response at 200 ms too, and the lag-0 verdict a response that persists into lag 1 (an assist re-aims every tick): real tracking has both, coupling and timing artifacts do not. |
 | Aim/Reaction *(experimental, off by default)* | Event-locked dead time: after the target reverses its strafe, a hand's rotation speed is unchanged for 2 ticks (visuomotor delay); an assist that re-aims every tick has already responded, however low its gain. Found with Wurst's AimAssist on a real client; too few clean reversals per minute yet to alert. |
 | Aim/Snap | Silent aim in both alignments: a large rotation into the attack that snaps straight back, with an accuracy spike or a GCD break. |
 | Aim/Sensitivity, Aim/Linear | Rotations off the recovered mouse-sensitivity grid; zero-pitch sweeps and constant steps. |
@@ -41,6 +43,18 @@ Augur 0.3.0 registers 69 checks per player. Thresholds live in `anticheat/src/ma
 | HotbarMacro/Interact | The same round trip around placements or item use (AutoAnchor, place macros). |
 | AutoCrystal/Timing | End crystals broken within ≤1 tick of becoming visible, 10 of 12 times, with almost no miss-swings. |
 | UseRotation/Mismatch, /Snap | USE_ITEM carries the client's rotation in 1.21 and must equal the tick's rotation (silent AutoPot). Pitch snaps into an item use and straight back. |
+
+**Randomized probes** *(0.6.0, see [research/beyond-simulation.md](research/beyond-simulation.md))*
+
+The server runs small experiments a legitimate client cannot influence. A fair coin chosen from a
+cryptographic seed decides each stimulus, so for a human the response is independent of the coin
+whatever the player's skill, latency or habits, and a betting martingale with Ville's inequality
+bounds the probability of ever alerting by alpha (10^-6). No calibration data enters that bound.
+
+| check | what it catches |
+|---|---|
+| Probe/Aim | Aim that follows the client's world state: kill aura, aimbot, aim lock, smoothed aura rotations. In the packets sent to a fighting player, its opponent is shifted sideways by +-1.2 degrees (a fresh coin every 4-7 ticks); nobody else's view and nothing on the server changes. The rotation in the two ticks right after the client could first have processed a shift, against the bearing to the unshifted rendered opponent, has to follow the coin. Those ticks end within ~100 ms of the first frame that could show the shift, before any hand responds. By default (`mode: suspects`) it only probes players another aim or combat-automation check (Aim/*, AutoClicker, TriggerBot, MultiAura, NoSwing) has alerted on, for five minutes: it confirms with a bound the others do not have. `mode: always` probes every fight. |
+| Probe/Ore | X-ray and mining toward known hidden ores (Baritone-style). Hidden decoys (random rock blocks whose six neighbours are opaque) are kept around each player; a coin sends 10% of them to the client as diamond ore or ancient debris, the rest stay on the server as a placebo. A player who sees only visible faces reaches sent and shadow decoys alike (10% sent, exactly); a sent decoy turns back into rock the moment the player digs next to it. A likelihood-ratio CUSUM flags a player who keeps reaching the sent ones; a legitimate miner reaches on average a million decoys before a false alarm. |
 
 **Packets and transactions**
 

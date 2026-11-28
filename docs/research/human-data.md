@@ -213,6 +213,30 @@ repository has no license file, so the data is downloaded, never committed).
   their own combat data, but publish none of it (grimml's models are under a license that forbids
   reuse).
 
+## Round 6: keys and turns (Augur 0.6.0)
+
+The VPT recordings also hold the keys of every tick, which made them the calibration set for the
+experimental Input/MoveFix (movement correction, [beyond-simulation.md](beyond-simulation.md)).
+
+- **Keys follow fast turns.** A key change counts as *compensating* when the key direction moved
+  against the turn of the same tick. Over 14.7 h it was 49% in ticks that turned 1-10 degrees,
+  but 61-78% above 15 degrees: people look around while walking and press the key that keeps them
+  on course. The rate of key changes rises with the turn too (2% of slow ticks, 10-18% of fast
+  ones). One building session reached 72% compensating even in slow ticks. A test on the sign of
+  key steps would have flagged real players.
+- **Humans keep their keys.** Where the world direction a player had been keeping (eight ticks)
+  and the yaw of the tick called for a different key combination, players switched to it at 5%
+  of such ticks (at most 17% in a session); a CUSUM of 0.7 against 0.25 peaked at 3.5 of 13.8.
+- **Flicker** (a one-sector key step and straight back on the next tick, both against the turn):
+  once in 14.7 hours.
+
+Sources searched again this round, none usable: PLAICraft (10,000 h of multiplayer Minecraft with
+millisecond keyboard and mouse events; its public S3 bucket no longer exists), the 2026
+"Cheating in Multiplayer Online Games" dataset (an Unreal Engine shooter, not Minecraft), and the
+open-source ML anticheats (LumoAiDetector, MKAC, MX, AIAClient, mc-behavioral-cheat-detection),
+which publish models or collection tools but no player data. The randomized probes were built
+because of this gap: their false-positive bound needs no human data at all.
+
 ## What is still uncalibrated
 
 These checks have only seen bots and need real PvP players (enable `telemetry.enabled: true`):

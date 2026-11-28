@@ -3,6 +3,73 @@
 How Augur got built, round by round: what was tried, what broke, and what the numbers said. The
 [changelog](../CHANGELOG.md) lists the changes; this file explains them.
 
+## Round 6: 2026-11-28, "better than simulation" (v0.6.0)
+
+**Goal.** Some clients already get past Grim's simulation and others like it: find a method that
+is better than simulation, keep expanding Augur, and keep looking for real player and PvP data.
+
+**Why simulation can be bypassed.** A prediction engine proves that *some* legal input explains a
+movement. A cheat can ride whatever tolerance it allows, choose the most favourable reading
+wherever the server is uncertain, cheat with perfectly legal inputs (silent rotations with
+movement correction), or cheat with information (kill aura, X-ray), which leaves no movement
+anomaly at all. The second class Augur's engine already closes; the other three need different
+evidence ([research/beyond-simulation.md](research/beyond-simulation.md)).
+
+**Randomized probes.** The idea that carried the round: instead of watching and comparing with
+humans (which needs human data that does not exist for PvP), run an experiment. A cryptographic
+coin decides a small stimulus the client cannot tell from normal play; for a human the response
+is independent of the coin, so a betting martingale bounds the probability of ever alerting by
+alpha, whatever the player does. Probe/Aim shifts the opponent sideways by ±1.2° in one player's
+packets; Probe/Ore keeps hidden decoy ores, 10% of them sent and 90% kept on the server as a
+placebo. Most of the round went into making them *detect* without touching that bound:
+- the window first opened on the ping before the shift, up to 50 ms before the shift arrived; an
+  extra ping right behind each shifted packet now pins it;
+- the response is measured against the opponent's *unshifted* rendered position (the client's
+  interpolation is linear, so the probe's share of every view is tracked exactly), with the
+  estimator chosen per player from earlier probes only;
+- the probe broke Aim/Smooth on the first try: its sharp shifts are followed within a tick, which
+  removed the lag-1 persistence Aim/Smooth requires. Passive aim statistics now regress on the
+  unshifted view;
+- a 4-minute A/B run with probes on and off gave the same reach distribution over 2,600+ legit
+  hits each; Reach and Hitbox still also accept the unshifted view while a shift is active;
+- decoys passed on the way count for the player, so in a small built block of stone they swamped
+  the signal; decoy density now follows each column's hidden rock, and only digs that open a
+  decoy's face count (a head-on rule was tried and dropped: it rejected the X-ray's own approach).
+
+**Real clients.** Baritone 1.11.3's `#mine` (it walks to every ore it knows from the loaded chunks,
+hidden ones included) was caught by Probe/Ore after 2.8 minutes of mining; Baritone with
+`legitMine` stayed clean. Meteor KillAura was caught by Probe/Aim after 169 probes. Wurst's
+low-gain AimAssist was not separated, as expected. Every legit real client went through roughly a
+thousand probes or more without an alert.
+
+**Input forensics that did not work.** Movement correction re-chooses the keys every tick relative
+to the sent yaw, which is what lets silent auras pass a prediction engine. Real players (VPT) do
+change keys in step with fast turns (61-78% "against the turn" above 15° per tick), so a sign
+test would have flagged them; a sharper re-chosen-key test is safe on them (5%, worst session
+17%), but neither separated a movement-correction client whose camera follows the same target as
+its silent rotation. The keys follow the camera, which the server never sees. Input/MoveFix ships
+experimental and off; such a client is caught through its rotations.
+
+**The last envelope.** Simulation/Drift sums sub-threshold residuals that point the way the player
+gains; tolerance-riding speed and glide bots (+0.0025 blocks per tick, under the 0.003 threshold)
+are caught in 2-11 s.
+
+**Data.** PLAICraft's public bucket is gone, the 2026 cheating dataset is an Unreal shooter, and
+the ML anticheats publish no data. VPT's per-tick keys calibrated the key analysis.
+
+**What the full runs said.** With every fight probed, legit opponents picked up rare Reach/A and
+WallHit alerts (4 and 2 in 216 sessions per seed): a probe must not make another check wrong, so
+Probe/Aim now only probes players another aim or combat check alerted on, and Reach, Hitbox and
+WallHit take one shift of margin while it does. The new `aimlock` bot exposed a gap in Aim/Smooth
+(a lock leaves nothing to correct 200 ms later, which Aim/Smooth required); a lock verdict closed
+it.
+
+**Numbers.** Bot harness with the shipped defaults: 132/132 cheat sessions caught on both seeds
+(a first), 128 within 30 s; legit 0/216 on seed 1337 and 3/216 on seed 9001 (none probed: a world
+desync, a push from the collide-speed cheater, one Aim/Smooth verdict the probe then refused to
+confirm). Real clients: Baritone `#mine` and Meteor KillAura caught by the probes, 0 of 6 legit
+clients alerted. The gate still fails on time (`aimassist`, `tickbase`).
+
 ## Round 5: 2026-11-28, "simulation, real PvP, recording" (v0.5.0)
 
 **Goal.** Keep extending the simulation (the user pointed at Grim's simulation-based detections),

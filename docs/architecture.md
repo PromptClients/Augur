@@ -168,4 +168,32 @@ the reported position every tick, so one unexplained tick never cascades. The ve
 of an unexplained tick is an estimate, so small offsets in the three ticks after a violation count
 as weak evidence (at most 0.25 VL each).
 
+## Probes (since 0.6.0)
+
+The engine proves that *some* legal input explains a movement. That cannot separate a cheat that
+moves legally but decides with information or timing no human has (kill aura, X-ray), and a cheat
+can ride whatever tolerance or uncertainty the engine has to accept. The probes in
+`dev.augur.probe` add randomized experiments
+([research/beyond-simulation.md](research/beyond-simulation.md)):
+
+- **`AimProbe`** (outbound, per viewer; by default only for viewers another aim or combat check
+  has alerted on): rewrites the relative-move and teleport packets of the viewer's combat opponent so the client renders it shifted sideways by a fresh random sign every
+  4-7 ticks. Offsets are multiples of 1/4096, so relative moves stay exact on the client's grid.
+  `TrackedEntity` records the offset with every snapshot and interpolates it alongside the
+  position, so it knows both the rendered view and the view without the probe (interpolation is
+  linear). Each coin is logged with the last transaction sent before the modified packet.
+- **`ProbeAim`** arms a coin at the later of its transaction answer and its send time; the next two
+  movement packets are the window. It scores the rotation against the unshifted bearing and feeds
+  a betting martingale (`util/BettingMartingale`).
+- **`OreProbe`** maintains decoys in Augur's replica of the client's world every 40 ticks for the
+  chunks around the player, sends the chosen 10% as block changes (which pass through Augur's own
+  outbound handler like any server change), turns them back on a dig start within one block or
+  when a server change would expose them (deferred to the next movement packet when it happens
+  inside the outbound handler), and drops them with their chunk.
+- **`ProbeOre`** scores every reached decoy with a likelihood-ratio CUSUM.
+
+Two checks read the engine's output beyond the offset: **Simulation/Drift** (the direction of
+sub-threshold residuals) and **Input/MoveFix** (the recovered keys against the same tick's
+rotation).
+
 See also: [checks](checks.md), [harness](harness.md), [limitations](limitations.md).

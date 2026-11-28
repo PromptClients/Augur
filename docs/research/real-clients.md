@@ -189,6 +189,44 @@ pattern):
 All four legit opponents stayed clean. Both Jesus modes were invisible to Augur before 0.5.0,
 because every tick in water was exempt.
 
+## Round 6: the probes against real clients
+
+Round 6 (0.6.0) added randomized probes ([beyond-simulation.md](beyond-simulation.md)). Their
+false-positive bound needs no calibration, but whether they *catch* anything had to be shown on
+real clients, and whether they disturb anything on real legit clients too.
+
+**X-ray mining: Baritone 1.11.3.** Baritone's `#mine <ore>` walks to every ore it knows from the
+loaded chunks, including ones behind rock: to a server that is X-ray mining. The official
+release jar (SHA-256 checked against the digest GitHub publishes) ran in two real clients in a
+49 x 40 x 49 block of deepslate with 30 real diamond ores, one with default settings and one with
+`legitMine true` (it only mines ores it has seen), commands sent two minutes after joining so the
+rock existed first.
+
+| client | result | Probe/Ore |
+|---|---|---|
+| Baritone `#mine deepslate_diamond_ore` | **caught** after 2.8 minutes of mining | 8 sent decoys reached and 1 shadow (base rate: 10% sent), log-ratio 14.5 of 13.8; again later at 10 sent, 4 shadow |
+| Baritone with `legitMine` | clean | no decoy reached |
+
+The first attempts taught the probe two things. Decoys passed on the way count *for* the player,
+so in a small built block of stone (ten times as dense as natural terrain per rock block) the
+incidental shadows swamped the signal; decoy density now follows each column's hidden rock. And
+only a dig that opens one of a decoy's faces exposes it (an edge or corner neighbour does not), so
+only those trigger the turn-back and count.
+
+**Aim: real kill auras.** Each cheat client fought a legit real-client opponent (the `fight`
+mode, 150-250 ms visuomotor delay) for six minutes.
+
+| client | Probe/Aim | other checks |
+|---|---|---|
+| Meteor 0.5.8 KillAura | **caught**: first alert after 169 probes (about 40 s of probing), then twice more; response gain 0.30 shifts | Reach/A (14.5 s), Aim/Sensitivity, Simulation/Offset (its silent rotations have no movement correction) |
+| Wurst 7.51.2 AimAssist | not separated: gain 0.08 +- 0.08 over 1,200 probes | (the 15%-per-tick mouse-level assist barely moves within the probe window) |
+| Wurst KillauraLegit | not tested: it sent no attack in this run (round 4: caught in 9.4 s) | - |
+
+**Legit real clients under the probes.** Every legit real client stayed below the alert line:
+the two duel clients of the mining runs went through 920-1,560 probes each, the three opponents
+above through 1,040-1,340, all with negative log-wealth, and no legit real client alerted on any
+check (0 of 6 across both runs).
+
 ## Limits
 
 - The legit real clients are driven by a model (the `fight` and `wander` modes) or by recorded

@@ -4,8 +4,10 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 
 | category | module | how Augur sees it | status |
 |---|---|---|---|
-| Combat | KillAura, MultiAura | MultiAura/Targets, NoSwing/Attack, PacketOrder/Post, Hitbox/Aim, Aim/*, Reach/A | H, R (Killaura 0.9 s, KillauraLegit 9.4 s), M (4.8 s), D (Aim/Sensitivity: 61 of 75 2016 aura clips) |
+| Combat | KillAura, MultiAura | MultiAura/Targets, NoSwing/Attack, PacketOrder/Post, Hitbox/Aim, Aim/*, Reach/A, Probe/Aim (aim that follows the probe's random shifts) | H, R (Killaura 0.9 s, KillauraLegit 9.4 s), M (4.8 s), D (Aim/Sensitivity: 61 of 75 2016 aura clips) |
 | | Silent aim, AimBot | Aim/Snap, Aim/Sensitivity, Hitbox/Aim | H |
+| | Aim lock / rotation-smoothed aura (aims from the client's world state) | Aim/Smooth (lock verdict since 0.6.0), Probe/Aim (confirms, minutes) | H (`aimlock`: Aim/Smooth 16.7-17.9 s; Probe/Aim 224 s with every fight probed), M (Meteor KillAura: Probe/Aim after 169 probes) |
+| | Silent rotations with movement correction ("MoveFix") | Aim/Smooth, Probe/Aim on the rotations; Input/MoveFix (experimental, off) on the keys | H (`movefix`: Aim/Smooth 16.6-18.1 s, Probe/Aim 230 s with every fight probed) |
 | | AimAssist | Aim/Smooth (reaction latency), AutoClicker; experimental Aim/Reaction | H (bot assists); – for Wurst's low-gain mouse assist |
 | | TriggerBot | TriggerBot/Latency | H, R (27.9 s) |
 | | Reach, Hitbox expansion | Reach/A, Hitbox/Aim | H, R (0.4 s) |
@@ -62,5 +64,9 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | Derp / SpinBot | BadPackets/Pitch, Aim/Sensitivity | D (2016 "derp" aura) |
 | | AntiHunger | Simulation/Offset (sprint spoof), GroundSpoof | U |
 | | Regen / FastHeal | server-authoritative since 1.9; packet-rate variants hit Timer | U |
-| | X-Ray, AutoMine (Baritone) | – (use Paper's anti-xray `engine-mode: 2`) | – |
+| | X-Ray, Baritone `#mine` (walks to ores it knows from loaded chunks) | Probe/Ore (placebo-controlled decoy ores; evidence builds over a mining session) | U, real Baritone 1.11.3 (caught after 2.8 minutes of mining; `legitMine` clean); harness `xray`: 40% sent against 10% in 4 minutes, not yet alerting |
 | | AntiBot | not a cheat to detect (it hides fake players from auras) | – |
+
+**Tolerance riding (0.6.0).** Speed and glide modes that stay below the engine's per-tick
+threshold ("inside the prediction's envelope"): Simulation/Drift, H (`tolerance_speed` 2.2-2.6 s,
+`tolerance_glide` 7.6-11.4 s).

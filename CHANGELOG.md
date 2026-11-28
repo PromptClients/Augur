@@ -4,6 +4,55 @@ All notable changes to Augur. Format: [Keep a Changelog](https://keepachangelog.
 Each release lists the harness results it was validated with. The full scorecards are in
 [docs/results.md](docs/results.md), and the story of each round is in [docs/devlog.md](docs/devlog.md).
 
+## [0.6.0] - 2026-11-28: beyond simulation (randomized probes)
+
+Validated: bot harness 132/132 cheat sessions caught on both seeds (128 within 30 s), 0/216 legit sessions flagged on seed 1337 and 3/216 on seed 9001 (three opponents, none probed: a bot-side world desync, a push from the collide-speed cheater, and an Aim/Smooth verdict Probe/Aim then refused to confirm); the gate still fails on time (`aimassist` 37-51 s, `tickbase` 31-34 s once per seed). Probe sessions (4 minutes, every fight probed): Probe/Aim caught the `aimlock` and `movefix` bots at 224 s and 230 s, and no legit bot or opponent; a 4-minute A/B run with probes on and off gave the same reach distribution over 2,600+ legit hits each. Real clients: Baritone 1.11.3 `#mine` caught by Probe/Ore after 2.8 minutes of mining (`legitMine` control clean); Meteor KillAura caught by Probe/Aim after 169 probes; Wurst's low-gain AimAssist not separated; 0 of 6 legit real clients alerted, each through roughly 1,000-1,500 probes. See docs/results.md and docs/research/beyond-simulation.md.
+
+### Added
+- **Randomized probes** (`dev.augur.probe`): small experiments whose outcome a legitimate client
+  cannot influence, scored by anytime-valid sequential tests whose false-positive bound comes from
+  the randomization itself (`util/BettingMartingale`, Ville's inequality; Lorden's bound for the
+  CUSUM), not from calibration data.
+  - **Probe/Aim**: shifts a fighting player's opponent sideways by ±1.2° in that player's packets
+    (a fresh cryptographic coin every 4-7 ticks, a ping right behind each shifted packet), and tests
+    whether the rotation in the next two ticks follows the coin, against the bearing to the
+    *unshifted* rendered opponent (the probe's share of the client's interpolated view is tracked
+    exactly). Alpha 1e-6 per session. Default `mode: suspects`: only players another aim or combat
+    check alerted on (five minutes); `mode: always` probes every fight.
+  - **Probe/Ore**: hidden decoy ores around each player (rock whose six faces are covered), 10% sent
+    to the client as diamond ore or ancient debris, 90% kept on the server as a placebo; sent decoys
+    turn back into rock before a dig can expose them. A player who sees only visible faces reaches
+    sent ones at exactly 10%; X-ray and Baritone-style mining head for them. Decoy density follows
+    each column's hidden rock.
+- **Simulation/Drift**: a one-sided CUSUM of sub-threshold residuals along the horizontal motion and
+  upwards while airborne, against tolerance riding ("inside the prediction's envelope" speed and
+  glide). The `tolerance_speed` and `tolerance_glide` bots (+0.0025 blocks per tick) are caught in
+  2-3 s and 7-10 s.
+- **Input/MoveFix** *(experimental, off)*: re-chosen keys of movement correction, calibrated on 14.7 h
+  of real players' keys (VPT); see the research note for why it cannot separate a client whose
+  camera tracks the same target as its silent rotation.
+- **Aim/Smooth lock verdict**: a near-complete, highly significant same-tick response needs no
+  200 ms response (an aim lock leaves nothing to correct).
+- Harness: profiles `aimlock`, `movefix`, `tolerance_speed`, `tolerance_glide` in the gate; probe
+  sessions `legit_miner`, `xray` (a block of deepslate with real ores); `AUGUR_NO_PROBES=1` (A/B) and
+  `AUGUR_PROBE_ALWAYS=1`; a `mine` arena and per-client extra commands for real clients; Baritone in
+  `client/build_thirdparty.py` (official release, SHA-256 checked); `thirdparty/baritone-mine.json`,
+  `thirdparty/probe-combat.json`.
+- Unit tests: `ProbeTest` (the martingale's null control with arbitrary dependent magnitudes; the
+  aim probe in a simulated client loop at one-way latencies of 1-3 ticks: aimbot and smoothed aim
+  caught, delayed and random aim never flagged over 30,000 ticks; decoys: strip mining at the base
+  rate, X-ray caught; Drift; MoveFix).
+
+### Changed
+- Probe/Aim probes by default only players another aim or combat check has alerted on: probing
+  every fight gave rare legit Reach/A and WallHit alerts in the full runs (grazing view rays are
+  sensitive to sideways shifts).
+- Aim/Smooth and Aim/Reaction regress on the target's unshifted view; TriggerBot, Aim/Snap,
+  Reach, Hitbox and WallHit keep the view the client was given (with the unshifted views and one
+  shift of margin while a probe is active).
+- Timer/Balance ignores the probe's extra pings.
+- The block table records which states occlude (`OPAQUE`) and which rock a decoy ore may replace.
+
 ## [0.5.0] - 2026-11-28: water and lava, real PvP data, a gameplay recorder
 
 Validated: bot harness 0/204 legit sessions flagged on seed 1337 and 1/204 on seed 9001 (a bot-side world desync, as in 0.3.0); 118/120 and 120/120 cheat sessions caught, 112 and 115 within 30 s (the gate still fails on `aimassist`'s 37-56 s and two `tickbase` misses). The new water profiles are caught in 1-12 s. Real vanilla clients: 0 of 18 legit clients alerted in the final runs (duel, crowd, replays of recorded players, wanderers, swimmers in still and flowing water and lava). Real PvP (HALData, 1.8, 2016): 0 of 53 legit

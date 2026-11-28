@@ -64,9 +64,21 @@ Flags: `--duration 60`, `--latencies 50,120,200`, `--profiles legit,speed,...`, 
 
 ## Profiles
 
-54 profiles run in the default gate: 38 from rounds 1-2, 13 of the 14 added in round 3, and 3
-added in round 5. `clicker_lognormal` and `jumpreset` only run on request (`--profiles`): Augur
-does not separate them reliably.
+58 profiles run in the default gate: 38 from rounds 1-2, 13 of the 14 added in round 3, 3 added
+in round 5 and 4 in round 6. `clicker_lognormal` and `jumpreset` only run on request
+(`--profiles`): Augur does not separate them reliably. `legit_miner` and `xray` are *probe
+sessions*: the randomized probes collect evidence over minutes, so they run on their own with a
+longer duration (`--profiles legit,aimlock,aimassist_strong,movefix,legit_miner,xray --duration
+240`). `AUGUR_NO_PROBES=1` runs any scenario with the probes off, for A/B comparisons.
+
+| round-6 profile | technique | expected detection |
+|---|---|---|
+| `aimlock` | the camera follows the target as this client renders it, 90% of the error per tick, through the mouse pipeline | Aim/Smooth, Probe/Aim |
+| `movefix` | silent aura: server rotations at the target with rotation noise, keys re-chosen every tick relative to them (movement correction) | Aim/Smooth, Probe/Aim (Input/MoveFix is experimental) |
+| `tolerance_speed` | +0.0025 blocks per tick along the motion, below the engine threshold | Simulation/Drift |
+| `tolerance_glide` | +0.0025 blocks per tick upwards while falling | Simulation/Drift |
+| `legit_miner` (probe session) | strip-mines a 41 x 20 x 29 block of deepslate with twelve real diamond ores | none |
+| `xray` (probe session) | tunnels to the diamond ores its world shows, decoys included | Probe/Ore |
 
 | round-5 profile | technique | expected detection |
 |---|---|---|

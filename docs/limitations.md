@@ -45,6 +45,38 @@
   backlog is included), after median smoothing, and skips the first 60 movement packets after a
   join or teleport. Connections with large one-way jitter that RTT
   doesn't reveal (asymmetric Wi-Fi or mobile links) need calibration from telemetry.
+- **The probes change what players see, slightly.** Probe/Aim draws a fighting player's opponent
+  up to 1.2 degrees to one side (0.03-0.15 blocks), with a new random side every 4-7 ticks; the
+  client's 3-tick interpolation smooths each shift. Hits register as they always do (the client
+  picks the entity it sees; the server checks distance only). **It interacts with Reach.** With
+  every fight probed, the 0.6.0 full runs had 4 and 2 legit Reach/A or WallHit alerts in 216
+  legit sessions per seed (earlier rounds: none from Reach in about 1,600 sessions): grazing view
+  rays are sensitive to sideways shifts, and the bots' views and Augur's interpolation bounds
+  disagreed by more than a shift a few times. Probe/Aim therefore only probes players another
+  aim or combat check has alerted on (`mode: suspects`, the default), and while a player is
+  probed, Reach, Hitbox and WallHit also accept the unshifted views plus one shift of margin
+  sideways (up to 0.15 blocks of leniency, for probed players only). `mode: always` probes every
+  fight, for testing or for servers that accept that trade. Probe/Ore sends hidden ores that are turned back
+  into rock the moment a player digs next to them; an instantly broken neighbour (Efficiency V
+  with Haste II on stone) can show one for a round trip. Turn either probe off with
+  `probe-aim.enabled` / `probe-ore.enabled`, or lower `amplitude-degrees`.
+- **What the probes' bound assumes.** Probe/Aim: no legitimate client turns the camera in response
+  to another entity's rendered position within ~100 ms (two client ticks after it could first have
+  processed the shift), and window ticks are consecutive client ticks (a packet that arrives late
+  only counts if the client was moving, so it sent a packet every tick). Probe/Ore: a legitimate
+  client cannot see a block whose six faces are covered (spectators and players whose camera is
+  inside a block are not probed or would see through rock). Mods that render hidden blocks (cave
+  finders, some minimap cave modes) are X-ray to Probe/Ore.
+- **Probe/Aim needs aim that responds within the window.** Kill auras, aimbots and aim locks
+  follow the shift at once; a rotation-smoothed aura (half the error per tick) takes a few
+  thousand probes; a 15%-per-tick mouse-level assist (Wurst's AimAssist) barely moves within
+  100 ms and stays with the passive Aim/Reaction. A client that waits more than ~100 ms before
+  reacting to its own world state is not separated, and gives up most of what aim assistance is for.
+- **Movement correction is not detected by default.** Input/MoveFix (experimental, off) separates
+  re-chosen keys only when the silent rotation moves independently of the camera; a client whose
+  camera follows the same target is not separated by its keys (its rotations still are, by
+  Aim/Smooth and Probe/Aim). Its null rate was calibrated on survival players; PvP players
+  strafing around a target were not in that data.
 - **The engine's tolerance is set for the bots.** Vanilla clients match the simulator to about
   1e-9; prismarine physics (Math.sin, pre-1.21 collision) to about 1e-5. The default threshold
   (0.003 blocks) leaves margin for that. The engine also accepts the pre-1.21 collision and step-up
