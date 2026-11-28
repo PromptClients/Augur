@@ -1,17 +1,17 @@
 # Coverage of common cheat modules
 
-Status: **H** = caught by a harness cheat bot (with a matching legit bot kept clean), **R** = also caught as a real Wurst module on a real client ([research/real-clients.md](research/real-clients.md)), **U** = covered by unit tests or by a check whose mechanism the harness exercises in another form, **–** = not detected (see [limitations](limitations.md)). The per-technique view of the open-source clients' bypass modes is in [research/open-source-clients.md](research/open-source-clients.md).
+Status: **H** = caught by a harness cheat bot (with a matching legit bot kept clean), **R** = also caught as a real Wurst module on a real client, **M** = caught as a real Meteor module on a real client ([research/real-clients.md](research/real-clients.md)), **D** = caught in recorded 2016 cheat-client data (HALData, [research/human-data.md](research/human-data.md)), **U** = covered by unit tests or by a check whose mechanism the harness exercises in another form, **–** = not detected (see [limitations](limitations.md)). The per-technique view of the open-source clients' bypass modes is in [research/open-source-clients.md](research/open-source-clients.md).
 
 | category | module | how Augur sees it | status |
 |---|---|---|---|
-| Combat | KillAura, MultiAura | MultiAura/Targets, NoSwing/Attack, PacketOrder/Post, Hitbox/Aim, Aim/*, Reach/A | H, R (Killaura 0.9 s, KillauraLegit 9.4 s) |
+| Combat | KillAura, MultiAura | MultiAura/Targets, NoSwing/Attack, PacketOrder/Post, Hitbox/Aim, Aim/*, Reach/A | H, R (Killaura 0.9 s, KillauraLegit 9.4 s), M (4.8 s), D (Aim/Sensitivity: 61 of 75 2016 aura clips) |
 | | Silent aim, AimBot | Aim/Snap, Aim/Sensitivity, Hitbox/Aim | H |
 | | AimAssist | Aim/Smooth (reaction latency), AutoClicker; experimental Aim/Reaction | H (bot assists); – for Wurst's low-gain mouse assist |
 | | TriggerBot | TriggerBot/Latency | H, R (27.9 s) |
 | | Reach, Hitbox expansion | Reach/A, Hitbox/Aim | H, R (0.4 s) |
-| | AutoClicker | AutoClicker/Distribution | H (uniform-random clickers) |
+| | AutoClicker | AutoClicker/Distribution, PacketOrder/Post (clicks sent after the movement packet) | H (uniform-random clickers), M (12.2 s) |
 | | "Human" log-normal click timing (i.i.d. intervals, σ 0.45) | – (not separated reliably; see limitations) | – |
-| | Criticals | Simulation/Offset (`criticals`), GroundSpoof/NoGround | H (criticals_packet), R (10.3 s) |
+| | Criticals | Simulation/Offset (`criticals`), GroundSpoof/NoGround | H (criticals_packet), R (10.3 s), M (12.7 s) |
 | | KeepSprint | KeepSprint/Slowdown | H |
 | | SprintReset / W-Tap / SuperKnockback (packet) | SprintReset/Order | H |
 | | Backtrack / fake lag | Backtrack/Stale, Reach/A | H |
@@ -34,15 +34,17 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | Scaffold, SafeWalk | Place/Rotation, Place/Face, Simulation/Offset | H (scaffold) |
 | | AutoFish | AutoFish/Reaction | U |
 | | AutoTool, AutoEat | – (humans do the same, just slower) | – |
-| Movement | Velocity / AntiKB | Velocity/Horizontal, Simulation (`velocity`) | H, R (AntiKnockback 8.7 s) |
+| Movement | Velocity / AntiKB | Velocity/Horizontal, Simulation (`velocity`) | H, R (AntiKnockback 8.7 s), M (11.7 s) |
 | | Velocity "dig" / duplicate-exempt modes | Dig/Sequence, BadPackets/DuplicateRotation, Velocity | H (velocity_dig) |
 | | Speed "collide" (boost near entities) | Simulation/Offset (exact entity push) | H (collidespeed; legit_crowd clean) |
 | | JumpReset | Velocity/JumpReset (supporting signal) | H (off the default list) |
-| | Fly, Speed, Bhop, Strafe, Y-Port, LongJump, HighJump, Step, ReverseStep, Spider, FastLadder, IceSpeed, AntiLevitation | Simulation/Offset | H (speed, fly) / U; R: Flight 0.9 s, HighJump 0.8 s, Glide 1.2 s, BunnyHop 4.7 s, SpeedHack 5.2 s, Spider 18.9 s, Step (Simple) 42.8 s |
+| | Fly, Speed, Bhop, Strafe, Y-Port, LongJump, HighJump, Step, ReverseStep, Spider, FastLadder, IceSpeed, AntiLevitation | Simulation/Offset | H (speed, fly) / U; R: Flight 0.9 s, HighJump 0.8 s, Glide 1.2 s, BunnyHop 4.7 s, SpeedHack 5.2 s, Spider 18.9 s, Step (Simple) 42.8 s; M: Speed 0.8 s, Flight 0.7 s, Step (Spider not reached in 150 s) |
 | | AirJump | Fly/AirJump | U |
-| | NoFall | GroundSpoof/NoFall | H |
+| | NoFall | GroundSpoof/NoFall | H, M (14 s) |
 | | NoFall "status packet" landing | Simulation/Offset (`no-position`) | H (nofall_status; legit_fall clean) |
-| | Jesus (solid water) | Simulation/Offset (`jesus`), GroundSpoof/NoFall | H |
+| | Jesus (solid water) | Simulation/Offset (`jesus`), GroundSpoof/NoFall | H, M (Solid 18 s) |
+| | Jesus "bob" / dolphin modes, swim fly, water and lava speed | Simulation/Offset (fluid physics since 0.5.0) | H (waterspeed), M (Bob 11 s) |
+| | Velocity / AntiKB while in water | Simulation/Offset (`velocity`) | H (velocity_lake) |
 | | NoWeb | NoWeb/Stuck | H |
 | | NoWeb "dig" mode (START+ABORT+STOP on the web) | Dig/Sequence, NoWeb/Stuck | H (noweb_dig) |
 | | ElytraFly, ElytraBoost | Simulation/Offset (`elytra`) | H (elytrafly) / U (boost) |
@@ -57,7 +59,7 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | Freecam, GhostHand | Place/Rotation, Dig/Geometry, WallHit/Blocks | U |
 | | Nuker | Dig/Geometry, Dig/Sequence, FastBreak/Ticks | R (Nuker 4.2 s, SpeedNuker 0.4 s) |
 | | Crasher, PacketSpammer | BadPackets/Flood (+ optional kick), BadPackets/Position | U |
-| | Derp / SpinBot | BadPackets/Pitch, Aim/Sensitivity | U |
+| | Derp / SpinBot | BadPackets/Pitch, Aim/Sensitivity | D (2016 "derp" aura) |
 | | AntiHunger | Simulation/Offset (sprint spoof), GroundSpoof | U |
 | | Regen / FastHeal | server-authoritative since 1.9; packet-rate variants hit Timer | U |
 | | X-Ray, AutoMine (Baritone) | – (use Paper's anti-xray `engine-mode: 2`) | – |

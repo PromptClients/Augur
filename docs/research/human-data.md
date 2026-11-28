@@ -148,6 +148,54 @@ clients is still not caught, and is 3–5× more irregular than any recorded pla
 Reproduce: `test-harness/human-data/extract_mmd.py`, `fit_click_model.py`, and
 `HumanClickReplayTest` (`-Daugur.clickReplay=<dir>`).
 
+## Real PvP: FrozenOrb's HALData (round 5)
+
+Everything above is survival play. [HALData](https://github.com/FrozenOrb/HALData) (FrozenOrb,
+2016) is real PvP: 30-second clips recorded server-side on a 1.8 PvP server, with every movement
+packet's rotation change and every arm swing and attack with its arrival time. It is labelled:
+
+| folder | clips | what |
+|---|---|---|
+| `Vanilla` | 62 (53 with movement) | five legit players fighting, 25.3 min |
+| `Hacks` | 76 (75) | 2016 cheat clients by module: Huzuni, Wolfram, Wurst KillAura / Forcefield / Aimbot / Reach, a Python aura |
+| `UnidentifiedHacks` | 19 (18) | players caught cheating with unknown clients |
+| `Advantages` | 2 | an external autoclicker at 10 and 100 CPS |
+
+The clips hold rotation deltas but no positions and no target, so `HalReplayTest` replays them
+twice: the swings at the client tick they arrived in through AutoClicker, and the rotation stream
+(integrated from the deltas, every tick judged as combat) through the checks that need no target.
+1.8 sends the swing before its attack, which is not the 1.21 order NoSwing checks, so NoSwing is left
+out. Fetch: `test-harness/human-data/fetch_haldata.py` (pinned commit and content digest; the
+repository has no license file, so the data is downloaded, never committed).
+
+| | legit (Vanilla) | cheat clips (Hacks) | caught cheaters | autoclicker |
+|---|---|---|---|---|
+| clips with an alert | **0 of 53** | 61 of 75 (rotations), 22 (clicks) | 16 of 18 (rotations) | 1 of 2 |
+| what alerted | nothing | Aim/Sensitivity, AutoClicker (cps) | Aim/Sensitivity, BadPackets/Pitch | AutoClicker (100 CPS) |
+| sensitivity recovered | 100% (all five players at 0.5) | | | |
+| AutoClicker windows | 294, **0 consistent** | 860 | 53 | 167 |
+| window CPS p50 / p99 / max | 7.9 / 18.9 / 20.8 | 17.2 / 90.9 / 1000 | 9.6 / 50 / 50 | 125 / 167 / 200 |
+
+- **The sensitivity grid holds in real PvP.** Every legit player's deltas sat on the 0.15° grid of
+  sensitivity 0.5, the rotation checks raised nothing in 25 minutes of fights, and a 2016 aura's
+  server-side rotations break the grid in 61 of 75 clips. The 14 clips it missed are modules that
+  do not rotate (Forcefield hits without turning) or only move (Speed). Those need positions,
+  which the clips do not have.
+- **The 10 CPS autoclicker was not caught**, as expected: a 30-second clip has about 300 clicks
+  and AutoClicker needs 400 at a steady tempo. Its 100 CPS mode was caught at once.
+- **Real PvP clicking is not regular.** At the tick resolution Augur sees, the legit players'
+  50-click windows had an interval spread (CV) of 0.27–0.73 (5th–95th percentile, median 0.43),
+  and none was consistent. That is as irregular as the log-normal "human" clicker of public
+  clients (median CV 0.52 at 11–14 CPS, 0.50 at 8–11), and their lag-1 autocorrelation
+  (−0.40 to +0.37, median −0.07) overlaps the clicker's (−0.31 to +0.07). The survival recordings above
+  suggested the opposite (real hands 3–5× more regular). In real fights the clicks are jittery,
+  burst-y and interrupted, so **a "too irregular" check would flag real PvP players**, and the
+  log-normal clicker stays a documented limitation. Uniform autoclickers are still separated:
+  their lag-1 autocorrelation at tick resolution is −0.62 (alternating 1/2-tick intervals).
+- **The fastest legit window was 20.8 CPS**, just above `max-cps` (20). One such window is a 1.0
+  flag, two make an alert. No legit clip reached a second one, but 1.8-era jitter clicking is close
+  to the limit, so servers with butterfly or drag clickers should raise `autoclicker.max-cps`.
+
 ## Other sources checked
 
 - **BEACON** (28 players, 102 h of competitive Valorant with >500 Hz mouse and keyboard events and
@@ -158,13 +206,20 @@ Reproduce: `test-harness/human-data/extract_mmd.py`, `fit_click_model.py`, and
 - **LumoAiDetector** records labelled combat windows on a server but ships no data.
 - No public, labelled Minecraft autoclicker dataset was found; a "ReplayModCenter-Archive" of PvP
   replays suggested by a search summary does not exist.
+- **MCSR Ranked replays** (Hugging Face `Infatoshi/mcsr-speedrun-train`, 33 GB of `.rrf` files):
+  per-tick position and look of real competitive speedrunners, but in an undocumented binary
+  format, for 1.16.1, without combat between players. Not used.
+- **grimml**, **mc-behavioral-cheat-detection**, **SnowLeopard**: ML anticheat projects that record
+  their own combat data, but publish none of it (grimml's models are under a license that forbids
+  reuse).
 
 ## What is still uncalibrated
 
 These checks have only seen bots and need real PvP players (enable `telemetry.enabled: true`):
 
 - **Aim/Smooth** and **Aim/Reaction**: no public dataset pairs human rotations with target
-  positions. Real vanilla clients now play in the harness ([real-clients.md](real-clients.md)), but
+  positions (HALData has the rotations but not the targets). 0.5.0's recorder
+  ([recorder.md](../recorder.md)) lets a server collect exactly that from consenting players. Real vanilla clients now play in the harness ([real-clients.md](real-clients.md)), but
   driven by a model hand.
 - **TriggerBot**, **AutoCrystal/Timing**, **JumpReset**, **AutoFish**: human reaction times in
   combat. AutoClicker now rests on real click timing, but at survival tempo (see above);

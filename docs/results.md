@@ -4,8 +4,92 @@ Each run has three latency phases (50 / 120 / 200 ms RTT, ±20% jitter, through 
 In each phase, every gated subject profile plays 60 s in its own arena against an opponent: a
 legit fighter, or a passive player in the building, looting and elytra arenas. A cheat session
 counts as caught when one of the profile's expected checks alerts. A legit session (legit
-subjects plus every opponent) fails on *any* alert. In 0.3.0 that gives 114 cheat sessions and
-192 legit sessions per run (38 cheat and 13 legit profiles).
+subjects plus every opponent) fails on *any* alert. In 0.3.0 and 0.4.0 that gives 114 cheat
+sessions and 192 legit sessions per run (38 cheat and 13 legit profiles); 0.5.0 adds three water
+profiles (120 and 204).
+
+## 0.5.0 (2026-11-28)
+
+### Bot harness
+
+54 gated profiles (three new for water: `legit_lake`, `waterspeed`, `velocity_lake`), so 120 cheat
+sessions and 204 legit sessions per run.
+
+| seed | cheat sessions caught | within 30 s | time to flag | legit sessions flagged |
+|---|---|---|---|---|
+| 1337 | 118/120 | 112/120 | mean 9.1 s, max 57.7 s | **0/204** (115 sub-threshold violations) |
+| 9001 | 120/120 | 115/120 | mean 8.5 s, max 51.4 s | 1/204 (96 sub-threshold violations) |
+
+- **The water profiles** are caught in 1-12 s and their legit bots stay clean on both seeds:
+  `waterspeed` 1.0-2.0 s, `velocity_lake` 3.8-11.6 s, and `jesus` (now on the lake) 2.3-4.4 s.
+  0.4.0 missed `jesus` at 120 ms on both seeds.
+- **The false positive on seed 9001** is the opponent bot of `legit_timed` at 50 ms: from 4.8 s on
+  it stood 0.036 above a floor the server's world did not have and walked through a block face it
+  did have. That is the same bot-side world desync as 0.3.0's one false positive. No water was
+  involved, and the land simulation is unchanged.
+- **The gate does not pass**, as in 0.4.0: `aimassist` needs 37-56 s (AutoClicker's 400-click
+  stationarity), `tickbase` was missed twice (Timer/Balance rose to VL 1.1 and 2.2 of 3.0 at 50 and
+  200 ms on seed 1337; it banks only out of reach, so it depends on how the fight goes), and single
+  sessions of `aimassist_strong` (57.7 s, Aim/Smooth right at its cutoff) and `sprintreset`
+  (32.7 s) were slow.
+
+Time to first alert per profile, over both seeds and all three latencies:
+
+| profile | caught first by | time to flag (both seeds, all latencies) |
+|---|---|---|
+| reach | Velocity/Horizontal, Reach/A | 3.9–9.5 s |
+| aimassist | AutoClicker/Distribution | 37.2–56.0 s |
+| aimassist_strong | Aim/Smooth | 17.9–57.7 s |
+| silentaim | Aim/Snap, Aim/Sensitivity | 1.5–10.2 s |
+| speed | Simulation/Offset | 1.1–2.4 s |
+| fly | Simulation/Offset | 1.7–3.4 s |
+| nofall | GroundSpoof/NoFall | 1.0–2.6 s |
+| timer | Simulation/Offset, Timer/Clock | 17.4–25.8 s |
+| keepsprint | KeepSprint/Slowdown | 6.3–21.5 s |
+| killaura | NoSwing/Attack | 0.7–1.2 s |
+| silentaim2 | Aim/Snap | 1.0–3.1 s |
+| triggerbot | TriggerBot/Latency | 10.3–19.9 s |
+| backtrack | Reach/A, Backtrack/Stale | 5.3–15.6 s |
+| invmove | Inventory/Move, Inventory/Action | 1.2–2.6 s |
+| autototem | Inventory/Move, Inventory/Rotate | 15.3–27.8 s |
+| scaffold | Place/Rotation | 2.6–6.3 s |
+| surround | Place/Rotation | 1.5–2.3 s |
+| fastplace | Place/Rotation | 9.9–23.7 s |
+| fastbreak | FastBreak/Ticks | 11.8–28.4 s |
+| crystalaura | BadPackets/Entity, Reach/A | 7.0–11.9 s |
+| autoblock | AutoBlock/Shield | 2.3–4.8 s |
+| noweb | NoWeb/Stuck | 1.3–5.0 s |
+| jesus | Simulation/Offset | 2.3–4.4 s |
+| stealer | ChestStealer/Burst | 14.3–19.0 s |
+| sprintreset | SprintReset/Order | 7.5–32.7 s |
+| pingspoof | Reach/A, Hitbox/Aim | 2.1–12.7 s |
+| elytrafly | Simulation/Offset | 3.5–6.0 s |
+| collidespeed | Simulation/Offset | 2.0–10.7 s |
+| velocity_dig | BadPackets/DuplicateRotation | 2.2–4.0 s |
+| noslow_reuse | BadPackets/UseWhileUsing | 1.2–2.7 s |
+| noslow_switch | NoSlow/ItemUse, BadPackets/SlotBurst | 1.0–3.5 s |
+| nofall_status | Simulation/Offset | 15.1–21.1 s |
+| noweb_dig | NoWeb/Stuck, Dig/Geometry | 0.6–5.2 s |
+| rebreak | Dig/Sequence | 3.9–8.6 s |
+| elytra_spam | BadPackets/FallFlying | 0.2–0.4 s |
+| tickbase | Timer/Balance | 23.1–48.9 s (2 missed) |
+| invmove_swap | Inventory/Instant | 4.9–11.5 s |
+| criticals_packet | GroundSpoof/NoGround, Simulation/Offset | 0.8–1.8 s |
+| waterspeed | Simulation/Offset | 1.0–2.0 s |
+| velocity_lake | Simulation/Offset | 3.8–11.6 s |
+
+### Real clients
+
+- Legit (final runs, 6 clients each): duel + crowd, four replays of recorded players + two
+  wanderers, four swimmers + duel: **0 of 18** alerted. Eight clients overloaded the machine's
+  memory (the server fell 11 s behind; three Timer/Balance alerts at 1-2.5 s round trips).
+- Meteor 0.5.8: 10 of 11 modules caught (Spider not reached). Wurst results unchanged from 0.4.0.
+  See [research/real-clients.md](research/real-clients.md).
+
+### Real players
+
+- HALData (real 1.8 PvP): 0 of 53 legit clips alert; Aim/Sensitivity alerts on 61 of 75 cheat clips.
+  See [research/human-data.md](research/human-data.md).
 
 ## 0.4.0 (2026-11-27)
 

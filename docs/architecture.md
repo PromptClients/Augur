@@ -79,9 +79,7 @@ against it. The details matter at 1e-9 precision:
   `checkInsideBlocks` left behind (0.25/0.05/0.25, or 0.5/0.25/0.5 with Weaving; 0.8/0.75/0.8)
   scales the next move and zeroes the velocity;
 - **honey** wall slides (`HoneyBlock.doSlideMovement`) and its speed/jump factors;
-- **the exact fluid boundary**: physics only switch to fluid when the start-of-tick box (deflated
-  0.001) reaches a water or lava surface (own height, or full when the same fluid is above).
-  Standing next to or on top of water is simulated, so walking on water is caught;
+- **water and lava** (since 0.5.0), see [below](#fluids);
 - **pose**: `updatePlayerPose` forces a crouch (and its slowdown) under a low ceiling, and the
   0.6-high fall-flying pose applies from the tick after an elytra start until the tick after it ends;
 - **elytra**: the fall-flying branch of `travel` (pitch-scaled gravity, dive acceleration, lift,
@@ -89,6 +87,48 @@ against it. The details matter at 1e-9 precision:
   the previous tick using that tick's look, as `FireworkRocketEntity.tick` does after the player;
 - the vanilla client's tick structure: what happens before movement (attacks, the 0.6× sprint-hit
   slowdown, knockback) and what is sent after it.
+
+### Fluids
+
+Since 0.5.0 ticks that start in water or lava are predicted like any other (before, they were
+exempted, which left water speed, swim fly, knockback in water and bubbling Jesus modes open). The
+simulator follows the vanilla 1.21.1 tick order:
+
+1. **`Entity.baseTick`**: the fluid contact test of `updateMovementInFluid` (the box deflated
+   0.001, cells whose surface reaches its bottom, the surface being a full block when the same
+   fluid is above), the height above the box bottom, and the push: every touching cell's
+   `FlowingFluid.getFlow` (height differences to the four neighbours, the falling-water turn
+   downwards next to solid faces), scaled by the running height while it is below 0.4, averaged,
+   times 0.014 for water and 0.0023 (0.007 in ultrawarm dimensions) for lava, raised to 0.0045
+   for a resting entity. Then the eye test of the previous tick becomes `isSubmergedInWater`,
+   and `updateSwimming` decides swimming from the sprint flag, submersion and the feet cell.
+2. **`LocalPlayer.aiStep`**: holding sneak in water sinks by 0.04; a swimming or crawling pose
+   changes the sneak slowdown.
+3. **`LivingEntity.aiStep`**: negligible velocity, then a held jump swims up by 0.04 (water or
+   lava) unless the player stands in fluid no deeper than 0.4, where it is a normal jump.
+4. **`Player.travel`**: a swimmer's vertical velocity steers towards its look direction.
+5. **`LivingEntity.travel`**: in water 0.02 acceleration and 0.8 drag (0.9 sprinting, 0.96
+   with Dolphin's Grace, both blended towards land movement by Depth Strider's
+   `water_movement_efficiency`), `getFluidFallingAdjustedMovement` (gravity / 16, the -0.003
+   snap), the 0.3 jump out of water next to a free wall; in lava 0.5 drag and gravity / 4.
+6. **`Entity.move`** calls `LivingEntity.fall`, which re-runs the water check at the moved
+   position when the tick did not start in water: stepping or falling into water gets its push
+   in the same tick.
+
+The engine adds the client's hidden fluid state to its search: whether it was swimming (which
+also sets the 0.6-high pose), whether its eye was under water a tick ago, and the sprint flag at
+`baseTick`, each enumerated when uncertain. Uncertainty comes from exempt ticks, ties between
+hypotheses, and the server overwriting the client's own sprint and swimming flags with its
+entity metadata. A held jump is tried in mid-air (that is how one swims up). When equally good
+hypotheses leave different velocities (pressing into a wall triggers the 0.3 jump-out, not
+pressing does not), the other end state is kept and tried if the next tick fails. Ties in
+position prefer the ground state the client reports. Older clients behind a protocol translator
+have different fluid physics and stay exempt there (`simulation.fluid-physics`). Bubble columns
+are still exempt.
+
+Against real 1.21.1 clients every one of 554 water cells they swam through got the same surface
+height and flow vector as the client's own, and holding jump in still water settles at the 0.135
+blocks per tick the clients showed ([research/real-clients.md](research/real-clients.md)).
 
 `PredictionEngine` enumerates every hypothesis a legitimate client could have acted on:
 

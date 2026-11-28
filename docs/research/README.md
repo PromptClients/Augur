@@ -6,8 +6,8 @@ How Augur's detections were found, and against what.
 |---|---|
 | [open-source-clients.md](open-source-clients.md) | Every anticheat-bypass mode in LiquidBounce, Meteor, ThunderHack and FDPClient that targets Grim, tested against Augur: what it sends, whether it beat Augur 0.2.0, what catches it now. |
 | [vape.md](vape.md) | Static analysis of Vape V4 (launcher only, client downloaded after login) and Vape Lite (Themida-packed). Why neither yields server-side signatures. |
-| [human-data.md](human-data.md) | Recorded real players: 14.7 hours of VPT play in five tasks replayed through the rotation, placement and inventory checks, and 13 hours of real Minecraft click timing (40 players) that changed AutoClicker. |
-| [real-clients.md](real-clients.md) | Real vanilla 1.21.1 clients in the harness (headless, driven like a keyboard and mouse): seven false-positive classes the bots could not show, and real Wurst modules against Augur. |
+| [human-data.md](human-data.md) | Recorded real players: 14.7 hours of VPT play in five tasks replayed through the rotation, placement and inventory checks, 13 hours of real Minecraft click timing (40 players) that changed AutoClicker, and real 1.8 PvP with labelled 2016 cheat clients (HALData). |
+| [real-clients.md](real-clients.md) | Real vanilla 1.21.1 clients in the harness (headless, driven like a keyboard and mouse): seven false-positive classes the bots could not show, the water and lava model validated against swimming clients, and real Wurst and Meteor modules against Augur. |
 
 ## Ground rules
 
@@ -52,3 +52,6 @@ How Augur's detections were found, and against what.
 - **Exact entity pushing** instead of a tolerance.
 - **Verified position-less packets**: vanilla's 2e-4 send threshold is a constraint.
 - **Real-player replay** of recorded human input as a calibration step.
+- **Fluid physics checked cell by cell** against real clients' own surface heights and flow vectors.
+- **Hidden fluid state as hypotheses**: swimming, submersion and the sprint flag at baseTick enumerated where uncertain, including the server's overwrite of the client's own flags.
+- **An opt-in, anonymised gameplay recorder** whose recordings replay through any later build.

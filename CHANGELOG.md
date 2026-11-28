@@ -4,6 +4,65 @@ All notable changes to Augur. Format: [Keep a Changelog](https://keepachangelog.
 Each release lists the harness results it was validated with. The full scorecards are in
 [docs/results.md](docs/results.md), and the story of each round is in [docs/devlog.md](docs/devlog.md).
 
+## [0.5.0] - 2026-11-28: water and lava, real PvP data, a gameplay recorder
+
+Validated: bot harness 0/204 legit sessions flagged on seed 1337 and 1/204 on seed 9001 (a bot-side world desync, as in 0.3.0); 118/120 and 120/120 cheat sessions caught, 112 and 115 within 30 s (the gate still fails on `aimassist`'s 37-56 s and two `tickbase` misses). The new water profiles are caught in 1-12 s. Real vanilla clients: 0 of 18 legit clients alerted in the final runs (duel, crowd, replays of recorded players, wanderers, swimmers in still and flowing water and lava). Real PvP (HALData, 1.8, 2016): 0 of 53 legit
+clips alert; Aim/Sensitivity alerts on 61 of 75 cheat-client clips. Meteor Client 0.5.8 now runs
+headless: Jesus (Solid and Bob), Speed, Flight, NoFall, Step, KillAura, Velocity, Criticals and AutoClicker caught at default settings, Spider not reached in 150 s. See docs/results.md.
+
+### Added
+- **Water and lava physics in the prediction engine.** Ticks that start in a fluid were exempt
+  until now, which left water speed, swim fly, Jesus "bob" modes and knockback in water open. The
+  simulator now follows vanilla 1.21.1: the fluid contact test, flow and push of
+  `updateMovementInFluid` (every cell's `FlowingFluid.getFlow`), eye submersion and swimming,
+  sinking while sneaking, the swim-up and shallow-jump rules, swim steering, the water branch of
+  `travel` (0.8 / 0.9 / Dolphin's Grace drag, Depth Strider's `water_movement_efficiency`, gravity
+  / 16, the 0.3 jump out next to a wall), the lava branch, and the water check `LivingEntity.fall`
+  runs inside `Entity.move`. The engine enumerates the client's hidden swimming, submersion and
+  sprint state where it is uncertain. Validated against real clients: all 554 water cells they swam
+  through got the client's own surface height and flow. `simulation.fluid-physics` (on); clients
+  older than 1.21 through ViaVersion stay exempt in fluids.
+- **Gameplay recorder** (`recorder:`, off by default): records what Augur's checks see for players
+  who opted in (`augur.record`, or `/augur record <player> start [label]`), anonymised (salted id,
+  shifted coordinates, no chat or names), and `RecordingReplayTest` re-runs recordings through the
+  current checks. Made for collecting real PvP from consenting players. See docs/recorder.md.
+- **Real PvP replay**: `HalReplayTest` and `human-data/fetch_haldata.py` (FrozenOrb's HALData:
+  30-second clips of real 1.8 PvP and of 2016 cheat clients).
+- Harness: profiles `legit_lake`, `waterspeed`, `velocity_lake` and a lake arena; the bots move
+  through fluids with a vanilla-fluid fork of their physics library
+  (`bots/lib/vanilla-physics.js`, MIT); `real_clients.py --scenario swim`, `--record`,
+  `--join-timeout`; the driver's `swim` mode and fluid-state trace; a headless compatibility shim
+  for Meteor Client (skips its STB font scan and icon atlas, vanilla text instead).
+- Unit tests: `FluidTest` (still-water speeds measured on real clients, a vanilla swimmer through
+  still and flowing water predicted to 1e-9, water speed caught), `HalReplayTest`,
+  `RecordingReplayTest`.
+
+### Changed
+- **Ties between equally good hypotheses** prefer the ground state the client reports, and in
+  fluid ticks and at sneak edges a second fitting end state with a different velocity is kept for
+  the next tick.
+- **Entity pushes**: after a tick explained only approximately by another player's push, the
+  remainder is carried into the velocity (a small error used to linger for many ticks).
+- **Velocity/Horizontal** defers to the engine: when the strict prediction explained the tick
+  exactly with the knockback applied, the simple knockback fit does not flag. A legit real client
+  hit while bunched with others (pushes from overlapping players) was flagged at 92-97% of the
+  expected knockback.
+- **Recorder starts** run on the player's netty thread (a consistent snapshot of the players it
+  sees) and wait until no teleport is pending.
+- **Self entity flags**: the server's copy of the player's sprint and swimming flags, which
+  overwrites the client's for a tick, makes the next fluid tick's sprint and swim state uncertain.
+- The `jesus` harness profile walks on the lake instead of the small pools (it stepped on water a
+  few times a minute and was missed at 120 and 200 ms).
+
+### Research
+- **Real PvP clicks are irregular.** HALData's legit players click with a tick-interval spread of
+  0.27-0.73 (median 0.43) and none of their 294 AutoClicker windows was consistent; the log-normal
+  "human" autoclicker is no more irregular than they are (0.52), so it stays undetected on purpose.
+  Their fastest window was 20.8 CPS (`max-cps` is 20). See docs/research/human-data.md.
+- Real clients exposed seven fluid model gaps (mid-air swim-up, the in-move water push, crawling
+  out of water, floor ties, the lava jump-out tie, the self-flag overwrite, push remainders), all
+  fixed. See docs/research/real-clients.md.
+
 ## [0.4.0] - 2026-11-27: real clients, real click timing
 
 Validated: bot harness 0/192 legit sessions flagged on both seeds 1337 and 9001; 113/114

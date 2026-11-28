@@ -64,6 +64,56 @@ far more expensive (JIT compilation, first chunk parsing: single packets up to 0
 exactly the kind of netty stall the Timer/Balance fix absorbs. `performance-log: true` prints these
 numbers every 30 s.
 
+## Round 5: water and lava
+
+0.5.0 predicts fluid ticks instead of exempting them, so the swim scenario puts four real clients
+in a pool arena: still water three deep, a stream and a waterfall of flowing water, waterlogged
+slabs, kelp, a ladder under water, a lava pool. One client wears Depth Strider III boots and one has
+Dolphin's Grace. They swim, dive (sprint under water), sink (sneak), rise (jump), steer with the
+pitch, walk out and fall back in, every 20 s teleported. The driver logs vanilla's own fluid state
+each tick next to Augur's per-tick prediction.
+
+| run | clients | violations | alerts |
+|---|---|---|---|
+| first model | 4 swimmers, 35 s (aborted) | 10+ in seconds | yes |
+| + mid-air swim-up | 4, 180 s | 60 | 1 (GroundSpoof) |
+| + in-move water push, crawl slowdown, ground tie-break | 4, 180 s | 4 | 0 |
+| + alternative end states, self-flag overwrite, edge rescan | 4 swimmers + 2 duelists, 300 s | 6 (all on the Depth Strider client) | **0** |
+
+What the traces showed, each now in the model:
+
+| what vanilla did | why the first model disagreed |
+|---|---|
+| Held jump in mid-air swims up 0.04 | the search only tried a jump on the ground (an air jump is impossible on land) |
+| Stepping or falling into water pushes in the same tick | `LivingEntity.fall`, called inside `Entity.move`, re-runs the water check at the new position when the tick did not start in water |
+| A swimmer leaving the water still has the swimming pose for a tick, which counts as crawling and slows like sneaking | the land tick ignored the pose |
+| Resting on the pool floor while swimming down and floating with no vertical speed end at the same position, but only one is on the ground (and Depth Strider halves off the ground) | the tie went to the first hypothesis found; ties now prefer the ground state the client reports |
+| Pressing into a lava pool's corner triggers the 0.3 jump out of liquid, not pressing does not; the position is the same | the next tick needs the other velocity; fluid ticks now keep a second fitting end state |
+| The server's copy of the player's shared flags (sent when its own swimming state changes) overwrites the client's sprint and swimming bits for a tick, without any packet back | the sprint state at `baseTick` was taken from the client's packets only |
+| After a push from another player, the velocity estimate carried a small error for many ticks, which flipped vanilla's 0.003 negligible-velocity cutoff on landing | the unexplained remainder of a push-explained tick is now carried into the velocity |
+| A swimmer standing in the spawn crowd took the duelists' hits while being pushed | Velocity/Horizontal's own knockback fit does not model pushes (92-97% of the expected knockback); it now defers to the engine when the strict prediction explained the tick with the knockback |
+
+Cell by cell, the engine's water surface heights and flow vectors matched the client's for all
+554 water cells the four swimmers touched. Holding jump in still water, real clients settle at a
+velocity of exactly 0.135 blocks per tick, which `FluidTest` now checks.
+
+**Final runs with all fixes** (six clients per run; eight overloaded this machine's memory,
+see below): duel + crowd, replays of four recorded players + two wanderers, four swimmers + duel:
+**0 of 18 legit clients alerted**, 9 sub-threshold violations in 54 client-minutes. The run just
+before the Velocity fix had 1 of 6 (that swimmer). Recording all clients of one run and replaying
+the recordings ([recorder.md](../recorder.md)) reproduced every live non-movement violation
+exactly (the same four Velocity/Horizontal violations on the same client, nothing else).
+Augur's cost with four of six players in water: 90-100 µs per movement packet in steady state,
+1.2% of one core (40-54 µs on land in round 4; fluid ticks search every fitting hypothesis).
+
+With eight clients, about 10 GB of memory already in use by other programs and 40 GB in the
+machine, the server fell up to 11 s behind; three legit clients then got Timer/Balance alerts at
+round trips of 1-2.5 s. That is an overloaded test machine, not a network a real server sees.
+
+The 6 remaining violations of the earlier 300 s run (no alerts) are: one 0.096 offset after a teleport into unloaded chunks
+(the re-anchored velocity was the raw movement, a pre-existing estimate), one tick of Timer/Balance,
+and four small offsets on the Depth Strider client.
+
 ## Open-source cheat clients
 
 Official open-source releases, built from their release tags (`client/build_thirdparty.py`), run
@@ -112,9 +162,32 @@ player, and the values so far are
 
 Promising, not calibrated: it needs longer fights and more reversals before it can alert.
 
-**Meteor Client 0.5.8 for 1.21.1** (`v0.5.8`) builds, but does not start headless: its font
-pre-initialisation (`Fonts.refresh`) reads fonts through STB, which HeadlessMC's LWJGL stub turns
-into no-ops. Testing it needs a real window or a patched renderer; it is left for a later round.
+**Meteor Client 0.5.8 for 1.21.1** (`v0.5.8`) did not start headless in round 4: its font scan,
+its click-GUI icon atlas and its HUD layout read fonts and images through STB, which HeadlessMC's
+LWJGL stub turns into no-ops. Since round 5 the input driver carries four small compatibility
+mixins for Meteor only (`@Pseudo`, inert without it): skip the font scan and the icon atlas, and
+default Meteor's and its HUD's "custom font" to off, so text uses vanilla's renderer. No module
+or setting that affects play is changed. Default settings, localhost only, 150 s each, combat
+modules against a legit real-client opponent (8 clients; a 10-client run overloaded the machine
+and gave one legit opponent a Timer/Balance alert at round trips of 0.5–2.5 s, the known overload
+pattern):
+
+| module | caught | first alert | time |
+|---|---|---|---|
+| Jesus (Solid, default) | yes | Simulation/Offset (`jesus`) | 18 s after reaching the pool |
+| Jesus (Bob) | yes | Simulation/Offset (fluid prediction) | 11 s after reaching the pool |
+| Speed (Vanilla mode, default) | yes | Simulation/Offset | 0.8 s |
+| Flight | yes | Simulation/Offset | 0.7 s |
+| NoFall (with HighJump) | yes | GroundSpoof/NoFall | 14 s |
+| Step | yes | Simulation/Offset | (10-client run) |
+| KillAura | yes | Simulation/Offset, Reach/A, Aim/Sensitivity, Aim/Snap | 4.8 s after the arena start |
+| Velocity | yes | Simulation/Offset, Velocity/Horizontal | 11.7 s |
+| Criticals | yes | Simulation/Offset, Timer/Clock, Reach/A | 12.7 s |
+| AutoClicker | yes | PacketOrder/Post | 12.2 s after the arena start |
+| Spider | **no** | - | one sub-threshold violation in 150 s: the wandering client rarely pressed into a plain wall |
+
+All four legit opponents stayed clean. Both Jesus modes were invisible to Augur before 0.5.0,
+because every tick in water was exempt.
 
 ## Limits
 

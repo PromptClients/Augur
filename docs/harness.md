@@ -20,8 +20,8 @@ Flags: `--duration 60`, `--latencies 50,120,200`, `--profiles legit,speed,...`, 
   plus an opponent each, in arenas 200 blocks apart. Pairs are teleported first so the server
   loads their chunks, then the arenas are built (RCON commands on unloaded chunks fail silently;
   failures are now logged), then the bots are put back on their spawns. Arena types: an obstacle
-  course (slabs, blocks, 2-high pillars), flat, a cobweb field, water pools, an obsidian floor for
-  crystals, and a stocked chest. Resistance V and saturation for everyone; totem arenas give the
+  course (slabs, blocks, 2-high pillars), flat, a cobweb field, water pools, a shallow lake (0.5.0),
+  an obsidian floor for crystals, and a stocked chest. Resistance V and saturation for everyone; totem arenas give the
   subject totems and lethal `/damage` every 5 s; elytra bots are launched 30 blocks up every 10 s.
   Some subjects are dropped from 8 blocks every 10 s (fall profiles). The runner refuses
   non-local hosts.
@@ -33,6 +33,12 @@ Flags: `--duration 60`, `--latencies 50,120,200`, `--profiles legit,speed,...`, 
   gets an exact float rotation from the vanilla mouse pipeline (`lib/mouse.js`). Every bot also
   applies **vanilla entity pushing** (`Entity.push`, from both players' aiStep, against the
   opponent as it renders it), which prismarine lacks, so body-to-body fights are realistic.
+- Since 0.5.0 the bots move through water and lava with **vanilla 1.21.1 fluid physics**:
+  `bots/lib/vanilla-physics.js` is a fork of prismarine-physics (MIT) whose water and lava code
+  follows the decompiled 1.21.1 client (contact test, flow and push, sinking while sneaking, swim-up
+  rules, 0.8 / 0.9 drag, gravity / 16, the 0.3 jump out, the in-move water check). Prismarine's own
+  water model is pre-1.13 and would have flagged every legit bot in water once Augur predicted
+  fluids. Swimming (diving while sprinting) is not modelled: bot pools are one block deep.
 - `bots/lib/tasks.js` adds world tasks with raw packets in vanilla order: a builder that aims at
   block faces and places with the exact cursor, mines with vanilla's swing pattern and
   float-accumulated progress, crystal PvP, shield blocking with RELEASE_USE_ITEM, chest looting at
@@ -58,9 +64,16 @@ Flags: `--duration 60`, `--latencies 50,120,200`, `--profiles legit,speed,...`, 
 
 ## Profiles
 
-51 profiles run in the default gate: 38 from earlier rounds plus 13 of the 14 added in round 3.
-`clicker_lognormal` and `jumpreset` only run on request (`--profiles`): Augur does not separate
-them reliably.
+54 profiles run in the default gate: 38 from rounds 1-2, 13 of the 14 added in round 3, and 3
+added in round 5. `clicker_lognormal` and `jumpreset` only run on request (`--profiles`): Augur
+does not separate them reliably.
+
+| round-5 profile | technique | expected detection |
+|---|---|---|
+| `legit_lake` | legit, fights while wading through a shallow lake | none |
+| `waterspeed` | 25% more horizontal movement, only while in water | Simulation/Offset |
+| `velocity_lake` | 40% of the horizontal knockback, only while in water | Simulation/Offset, Velocity/Horizontal |
+
 
 | round-3 profile | technique (source mode) | expected detection |
 |---|---|---|
@@ -106,9 +119,26 @@ detection tests; the specs used in 0.4.0 are in `thirdparty/`. Every client writ
 
 ```bash
 python real_clients.py --accept-eula --scenario duel,wander,crowd,replay --duration 180
+python real_clients.py --accept-eula --scenario swim,duel --duration 300 --record
 python client/build_thirdparty.py
 python real_clients.py --accept-eula --scenario "" --third-party thirdparty/wurst-combat.json
+python real_clients.py --accept-eula --scenario "" --third-party thirdparty/meteor-movement.json
 ```
 
+`--scenario swim` (0.5.0) puts four clients in a pool arena: still water three deep, a stream and a
+waterfall of flowing water, waterlogged slabs, kelp, a ladder under water and a lava pool; one
+wears Depth Strider III boots, one has Dolphin's Grace. The driver's `swim` mode sprints (swims),
+sinks, rises and steers with the pitch. With `--sim-trace` the driver also logs vanilla's own
+fluid state each tick (touching water, fluid heights, submerged, swimming, and every water cell of
+the box with its height and flow) next to Augur's per-cell flows, so the two can be compared cell
+by cell. `--record` turns on Augur's gameplay recorder ([recorder.md](recorder.md)) for every
+client and copies the recordings to `results/real-clients/recordings`.
+
+The driver also carries a compatibility shim for Meteor Client only: Meteor's font scan reads
+font names through STB, which the headless launcher stubs out, so it is skipped and Meteor falls
+back to vanilla text. No module or setting that affects play is touched.
+
 Keep runs to about eight clients on a 16-thread machine; twelve clients and the server overloaded
-it in testing.
+it in testing. Memory is the other limit: each client takes about 1.8 GB. In round 5, with about
+10 GB already used by other programs, eight clients made the server fall up to 11 s behind,
+and three legit clients got Timer/Balance alerts at 1–2.5 s round trips. Six clients ran clean.

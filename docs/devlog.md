@@ -3,6 +3,58 @@
 How Augur got built, round by round: what was tried, what broke, and what the numbers said. The
 [changelog](../CHANGELOG.md) lists the changes; this file explains them.
 
+## Round 5: 2026-11-28, "simulation, real PvP, recording" (v0.5.0)
+
+**Goal.** Keep extending the simulation (the user pointed at Grim's simulation-based detections),
+more ways to catch cheats, more tests, real PvP data, and a way to record real gameplay.
+
+**Where the simulation had a hole.** Augur already re-simulated every land tick to 1e-9, but any
+tick that started in water or lava was exempted and re-anchored. A cheat could swim at any speed,
+fly up through water, ignore knockback while wading or "bob" on the surface. Prismarine's water is
+the pre-1.13 model, so the bots could never have validated a fluid model; round 4's real clients
+could. The vanilla 1.21.1 classes involved (`Entity`, `LivingEntity`, `PlayerEntity`,
+`ClientPlayerEntity`, `FlowableFluid`) were decompiled from the jar Loom had already cached, and
+the simulator gained a fluid tick that follows them step by step.
+
+**Real clients as the oracle.** A pool arena (still water, a stream, a waterfall, waterlogged
+slabs, kelp, a submerged ladder, lava), four real clients swimming at random (one with Depth
+Strider, one with Dolphin's Grace), and the driver logging vanilla's own fluid state next to
+Augur's per-tick prediction. The first run alerted within seconds. Each mismatch had a cause in
+vanilla's code the first model had missed:
+- a held jump in mid-air is how one swims up, so the search must try it;
+- `LivingEntity.fall` re-checks water inside `Entity.move`, so the tick you step into water already
+  gets the flow push;
+- leaving the water in the swimming pose counts as crawling for a tick (the sneak slowdown);
+- resting on the pool floor and floating still end at the same position with different ground
+  states, and Depth Strider halves off the ground;
+- pressing into a lava pool's corner triggers the 0.3 jump out, not pressing does not, and the
+  difference only shows a tick later;
+- the server sends the player its own shared flags when its swimming state changes, which
+  overwrites the client's sprint and swimming bits for a tick without any packet back.
+
+After those, all 554 water cells the clients touched got the same surface height and flow vector
+in Augur as in the client, and 6 legit real clients (four swimmers, two duelists) played five
+minutes without an alert. The bots got the same fluid code, as a fork of their physics library.
+
+**Real PvP data.** A search for real Minecraft PvP data found ML anticheat projects that keep
+their data private and one public set: FrozenOrb's HALData (2016, 1.8 PvP server, legit players and
+named cheat clients, rotation deltas and click times). Its legit players click far less regularly
+than round 4's survival recordings suggested. At tick resolution they look like the
+log-normal "human" autoclicker, so the planned "too irregular" check was dropped: it would have
+flagged real players. The sensitivity-grid check held up: no legit alert, and 61 of 75 cheat clips
+caught on rotations alone.
+
+**Recording.** No public dataset pairs real players' rotations with their targets' positions,
+which is what Aim/Smooth, Aim/Reaction and TriggerBot need. Augur now has an opt-in, anonymised
+recorder for server owners, and a replay test that re-runs recordings through the current checks.
+The harness records its own real clients to check that a replay reproduces the live results.
+
+**Meteor.** Meteor 0.5.8 needs STB for fonts, GUI icons and its HUD layout, which the headless
+launcher stubs. Four small compatibility mixins in the driver (skip the font scan and the icon
+atlas, vanilla text in its HUD) let it start. At default settings, Jesus in both its Solid and Bob modes (invisible before, since water ticks were exempt), Speed, Flight, NoFall, Step, KillAura, Velocity, Criticals and AutoClicker were caught; the wandering client never pressed into a plain wall long enough for Spider.
+
+**Numbers.** Bot harness: 0/204 legit sessions flagged on seed 1337 and 1/204 on seed 9001 (an opponent bot whose world disagreed with the server's, the 0.3.0 class); 118/120 and 120/120 cheat sessions caught, all water cheats in 1-12 s. The gate still fails on time (`aimassist`, `tickbase`). Real clients: 0 of 18 legit clients alerted in the final runs; Meteor 10 of 11 modules. Real PvP: 0 of 53 legit HALData clips alert.
+
 ## Round 4: 2026-11-27, "more real data, real clients" (v0.4.0)
 
 **Goal.** More real-player data from more kinds of play, real click data, more detections, and

@@ -15,6 +15,9 @@
   margin for assists under latency. A legit falling bot reached 0.71 on lag 0 + 1, but with lag 0
   near 0.2. No public dataset pairs human rotations with target positions, so these cutoffs are
   bot-calibrated.
+- **AutoClicker's `max-cps` (20) is close to real PvP.** The fastest 50-click window of a legit
+  1.8 PvP player in HALData was 20.8 CPS. Two windows above the limit make an alert; raise it on
+  servers where butterfly or drag clicking is allowed.
 - **Real-player calibration is partial.** Aim/Sensitivity, Aim/Linear and the rotation
   invariants were replayed on 14.7 h of recorded real players, placement and inventory timing on
   the same data, and AutoClicker on 13 h of real click timing (see
@@ -28,11 +31,12 @@
   which real players' tempo shifts break, but a player who clicks hundreds of times without a
   pause, a double click or a tempo change would look the same. Treat its alerts as review
   evidence.
-- **"Human" autoclickers are not separated.** A clicker with independent log-normal intervals
-  (σ 0.45, 11–14 CPS, as in a public client's "human" mode) passes AutoClicker/Distribution. It is
-  3–5× more irregular than any recorded player, a lead for a future check, but real PvP clicking
-  (butterfly, jitter) was not in the data. `clicker_lognormal` is a research profile, outside the
-  pass/fail gate.
+- **"Human" autoclickers are not separated, and should not be.** A clicker with independent
+  log-normal intervals (σ 0.45, 11–14 CPS, as in a public client's "human" mode) passes
+  AutoClicker/Distribution. Survival recordings made real hands look 3–5× more regular than that,
+  but real PvP (HALData, 0.5.0) is as irregular as the clicker at tick resolution, in spread and
+  in serial correlation, so a "too irregular" rule would flag real players. `clicker_lognormal`
+  is a research profile, outside the pass/fail gate.
 - **Low-gain mouse-level aim assists pass Aim/Smooth.** Wurst's AimAssist (about 15% of the error
   per tick, through the mouse pipeline) was not caught on a real client. The event-locked
   Aim/Reaction check separates it in the data so far but ships disabled until it is calibrated.
@@ -46,15 +50,19 @@
   (0.003 blocks) leaves margin for that. The engine also accepts the pre-1.21 collision and step-up
   rules as a legitimate alternative (older clients via ViaVersion use them, and so does
   prismarine), so collision-order differences never flag.
-- **Not modelled by the engine** (those ticks are exempted and re-anchored, not flagged): being
-  *in* water or lava (swimming, water speed, bubbling Jesus modes), powder snow, scaffolding,
-  bubble columns, riptide, vehicles (boats get the separate gravity check), creative flight, entity
-  scale ≠ 1, crawling, trapdoor ladders, context-dependent block shapes, and the 0.05/tick push
-  from overlapping mobs (players' pushes are modelled exactly since 0.3.0; in a crowd of two or
-  more the summed push is bounded rather than exact, which leaves a cheat standing in a crowd
-  some slack away from it). Prismarine's water physics differ from vanilla, so a fluid model could
-  not be validated with the bots; the real vanilla clients added in 0.4.0 make that possible, and
-  it is the next step.
+- **Not modelled by the engine** (those ticks are exempted and re-anchored, not flagged): powder
+  snow, scaffolding, bubble columns, riptide, vehicles (boats get the separate gravity check),
+  creative flight, entity scale ≠ 1, crawling through one-block gaps on land, trapdoor ladders,
+  context-dependent block shapes, and the 0.05/tick push from overlapping mobs (players' pushes
+  are modelled exactly since 0.3.0; in a crowd of two or more the summed push is bounded rather
+  than exact, which leaves a cheat standing in a crowd some slack away from it).
+- **Fluids** are simulated since 0.5.0 for 1.21 clients; older clients behind ViaVersion have
+  other water physics (no swimming before 1.13, other contact boxes) and stay exempt there. The
+  model was validated against real vanilla clients (still and flowing water, waterfalls,
+  waterlogged blocks, kelp, a ladder under water, lava, Depth Strider, Dolphin's Grace) but not
+  against elytra landings in water (exempt) or fluids in moving pistons. The harness bots swim
+  with a vanilla-fluid fork of their physics library that does not model swimming itself: bot
+  pools are one block deep, so the bots never dive.
 - **Elytra** landings accept both gliding and walking physics until the server's flag is
   processed. Rocket boosts are attributed to rockets spawned within 48 blocks of the player, which
   is lenient by design (the server spawns the rocket at its older view of a fast player).

@@ -6,7 +6,7 @@ Augur 0.3.0 registers 69 checks per player. Thresholds live in `anticheat/src/ma
 
 | check | what it catches |
 |---|---|
-| Simulation/Offset | Any movement no legal input explains: speed, fly, step, high jump, strafe, packet criticals, mace fall-distance spoofing, walking on water, elytra fly and boost, "collide" speed near players (pushes are modelled exactly), and status or rotation packets in ticks where the player must have moved. Details include a kind label (`speed`, `fly-up`, `vertical`, `criticals`, `velocity`, `jesus`, `elytra`, `no-position`). |
+| Simulation/Offset | Any movement no legal input explains: speed, fly, step, high jump, strafe, packet criticals, mace fall-distance spoofing, walking on water, swimming, wading and lava movement (water speed, swim fly, Jesus bob modes, ignored knockback in water, since 0.5.0), elytra fly and boost, "collide" speed near players (pushes are modelled exactly), and status or rotation packets in ticks where the player must have moved. Details include a kind label (`speed`, `fly-up`, `vertical`, `criticals`, `velocity`, `jesus`, `elytra`, `no-position`). |
 | GroundSpoof/NoFall, /NoGround | onGround flag ≠ the ground state the explained move produced. |
 | KeepSprint/Slowdown | A charged sprint-hit on a player always slows the vanilla client to 0.6× (client-side `RemotePlayer.hurt` returns true). |
 | NoSlow/ItemUse | Movement without the 0.2× impulse slowdown while the server confirms an item in use. |
