@@ -6,7 +6,8 @@ How Augur's detections were found, and against what.
 |---|---|
 | [open-source-clients.md](open-source-clients.md) | Every anticheat-bypass mode in LiquidBounce, Meteor, ThunderHack and FDPClient that targets Grim, tested against Augur: what it sends, whether it beat Augur 0.2.0, what catches it now. |
 | [vape.md](vape.md) | Static analysis of Vape V4 (launcher only, client downloaded after login) and Vape Lite (Themida-packed). Why neither yields server-side signatures. |
-| [human-data.md](human-data.md) | 8.2 hours of recorded real players replayed through the rotation checks: real sensitivity recovery, worst-case false-positive counts, what humans do that looks robotic. |
+| [human-data.md](human-data.md) | Recorded real players: 14.7 hours of VPT play in five tasks replayed through the rotation, placement and inventory checks, and 13 hours of real Minecraft click timing (40 players) that changed AutoClicker. |
+| [real-clients.md](real-clients.md) | Real vanilla 1.21.1 clients in the harness (headless, driven like a keyboard and mouse): seven false-positive classes the bots could not show, and real Wurst modules against Augur. |
 
 ## Ground rules
 

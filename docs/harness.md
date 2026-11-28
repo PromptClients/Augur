@@ -83,6 +83,32 @@ The earlier profiles are described in `bots/profiles.js`.
 
 ## Real-player replay
 
-`test-harness/human-data/` downloads a sample of recorded real players (OpenAI VPT) and turns it
-into per-tick CSVs, and `HumanReplayTest` replays them through Augur. See
+`test-harness/human-data/` downloads samples of recorded real players and turns them into per-tick
+CSVs: OpenAI VPT (rotations, keys, placements, inventory use) for `HumanReplayTest`, and the
+Minecraft Mouse Dynamics dataset (click timing) for `HumanClickReplayTest`. See
 [research/human-data.md](research/human-data.md).
+
+The legit bots' clicker follows the recorded players since 0.4.0: 6–16% spread inside a burst and
+a tempo that shifts by 3–9% between combos (0.3.0 used 16–24% with no shift).
+
+## Real clients
+
+`real_clients.py` runs real Minecraft 1.21.1 clients (Fabric, headless through HeadlessMC) against
+the same server: duels, an obstacle course, a crowd teleported onto one spot, and replays of
+recorded real players' inputs, with test teleports every 20 s. A small input-driver mod
+(`client/driver`) presses keys and moves the mouse through the real mouse pipeline; it refuses
+non-loopback servers and sends no packets of its own. `--third-party <spec.json>` loads official
+open-source client releases (built by `client/build_thirdparty.py` from their release tags) for
+detection tests; the specs used in 0.4.0 are in `thirdparty/`. Every client writes a packet trace,
+`--sim-trace` makes Augur log its prediction for every movement packet, and
+`analyze_real_clients.py` lines them up around each violation. Details and results:
+[research/real-clients.md](research/real-clients.md).
+
+```bash
+python real_clients.py --accept-eula --scenario duel,wander,crowd,replay --duration 180
+python client/build_thirdparty.py
+python real_clients.py --accept-eula --scenario "" --third-party thirdparty/wurst-combat.json
+```
+
+Keep runs to about eight clients on a 16-thread machine; twelve clients and the server overloaded
+it in testing.

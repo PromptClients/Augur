@@ -1,17 +1,17 @@
 # Coverage of common cheat modules
 
-Status: **H** = caught by a harness cheat bot (with a matching legit bot kept clean), **U** = covered by unit tests or by a check whose mechanism the harness exercises in another form, **–** = not detected (see [limitations](limitations.md)). The per-technique view of the open-source clients' bypass modes is in [research/open-source-clients.md](research/open-source-clients.md).
+Status: **H** = caught by a harness cheat bot (with a matching legit bot kept clean), **R** = also caught as a real Wurst module on a real client ([research/real-clients.md](research/real-clients.md)), **U** = covered by unit tests or by a check whose mechanism the harness exercises in another form, **–** = not detected (see [limitations](limitations.md)). The per-technique view of the open-source clients' bypass modes is in [research/open-source-clients.md](research/open-source-clients.md).
 
 | category | module | how Augur sees it | status |
 |---|---|---|---|
-| Combat | KillAura, MultiAura | MultiAura/Targets, NoSwing/Attack, PacketOrder/Post, Hitbox/Aim, Aim/* | H |
+| Combat | KillAura, MultiAura | MultiAura/Targets, NoSwing/Attack, PacketOrder/Post, Hitbox/Aim, Aim/*, Reach/A | H, R (Killaura 0.9 s, KillauraLegit 9.4 s) |
 | | Silent aim, AimBot | Aim/Snap, Aim/Sensitivity, Hitbox/Aim | H |
-| | AimAssist | Aim/Smooth (reaction latency), AutoClicker | H |
-| | TriggerBot | TriggerBot/Latency | H |
-| | Reach, Hitbox expansion | Reach/A, Hitbox/Aim | H |
+| | AimAssist | Aim/Smooth (reaction latency), AutoClicker; experimental Aim/Reaction | H (bot assists); – for Wurst's low-gain mouse assist |
+| | TriggerBot | TriggerBot/Latency | H, R (27.9 s) |
+| | Reach, Hitbox expansion | Reach/A, Hitbox/Aim | H, R (0.4 s) |
 | | AutoClicker | AutoClicker/Distribution | H (uniform-random clickers) |
 | | "Human" log-normal click timing (i.i.d. intervals, σ 0.45) | – (not separated reliably; see limitations) | – |
-| | Criticals | Simulation/Offset (`criticals`), GroundSpoof/NoGround | H (criticals_packet) |
+| | Criticals | Simulation/Offset (`criticals`), GroundSpoof/NoGround | H (criticals_packet), R (10.3 s) |
 | | KeepSprint | KeepSprint/Slowdown | H |
 | | SprintReset / W-Tap / SuperKnockback (packet) | SprintReset/Order | H |
 | | Backtrack / fake lag | Backtrack/Stale, Reach/A | H |
@@ -34,11 +34,11 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | Scaffold, SafeWalk | Place/Rotation, Place/Face, Simulation/Offset | H (scaffold) |
 | | AutoFish | AutoFish/Reaction | U |
 | | AutoTool, AutoEat | – (humans do the same, just slower) | – |
-| Movement | Velocity / AntiKB | Velocity/Horizontal, Simulation (`velocity`) | H |
+| Movement | Velocity / AntiKB | Velocity/Horizontal, Simulation (`velocity`) | H, R (AntiKnockback 8.7 s) |
 | | Velocity "dig" / duplicate-exempt modes | Dig/Sequence, BadPackets/DuplicateRotation, Velocity | H (velocity_dig) |
 | | Speed "collide" (boost near entities) | Simulation/Offset (exact entity push) | H (collidespeed; legit_crowd clean) |
 | | JumpReset | Velocity/JumpReset (supporting signal) | H (off the default list) |
-| | Fly, Speed, Bhop, Strafe, Y-Port, LongJump, HighJump, Step, ReverseStep, Spider, FastLadder, IceSpeed, AntiLevitation | Simulation/Offset | H (speed, fly) / U |
+| | Fly, Speed, Bhop, Strafe, Y-Port, LongJump, HighJump, Step, ReverseStep, Spider, FastLadder, IceSpeed, AntiLevitation | Simulation/Offset | H (speed, fly) / U; R: Flight 0.9 s, HighJump 0.8 s, Glide 1.2 s, BunnyHop 4.7 s, SpeedHack 5.2 s, Spider 18.9 s, Step (Simple) 42.8 s |
 | | AirJump | Fly/AirJump | U |
 | | NoFall | GroundSpoof/NoFall | H |
 | | NoFall "status packet" landing | Simulation/Offset (`no-position`) | H (nofall_status; legit_fall clean) |
@@ -50,12 +50,12 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | BoatFly | BoatFly/Gravity | U |
 | | Phase, VClip, HClip | Simulation/Offset, BadPackets/Position | U |
 | | EntitySpeed (horses, striders) | – | – |
-| Packets | Timer | Timer/Clock | H |
+| Packets | Timer | Timer/Clock | H, R (5.8 s) |
 | | TickBase / TimerRange / timer shift (banked ticks) | Timer/Balance | H (tickbase) |
 | | PingSpoof, transaction disablers | Disabler/Transaction, BadPackets/Transaction | H |
 | | Blink / pulse | – directly; its reach/knockback effect is neutralised | – |
 | | Freecam, GhostHand | Place/Rotation, Dig/Geometry, WallHit/Blocks | U |
-| | Nuker | Dig/Geometry | U |
+| | Nuker | Dig/Geometry, Dig/Sequence, FastBreak/Ticks | R (Nuker 4.2 s, SpeedNuker 0.4 s) |
 | | Crasher, PacketSpammer | BadPackets/Flood (+ optional kick), BadPackets/Position | U |
 | | Derp / SpinBot | BadPackets/Pitch, Aim/Sensitivity | U |
 | | AntiHunger | Simulation/Offset (sprint spoof), GroundSpoof | U |

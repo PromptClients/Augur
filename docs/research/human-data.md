@@ -72,14 +72,102 @@ What real players do that a naive check would flag:
   (no previous rotation, so a delta of 0). That is fixed: the check now needs a real previous
   rotation.
 
+## Round 4 (Augur 0.4.0): more tasks, placements, inventories
+
+The sample grew to **240 episodes, 14.7 hours** (1,057,847 ticks, 507,160 rotation packets) from
+five tasks: early game (6.x, 7.x), diamond pickaxe (10.x), and the two house-building tasks (8.x
+from scratch, 9.x from random materials). The recorder forced sensitivity 0.5 with raw input in
+every task, so the data still validates one sensitivity. The BASALT tasks (caves, waterfalls, pens,
+village houses) were checked too, but their action files carry no rotation, position or
+statistics.
+
+| | value |
+|---|---|
+| episodes that would have raised an alert | **0 of 240** |
+| sensitivity-grid evaluations recovering the real setting within 1% | **99.2%** (10,079 evaluations) |
+| on-grid fraction of pitch deltas: median / 5th pct / 1st pct / minimum | 1.000 / 0.990 / 0.980 / 0.640 |
+| sub-threshold violations, 14.7 h, every tick judged as combat | Aim/Linear 10 (3 in one building episode) |
+
+**Zero-pitch sweeps, again.** Real streaks of fast yaw ticks with exactly zero pitch change fell off
+geometrically: 15 of 8 ticks, 7 of 9, 6 of 10, 1 of 11, 2 of 13, 1 of 14, none longer (round 3's
+sample reached 16). House builders sweep horizontally a lot, and one episode collected three
+10-tick flags, one short of an alert in the worst case. `zero-pitch-streak` is now 15: the longest
+recorded sweep (16 ticks, round 3) gives one flag where an alert needs three, while a yaw-only
+assist tracking a target produces 40+ ticks.
+
+**Block placement timing** (new columns in `extract_vpt.py`: blocks placed per tick from the
+`use_item` statistics of block items, damage dealt, GUI type). 12,269 real placements: never two in
+consecutive ticks, the shortest interval 2 ticks (13 times), the mode 4 ticks (the held-key
+repeat). FastPlace needs 40 consecutive ticks with exactly one placement each, so the margin is
+enormous. (The statistic is counted on the integrated server, 0-5 ticks behind the button; the
+intervals keep their shape.)
+
+**Inventory clicks.** 6,108 clicks in 1,606 GUI sessions: never more than two consecutive frames
+with a click (Inventory/ClickSpeed needs 8). The first left click after a container or inventory
+opened came within one frame in 3 of 1,061 openings (0.3%); ChestStealer/Reaction needs 3 of the
+last 5 openings under 75 ms, which for these players has a chance of about 3·10⁻⁷.
+
+## Click timing: the Minecraft Mouse Dynamics dataset
+
+VPT records clicks once per frame, which erases what AutoClicker looks at. The
+[Minecraft Mouse Dynamics dataset](https://github.com/NyleSiddiqui/Minecraft-Mouse-Dynamics-Dataset)
+(Siddiqui, Dave and Seliya, 2021) has every mouse event of **40 real players**, about 19 minutes of
+Minecraft each (13.1 h, 9,380 left presses), with sub-millisecond timestamps.
+
+What real hands do:
+
+- **They are regular.** Inside clicking bursts (gaps under 250 ms, 12+ presses) the spread of the
+  intervals was 5–16% (10th–90th percentile), median 8.5%, at 6–7.7 clicks per second. The
+  harness's "human" clicker used 16–24%, much noisier than real hands.
+- **Their tempo drifts.** Consecutive intervals are positively correlated (lag-1 median +0.23,
+  independent intervals: 0) and the two halves of a burst differ more than independent intervals
+  allow (|drift z| 1.49 against 0.88). Between bursts, a player's tempo moved 4–16% (median 6.6%,
+  2.8× what independent intervals give), but for one of the four players with enough bursts the
+  difference was within independent noise.
+- **Aim and click timing interact a little.** Intervals were about 2.5% longer while the mouse moved
+  fast (Spearman 0.13, about two standard deviations above shuffled data): real, but far too small to
+  see through 50 ms ticks.
+
+What that means for AutoClicker/Distribution: at tick resolution, a regular hand clicking without
+pause at PvP tempo fills the same two adjacent tick counts as a uniform 11–14 CPS autoclicker. A
+replay of a timing model fitted to these players (spread, serial correlation, drift and
+between-burst tempo shifts, sustained combos at 10–16 CPS, no hesitations: the worst case) alerted
+on **145 of 160 streams** with the 0.3.0 rule. The recorded players at their own tempo, and
+compressed to PvP tempo with their real pauses, never flagged; the risk is in sustained,
+hesitation-free clicking.
+
+0.4.0 therefore requires stationarity: a consistent window only counts once **8 disjoint consistent
+windows in a row (400 clicks)** have mean intervals within 1.6% of each other. An independent-delay
+clicker's windows agree within about 1% (still caught in all 160 streams); a hand whose tempo shifts
+between combos is not. Under the same worst-case model, 70 of 160 streams still alerted: the
+model draws each player's between-combo shift from the four measured values, one of which is zero,
+and a hand with no tempo shift that never hesitates is, at tick resolution, an independent
+clicker. That residual is real: treat AutoClicker alerts as evidence for review, not proof. The log-normal "human" clicker of public
+clients is still not caught, and is 3–5× more irregular than any recorded player.
+
+Reproduce: `test-harness/human-data/extract_mmd.py`, `fit_click_model.py`, and
+`HumanClickReplayTest` (`-Daugur.clickReplay=<dir>`).
+
+## Other sources checked
+
+- **BEACON** (28 players, 102 h of competitive Valorant with >500 Hz mouse and keyboard events and
+  packet captures) would add high-rate competitive clicking, but Hugging Face gates it behind a
+  manual access request.
+- **osu!** replays hold millisecond key timing of trained tappers, but downloading them needs an
+  osu! account or API key.
+- **LumoAiDetector** records labelled combat windows on a server but ships no data.
+- No public, labelled Minecraft autoclicker dataset was found; a "ReplayModCenter-Archive" of PvP
+  replays suggested by a search summary does not exist.
+
 ## What is still uncalibrated
 
 These checks have only seen bots and need real PvP players (enable `telemetry.enabled: true`):
 
-- **Aim/Smooth**: the reaction-latency regression. No public dataset pairs human rotations with
-  target positions.
-- **TriggerBot**, **AutoClicker**, **AutoCrystal/Timing**, **JumpReset**,
-  **ChestStealer/Reaction**, **AutoFish**, **Inventory/ClickSpeed**: human reaction times and click
-  statistics in combat.
+- **Aim/Smooth** and **Aim/Reaction**: no public dataset pairs human rotations with target
+  positions. Real vanilla clients now play in the harness ([real-clients.md](real-clients.md)), but
+  driven by a model hand.
+- **TriggerBot**, **AutoCrystal/Timing**, **JumpReset**, **AutoFish**: human reaction times in
+  combat. AutoClicker now rests on real click timing, but at survival tempo (see above);
+  ChestStealer/Reaction and Inventory/ClickSpeed on real inventory use, but frame-quantised.
 - **Timer/Balance**: real networks (Wi-Fi, mobile) can have more upstream jitter than the
   harness's FIFO proxy.

@@ -3,6 +3,54 @@
 How Augur got built, round by round: what was tried, what broke, and what the numbers said. The
 [changelog](../CHANGELOG.md) lists the changes; this file explains them.
 
+## Round 4: 2026-11-27, "more real data, real clients" (v0.4.0)
+
+**Goal.** More real-player data from more kinds of play, real click data, more detections, and
+tests against real clients instead of only bots.
+
+**Data first.** Of the sources a search summary suggested, two existed and were usable: more of
+OpenAI's VPT recordings (now with house building) and the Minecraft Mouse Dynamics dataset (40
+players' raw mouse events). BEACON is gated, osu! replays need an account, the PvP replay archive
+did not exist. The VPT replay grew to 14.7 h with no alerts. Placements and inventory clicks
+showed huge margins. The click data did not: real hands click as regularly as a uniform
+autoclicker. A fitted model of them, clicking without pause at PvP tempo, alerted on 145 of 160
+streams under the old AutoClicker rule. What separates them is that their tempo shifts between
+combos, so AutoClicker now wants 400 clicks of stationary tempo before it counts consistency.
+
+**Real clients.** The bots are prismarine, not vanilla. HeadlessMC runs the real game without a
+window, and a 300-line driver mod presses keys and moves the mouse like hardware. It can replay
+the VPT players' inputs, fight like a hand, or wander an obstacle course. The first two-minute run
+already produced violations real vanilla should never cause, and the driver's packet trace
+explained each one:
+- a duplicate rotation after teleports;
+- the ground state and the velocity on relative axes after teleports;
+- a held jump on ladders that only matters in the next tick;
+- eight players stacked on one spot pushing each other (an accidental test: a console
+  `tp name ~ ~ ~` is relative to the console);
+- builders whose idle placement tick was judged a second later, against a world that already
+  held the block.
+
+**The overload.** Twelve clients and the server on one PC brought Timer/Balance alerts for 11 of 12
+legit clients. The clients ticked at exactly 20.01/s; the server did not keep up. The netty thread
+that reads a player's packets also stamped the pings it encoded, so a backlog moved both stamps
+together and its drain looked like banked ticks. Pings are now timed from their creation on the
+main thread. A profiler added on the way shows Augur's own cost: about 50 µs per movement packet
+once warmed up.
+
+**Wurst.** Built from its official 1.21.1 tag and run at default settings on localhost: 16 of 19
+modules caught, most within 10 s. The miss that matters is AimAssist. It moves the mouse, closes
+15% of the error per tick, and never snaps, so Aim/Smooth's regression sees a slightly early
+human. Locked to strafe reversals it does differ: a hand cannot respond within two ticks, the
+assist does. That became Aim/Reaction, shipped off by default because real fights gave only 5-10
+clean reversals per player in 150 s. Meteor built too, but its font loading needs a real
+renderer.
+
+**Numbers.** Bot harness: 0/192 legit sessions flagged on both seeds (0.3.0 had one), 113/114
+cheat sessions caught on each. The gate fails on time: the uniform clicker of the `aimassist` bot
+is now caught in 35-51 s (AutoClicker's 400-click stationarity), and a `jesus` bot that barely
+touched water was missed at 120 ms on both seeds. Real clients: 0 of 14 legit clients alerted in
+the final runs, against 11 of 12 before the fixes.
+
 ## Round 3: 2026-11-27, "how do real clients bypass anticheats?" (v0.3.0)
 
 **Goal.** Find out how real cheat clients get past prediction anticheats, make Augur catch those

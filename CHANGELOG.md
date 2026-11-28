@@ -4,6 +4,67 @@ All notable changes to Augur. Format: [Keep a Changelog](https://keepachangelog.
 Each release lists the harness results it was validated with. The full scorecards are in
 [docs/results.md](docs/results.md), and the story of each round is in [docs/devlog.md](docs/devlog.md).
 
+## [0.4.0] - 2026-11-27: real clients, real click timing
+
+Validated: bot harness 0/192 legit sessions flagged on both seeds 1337 and 9001; 113/114
+cheat sessions caught on each, 108/114 and 110/114 within 30 s (the `aimassist` bot is now caught
+in 35-51 s, and a `jesus` bot that barely touched water was missed at 120 ms on both seeds). Real
+vanilla clients: 0 of 14 legit clients alerted (duels, obstacle course, crowd, replays; teleports
+every 20 s). See docs/results.md.
+
+### Research
+- **Real vanilla clients in the harness.** `real_clients.py` runs headless Minecraft 1.21.1
+  clients (Fabric via HeadlessMC) against the test server, driven by an input mod that only
+  presses keys and moves the mouse: duels, an obstacle course, crowds, replays of recorded real
+  players' inputs, test teleports every 20 s. Every client writes a packet trace that can be lined
+  up with Augur's per-tick predictions. Real vanilla exposed seven false-positive classes the
+  bots could not show (all fixed below). See
+  [docs/research/real-clients.md](docs/research/real-clients.md).
+- **Real cheat modules.** Wurst 7.51.2 (official tag, built from source, localhost only): 16 of
+  19 modules tested at default settings were caught, most within 10 s (Killaura 0.9 s, Reach 0.4 s,
+  Flight 0.9 s, Timer 5.8 s, Nuker 4.2 s). Not caught: AimAssist, Step in its Legit (auto-jump)
+  mode, and FastPlace on a replayed builder. Meteor 0.5.8 builds but does not start headless.
+- **More real players.** 14.7 h of VPT recordings over five tasks, now including house building:
+  0 of 240 episodes alert, sensitivity recovered in 99.2% of evaluations; 12,269 real block
+  placements were never in consecutive ticks; real inventory clicks never ran past two frames.
+- **Real click timing.** 13 h of mouse events from 40 players (Minecraft Mouse Dynamics dataset):
+  real hands click with only 5-16% spread, as regular as a uniform random clicker at tick
+  resolution, but their tempo shifts between combos. See
+  [docs/research/human-data.md](docs/research/human-data.md).
+
+### Added
+- **Aim/Reaction** (experimental, off by default): the rotation response within two ticks of the
+  target reversing its strafe. A hand has a visuomotor dead time; an assist that re-aims every tick
+  does not, however low its gain. Separates Wurst's AimAssist in the data so far; too few clean
+  reversals per minute to alert yet.
+- `performance-log`: Augur's own packet-processing cost every 30 s (steady state 40-54 µs per
+  movement packet).
+- `simulation.trace`: every movement packet's prediction to telemetry, for debugging.
+- Harness: `real_clients.py`, `analyze_real_clients.py`, the input-driver mod (`client/driver`),
+  `client/build_thirdparty.py`, third-party test specs (`thirdparty/`), click and placement data
+  scripts (`human-data/extract_mmd.py`, `fit_click_model.py`), `HumanClickReplayTest`.
+- 8 unit tests: the real-client false positives reproduced with the vanilla-exact simulator, the server freeze and read backlog, a regular human clicker, and the click replay (110 in total, the two data replays skipped without data).
+
+### Changed
+- **AutoClicker/Distribution** needs a stationary tempo: 8 disjoint consistent 50-click windows in
+  a row with mean intervals within 1.6% (`stationary-windows`, `max-tempo-cv`). A hesitation-free
+  model of the recorded players alerted on 145 of 160 streams under the 0.3.0 rule, 70 of 160 now;
+  the uniform clicker is still caught in all of them. The verdict then weighs 2.0 (alerts at once).
+- **Aim/Linear** `zero-pitch-streak` 10 → 15 (real sweeps reached 16 ticks).
+- **Teleports**: the client keeps its `onGround` (the first post-teleport tick also tries the
+  other value) and its velocity on relative axes; BadPackets/DuplicateRotation compares the first
+  rotation after a teleport answer with the last regular rotation.
+- **Ladders**: a tick that ends inside a climbable without the 0.2 climb lets the next tick start
+  from it (held jump is invisible in the tick it matters).
+- **Crowds**: pushes from several overlapping players are summed (most likely shares first, then
+  the needed push clamped to the bounds of the summed pushes).
+- **Timer/Balance** times pings from their creation on the main thread (a netty backlog stamps
+  pings and reads answers alike), widens the RTT spread to every answer either median used, and
+  waits 60 movement packets after joins and teleports.
+- **Place/Rotation** judges a placement with the previous rotation when it arrives, so an idle
+  tick resolved a second later is not judged against a world that already holds the new block.
+- The legit bots' clicker follows the recorded players (6-16% spread, tempo shifts between combos).
+
 ## [0.3.0] - 2026-11-27: bypass techniques from real clients, real-player calibration
 
 Validated: 114/114 cheat sessions caught within 30 s on seeds 1337 and 9001. Legit sessions
