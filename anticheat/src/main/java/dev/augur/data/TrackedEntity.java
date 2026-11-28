@@ -54,6 +54,16 @@ public final class TrackedEntity {
     private final View late = new View();
     private final View early = new View();
 
+    // Aim probe offset contained in x/z (blocks) and its interpolated share of each view. Views are
+    // linear in their targets, so (view - offset view) is exactly what the client would render
+    // without the probe.
+    private double probeX;
+    private double probeZ;
+    private final double[] snapProbeX = new double[SNAPSHOTS];
+    private final double[] snapProbeZ = new double[SNAPSHOTS];
+    private final View lateProbe = new View();
+    private final View earlyProbe = new View();
+
     // Raw targets resolved on the last view advance.
     private double lateTargetX;
     private double lateTargetY;
@@ -164,6 +174,8 @@ public final class TrackedEntity {
         snapX[snapHead] = x;
         snapY[snapHead] = y;
         snapZ[snapHead] = z;
+        snapProbeX[snapHead] = probeX;
+        snapProbeZ[snapHead] = probeZ;
         snapHead = (snapHead + 1) % SNAPSHOTS;
         if (snapSize < SNAPSHOTS) {
             snapSize++;
@@ -200,11 +212,13 @@ public final class TrackedEntity {
             lateTargetY = snapY[li];
             lateTargetZ = snapZ[li];
             lateVersion = snapVersion[li];
+            lateProbe.advance(lateVersion, snapProbeX[li], 0.0, snapProbeZ[li]);
         } else {
             lateTargetX = x;
             lateTargetY = y;
             lateTargetZ = z;
             lateVersion = version;
+            lateProbe.advance(lateVersion, probeX, 0.0, probeZ);
         }
         late.advance(lateVersion, lateTargetX, lateTargetY, lateTargetZ);
 
@@ -214,12 +228,14 @@ public final class TrackedEntity {
             earlyTargetY = y;
             earlyTargetZ = z;
             earlyVersion = version;
+            earlyProbe.advance(earlyVersion, probeX, 0.0, probeZ);
         } else {
             int ei = indexAtOrBefore(ackedSeq + 1);
             earlyTargetX = snapX[ei];
             earlyTargetY = snapY[ei];
             earlyTargetZ = snapZ[ei];
             earlyVersion = snapVersion[ei];
+            earlyProbe.advance(earlyVersion, snapProbeX[ei], 0.0, snapProbeZ[ei]);
         }
         early.advance(earlyVersion, earlyTargetX, earlyTargetY, earlyTargetZ);
     }
@@ -242,6 +258,22 @@ public final class TrackedEntity {
         if (includeRawTargets) {
             out.unionEntity(lateTargetX, lateTargetY, lateTargetZ, width, height);
             out.unionEntity(earlyTargetX, earlyTargetY, earlyTargetZ, width, height);
+        }
+        if (lateProbe.x != 0.0 || lateProbe.z != 0.0 || earlyProbe.x != 0.0 || earlyProbe.z != 0.0
+                || probeX != 0.0 || probeZ != 0.0) {
+            // While the aim probe shifts this entity, also accept where it would be without the
+            // shift: a probe must never make a legitimate hit look long.
+            out.unionEntity(trueLateX(), late.y, trueLateZ(), width, height);
+            out.unionEntity(trueEarlyX(), early.y, trueEarlyZ(), width, height);
+            // And a margin of one shift sideways: grazing view rays are sensitive to sideways
+            // errors, and a probe must never turn a legitimate hit into a long one.
+            double m = Math.max(Math.max(Math.abs(probeX), Math.abs(probeZ)),
+                    Math.max(Math.max(Math.abs(lateProbe.x), Math.abs(lateProbe.z)),
+                            Math.max(Math.abs(earlyProbe.x), Math.abs(earlyProbe.z))));
+            out.minX -= m;
+            out.minZ -= m;
+            out.maxX += m;
+            out.maxZ += m;
         }
         return true;
     }
@@ -309,6 +341,47 @@ public final class TrackedEntity {
 
     public double earlyViewZ() {
         return early.z;
+    }
+
+    /** The aim probe offset now contained in the raw position (blocks), set with each modified packet. */
+    public void setProbeOffset(double ox, double oz) {
+        probeX = ox;
+        probeZ = oz;
+    }
+
+    public double probeOffsetX() {
+        return probeX;
+    }
+
+    public double probeOffsetZ() {
+        return probeZ;
+    }
+
+    /** Late view without the aim probe's offset. */
+    public double trueLateX() {
+        return late.x - lateProbe.x;
+    }
+
+    public double trueLateZ() {
+        return late.z - lateProbe.z;
+    }
+
+    /** Early view without the aim probe's offset. */
+    public double trueEarlyX() {
+        return early.x - earlyProbe.x;
+    }
+
+    public double trueEarlyZ() {
+        return early.z - earlyProbe.z;
+    }
+
+    /** Midpoint of the late and early views without the aim probe's offset. */
+    public double trueViewX() {
+        return 0.5 * ((late.x - lateProbe.x) + (early.x - earlyProbe.x));
+    }
+
+    public double trueViewZ() {
+        return 0.5 * ((late.z - lateProbe.z) + (early.z - earlyProbe.z));
     }
 
     public int snapshotCount() {

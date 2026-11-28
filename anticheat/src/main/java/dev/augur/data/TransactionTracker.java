@@ -30,12 +30,16 @@ public final class TransactionTracker {
      * time is on the server's real timeline.
      */
     private final long[] createdAt = new long[CAPACITY];
+    /** Pings sent by the aim probe right behind a shifted packet (indexed by id). */
+    private final boolean[] probePing = new boolean[CAPACITY];
 
     // Netty-thread state: FIFO of in-flight pings.
     private final int[] pendingIds = new int[CAPACITY];
     private final long[] pendingSeq = new long[CAPACITY];
     private final long[] pendingSentAt = new long[CAPACITY];
     private final long[] pendingCreatedAt = new long[CAPACITY];
+    private final boolean[] pendingProbe = new boolean[CAPACITY];
+    private boolean lastAckProbe;
     private int pendingHead;
     private volatile int pendingSize;
 
@@ -55,13 +59,23 @@ public final class TransactionTracker {
         return (id & TAG_MASK) == TAG;
     }
 
-    /** Main thread: allocate the next id, or return 0 when too many pings are unanswered. */
+    /** Allocate the next id, or return 0 when too many pings are unanswered (main or netty thread). */
     public int nextId() {
+        return nextId(false);
+    }
+
+    /** Allocate an id for a ping the aim probe sends right behind a shifted packet. */
+    public int nextProbeId() {
+        return nextId(true);
+    }
+
+    private synchronized int nextId(boolean probe) {
         if (pendingSize >= CAPACITY - 8) {
             return 0;
         }
         idCounter = (idCounter + 1) & 0x00FFFFFF;
         int id = TAG | idCounter;
+        probePing[id & (CAPACITY - 1)] = probe;
         markCreated(id, System.nanoTime());
         return id;
     }
@@ -82,6 +96,7 @@ public final class TransactionTracker {
         pendingSentAt[slot] = nowNanos;
         long created = createdAt[id & (CAPACITY - 1)];
         pendingCreatedAt[slot] = created > 0L && created <= nowNanos ? created : nowNanos;
+        pendingProbe[slot] = probePing[id & (CAPACITY - 1)];
         pendingSize = pendingSize + 1;
     }
 
@@ -107,6 +122,7 @@ public final class TransactionTracker {
                 lastAckSentNanos = pendingSentAt[slot];
                 lastAckCreatedNanos = pendingCreatedAt[slot];
                 lastAckId = id;
+                lastAckProbe = pendingProbe[slot];
                 lastRttNanos = nowNanos - pendingSentAt[slot];
                 rtt.push(lastRttNanos);
                 lastAckNanos = nowNanos;
@@ -140,6 +156,11 @@ public final class TransactionTracker {
 
     public int lastAckId() {
         return lastAckId;
+    }
+
+    /** The most recent answer was to an aim-probe ping (not one of the per-tick pings). */
+    public boolean lastAckProbe() {
+        return lastAckProbe;
     }
 
     /** When the main thread created the most recently acknowledged ping (server clock). */

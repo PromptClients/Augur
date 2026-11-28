@@ -104,7 +104,8 @@ public final class TimerBalance extends Check {
 
     @Override
     public void onPong(boolean known, boolean inOrder) {
-        if (!known) {
+        if (!known || data.transactions.lastAckProbe()) {
+            // Probe pings follow a shifted packet mid-tick; the balance uses the per-tick ones.
             return;
         }
         if (!inOrder || flying - windowStartFlying < WARMUP_FLYING) {

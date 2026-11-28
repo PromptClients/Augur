@@ -62,6 +62,8 @@ public final class CheckRegistry {
             new AutoBlock.Shield(data, config.check("autoblock")),
             // movement (prediction engine)
             new Simulation(data, config.check("simulation")),
+            new dev.augur.check.impl.movement.Drift(data, config.check("drift")),
+            new dev.augur.check.impl.movement.MoveFix(data, config.check("movefix")),
             GroundSpoof.noFall(data, config.check("groundspoof")),
             GroundSpoof.noGround(data, config.check("groundspoof")),
             RelaxedMovement.keepSprint(data, config.check("keepsprint")),
@@ -116,6 +118,9 @@ public final class CheckRegistry {
             new Inventory.StealReaction(data, config.check("cheststealer")),
             new Inventory.StealBurst(data, config.check("cheststealer")),
             new AutoFish(data, config.check("autofish")),
+            // randomized probes (dev.augur.probe)
+            new dev.augur.check.impl.probe.ProbeAim(data, config.check("probe-aim")),
+            new dev.augur.check.impl.probe.ProbeOre(data, config.check("probe-ore")),
         };
     }
 }

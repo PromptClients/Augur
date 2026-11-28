@@ -67,6 +67,7 @@ import dev.augur.data.Actions;
 import dev.augur.data.PlayerData;
 import dev.augur.data.PlayerDataManager;
 import dev.augur.data.TrackedEntity;
+import dev.augur.world.BlockTable;
 import dev.augur.data.TransactionTracker;
 import dev.augur.sim.PhysicsParams;
 import dev.augur.world.EntitySizes;
@@ -320,6 +321,22 @@ public final class PacketHandler extends PacketListenerAbstract {
                 || type == PacketType.Play.Server.VEHICLE_MOVE;
     }
 
+    /** Aim probe offset change for a relative move of a player entity, or null. */
+    private static int[] probeMove(PlayerData data, TrackedEntity e, double deltaX, double deltaZ, long seq) {
+        if (!data.aimProbe.enabled()) {
+            return null;
+        }
+        return data.aimProbe.onEntityMove(e, data.aimProbing(e.id), data.aimSuspect(), data.x(), data.z(), seq,
+                System.nanoTime(), (int) Math.round(deltaX * 4096.0), (int) Math.round(deltaZ * 4096.0));
+    }
+
+    /** A probe coin was flipped on this packet: send a ping right behind it. */
+    private static void probePing(PacketSendEvent event, PlayerData data) {
+        if (data.aimProbe.eventRecorded()) {
+            event.getPostTasks().add(data::sendProbeTransaction);
+        }
+    }
+
     @Override
     public void onPacketSend(PacketSendEvent event) {
         long start = System.nanoTime();
@@ -356,6 +373,15 @@ public final class PacketHandler extends PacketListenerAbstract {
         } else if (type == PacketType.Play.Server.ENTITY_RELATIVE_MOVE) {
             WrapperPlayServerEntityRelativeMove w = new WrapperPlayServerEntityRelativeMove(event);
             TrackedEntity e = data.entities.get(w.getEntityId());
+            if (e != null && e.player) {
+                int[] d = probeMove(data, e, w.getDeltaX(), w.getDeltaZ(), seq);
+                if (d != null) {
+                    w.setDeltaX(w.getDeltaX() + d[0] / 4096.0);
+                    w.setDeltaZ(w.getDeltaZ() + d[1] / 4096.0);
+                    event.markForReEncode(true);
+                }
+                probePing(event, data);
+            }
             if (e != null) {
                 if (e.player && data.journal != null) {
                     data.journal.relativeMove(e.id, w.getDeltaX(), w.getDeltaY(), w.getDeltaZ(), System.nanoTime());
@@ -365,6 +391,15 @@ public final class PacketHandler extends PacketListenerAbstract {
         } else if (type == PacketType.Play.Server.ENTITY_RELATIVE_MOVE_AND_ROTATION) {
             WrapperPlayServerEntityRelativeMoveAndRotation w = new WrapperPlayServerEntityRelativeMoveAndRotation(event);
             TrackedEntity e = data.entities.get(w.getEntityId());
+            if (e != null && e.player) {
+                int[] d = probeMove(data, e, w.getDeltaX(), w.getDeltaZ(), seq);
+                if (d != null) {
+                    w.setDeltaX(w.getDeltaX() + d[0] / 4096.0);
+                    w.setDeltaZ(w.getDeltaZ() + d[1] / 4096.0);
+                    event.markForReEncode(true);
+                }
+                probePing(event, data);
+            }
             if (e != null) {
                 if (e.player && data.journal != null) {
                     data.journal.relativeMove(e.id, w.getDeltaX(), w.getDeltaY(), w.getDeltaZ(), System.nanoTime());
@@ -374,6 +409,19 @@ public final class PacketHandler extends PacketListenerAbstract {
         } else if (type == PacketType.Play.Server.ENTITY_TELEPORT) {
             WrapperPlayServerEntityTeleport w = new WrapperPlayServerEntityTeleport(event);
             TrackedEntity e = data.entities.get(w.getEntityId());
+            if (e != null && e.player && data.aimProbe.enabled()) {
+                // An absolute position: the client gets the real one plus the (possibly new) offset.
+                data.aimProbe.onEntityMove(e, data.aimProbing(e.id), data.aimSuspect(), data.x(), data.z(), seq,
+                        System.nanoTime(), Integer.MIN_VALUE, Integer.MIN_VALUE);
+                probePing(event, data);
+                double ox = data.aimProbe.offsetX(e.id);
+                double oz = data.aimProbe.offsetZ(e.id);
+                if (ox != 0.0 || oz != 0.0) {
+                    Vector3d real = w.getPosition();
+                    w.setPosition(new Vector3d(real.getX() + ox, real.getY(), real.getZ() + oz));
+                    event.markForReEncode(true);
+                }
+            }
             if (e != null) {
                 Vector3d p = w.getPosition();
                 if (e.player && data.journal != null) {
@@ -476,17 +524,23 @@ public final class PacketHandler extends PacketListenerAbstract {
             }
             WrapperPlayServerChunkData w = new WrapperPlayServerChunkData(event);
             data.world.loadColumn(w.getColumn().getX(), w.getColumn().getZ(), w.getColumn().getChunks());
+            data.oreProbe.onLoadColumn(w.getColumn().getX(), w.getColumn().getZ());
         } else if (type == PacketType.Play.Server.UNLOAD_CHUNK) {
             WrapperPlayServerUnloadChunk w = new WrapperPlayServerUnloadChunk(event);
             data.world.unloadColumn(w.getChunkX(), w.getChunkZ());
+            data.oreProbe.onUnloadColumn(w.getChunkX(), w.getChunkZ());
         } else if (type == PacketType.Play.Server.BLOCK_CHANGE) {
             WrapperPlayServerBlockChange w = new WrapperPlayServerBlockChange(event);
             Vector3i p = w.getBlockPosition();
             data.world.setBlock(p.getX(), p.getY(), p.getZ(), w.getBlockId(), seq);
+            data.oreProbe.onServerBlockChange(p.getX(), p.getY(), p.getZ(), w.getBlockId(), BlockTable.get(),
+                    data.deferredBlockSender);
         } else if (type == PacketType.Play.Server.MULTI_BLOCK_CHANGE) {
             WrapperPlayServerMultiBlockChange w = new WrapperPlayServerMultiBlockChange(event);
             for (WrapperPlayServerMultiBlockChange.EncodedBlock b : w.getBlocks()) {
                 data.world.setBlock(b.getX(), b.getY(), b.getZ(), b.getBlockId(), seq);
+                data.oreProbe.onServerBlockChange(b.getX(), b.getY(), b.getZ(), b.getBlockId(), BlockTable.get(),
+                        data.deferredBlockSender);
             }
         } else if (type == PacketType.Play.Server.ENTITY_EFFECT) {
             WrapperPlayServerEntityEffect w = new WrapperPlayServerEntityEffect(event);

@@ -256,7 +256,105 @@ public final class PlayerData {
         this.engine = new PredictionEngine(config.check("simulation").getDouble("threshold", 0.003));
         this.engine.setPushTolerance(config.check("simulation").getDouble("push-tolerance", 0.01));
         this.fluidPhysics = config.check("simulation").getBoolean("fluid-physics", true);
+        this.aimProbe = new dev.augur.probe.AimProbe(config.check("probe-aim"));
+        this.aimProbeCombatTicks = config.check("probe-aim").getInt("combat-ticks", 60);
+        this.aimProbeSuspectTicks = config.check("probe-aim").getInt("suspect-ticks", 6000);
+        this.oreProbe = new dev.augur.probe.OreProbe(config.check("probe-ore"));
         this.checks = CheckRegistry.create(this, config);
+    }
+
+    // =====================================================================================
+    // Probes (randomized experiments, see dev.augur.probe)
+    // =====================================================================================
+
+    /** Sideways shifts of the combat opponent in this player's packets. */
+    public final dev.augur.probe.AimProbe aimProbe;
+    private final int aimProbeCombatTicks;
+    private final int aimProbeSuspectTicks;
+    /** Hidden decoy ores, a random fraction of them sent to this player's client. */
+    public final dev.augur.probe.OreProbe oreProbe;
+    /** Block changes Augur sent itself, without a client (unit tests): x, y, z, id. */
+    public final java.util.ArrayList<int[]> testSentBlocks = new java.util.ArrayList<>();
+    private final it.unimi.dsi.fastutil.ints.IntArrayList deferredBlocks = new it.unimi.dsi.fastutil.ints.IntArrayList();
+    /** Sends a block change now (only between packets: it re-enters the outbound handler). */
+    public final dev.augur.probe.OreProbe.BlockSender blockSender = this::sendBlockChange;
+    /** Queues a block change for the next inbound movement packet (safe inside the outbound handler). */
+    public final dev.augur.probe.OreProbe.BlockSender deferredBlockSender = (bx, by, bz, id) -> {
+        deferredBlocks.add(bx);
+        deferredBlocks.add(by);
+        deferredBlocks.add(bz);
+        deferredBlocks.add(id);
+    };
+
+    /**
+     * Sends a transaction ping right behind a shifted packet (netty thread, after that packet was
+     * written): its answer proves the shift was processed, so the probe window starts exactly then.
+     */
+    public void sendProbeTransaction() {
+        if (user == null || user.getEncoderState() != ConnectionState.PLAY) {
+            return;
+        }
+        int id = transactions.nextProbeId();
+        if (id != 0) {
+            user.sendPacket(new WrapperPlayServerPing(id));
+        }
+    }
+
+    /**
+     * Probe/Aim in its default mode only probes players another aim or combat-automation check has
+     * alerted on (it confirms with a bound the others do not have): until this tick. Reach, Hitbox
+     * and WallHit do not count, since the probe itself changes what they measure.
+     */
+    private long aimSuspectUntil = Long.MIN_VALUE / 2;
+    private long aimSuspectTick = Long.MIN_VALUE / 2;
+
+    public boolean aimSuspect() {
+        return tick < aimSuspectUntil;
+    }
+
+    private void refreshAimSuspect() {
+        if (tick - aimSuspectTick < 20) {
+            return;
+        }
+        aimSuspectTick = tick;
+        for (Check check : checks) {
+            String n = check.name();
+            if (check.enabled() && check.vl() >= check.alertVl() && (n.equals("Aim") || n.equals("AutoClicker")
+                    || n.equals("TriggerBot") || n.equals("MultiAura") || n.equals("NoSwing") || n.equals("Input"))) {
+                aimSuspectUntil = tick + aimProbeSuspectTicks;
+                break;
+            }
+        }
+    }
+
+    /** Whether the aim probe may shift entity {@code id} for this player right now. */
+    public boolean aimProbing(int id) {
+        return aimProbe.enabled() && id == combatTargetId && ticksSinceAttack() <= aimProbeCombatTicks
+                && !exempt && clientState.latest().gameMode() != 3 && (aimProbe.always() || aimSuspect());
+    }
+
+    private void sendBlockChange(int bx, int by, int bz, int id) {
+        if (user == null) {
+            testSentBlocks.add(new int[] {bx, by, bz, id});
+            world.setBlock(bx, by, bz, id, transactions.sentSeq());
+            return;
+        }
+        if (user.getEncoderState() != ConnectionState.PLAY) {
+            return;
+        }
+        user.sendPacket(new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange(
+                new com.github.retrooper.packetevents.util.Vector3i(bx, by, bz), id));
+    }
+
+    private void flushDeferredBlocks() {
+        if (deferredBlocks.isEmpty()) {
+            return;
+        }
+        int[] q = deferredBlocks.toIntArray();
+        deferredBlocks.clear();
+        for (int i = 0; i + 3 < q.length; i += 4) {
+            sendBlockChange(q[i], q[i + 1], q[i + 2], q[i + 3]);
+        }
     }
 
     // =====================================================================================
@@ -337,6 +435,10 @@ public final class PlayerData {
             c.targetEarlyX = target.earlyViewX();
             c.targetEarlyY = target.earlyViewY() + target.height * 0.5;
             c.targetEarlyZ = target.earlyViewZ();
+            c.targetTrueX = target.trueLateX();
+            c.targetTrueZ = target.trueLateZ();
+            c.targetTrueEarlyX = target.trueEarlyX();
+            c.targetTrueEarlyZ = target.trueEarlyZ();
         } else {
             c.targetViewKnown = false;
         }
@@ -459,6 +561,12 @@ public final class PlayerData {
         actionThisTick = false;
         sneakingPrevTick = sneaking;
         world.expirePredictions(tick);
+        flushDeferredBlocks();
+        refreshAimSuspect();
+        if (oreProbe.enabled() && hasPosition) {
+            int mode = clientState.latest().gameMode();
+            oreProbe.refresh(world, BlockTable.get(), tick, x, y, z, mode == 0 || mode == 2, blockSender);
+        }
     }
 
     /** Simulate water and lava (config), for clients with 1.21 fluid physics. */
@@ -1146,6 +1254,8 @@ public final class PlayerData {
         if (action == Actions.DIG_START) {
             miningActive = true;
             miningUntilTick = tick + 6L;
+            int digMode = clientState.latest().gameMode();
+            oreProbe.onDigStart(bx, by, bz, x, y + (sneaking ? 1.27 : 1.62), z, digMode == 0 || digMode == 2, blockSender);
         } else if (action == Actions.DIG_FINISH || action == Actions.DIG_CANCEL) {
             miningActive = false;
             miningUntilTick = tick + 6L;
@@ -1430,6 +1540,9 @@ public final class PlayerData {
         engine.reset();
         evCount = 0;
         clientState.reset();
+        aimProbe.clear();
+        oreProbe.clear();
+        deferredBlocks.clear();
         resetChecks();
     }
 
@@ -1508,6 +1621,7 @@ public final class PlayerData {
 
     /** Any entity spawn packet (all types). */
     public void onEntitySpawn(int id) {
+        aimProbe.forget(id);
         long seq = transactions.sentSeq();
         long destroyed = entityDestroySeq.remove(id);
         // A respawn of an id whose removal the client may not have processed yet: the old
@@ -1516,6 +1630,7 @@ public final class PlayerData {
     }
 
     public void onEntityDestroy(int id) {
+        aimProbe.forget(id);
         onRocketDestroy(id);
         entityTypes.remove(id);
         if (id == vehicleId) {

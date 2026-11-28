@@ -96,6 +96,9 @@ checks:
     # over lags 0-1 (a one-tick misalignment).
     min-persist: 0.5
     min-t: 3.0
+    min-lock-response: 0.8  # aim lock: near-complete same-tick response (no lag-4 test)
+    min-lock-t: 10.0
+    min-lock-early: 0.8
 
   aim-reaction:             # EXPERIMENTAL: rotation must not respond within 2 ticks of a target reversal
     enabled: false          # few qualifying reversals per minute in real fights; telemetry only for now
@@ -174,6 +177,28 @@ checks:
     fluid-physics: true     # predict water and lava (1.21 clients); older clients through ViaVersion stay exempt there
     telemetry-every: 20
     trace: false            # every movement packet (incl. exempt ticks) to telemetry, for debugging
+
+  drift:                    # Simulation/Drift: sub-threshold offsets that always point the way the player gains
+    enabled: true           # (tolerance riding, "inside the prediction's envelope" speed and glide)
+    alert-vl: 2.0
+    decay-per-second: 0.01
+    drift-allowance: 0.0002 # blocks per tick a residual may lean forward / up without counting
+    drift-limit: 0.03       # summed excess (blocks) that raises one flag
+    drift-min-speed: 0.05   # horizontal residual only counts while moving at least this fast
+
+  movefix:                  # EXPERIMENTAL: keys re-chosen every tick to cancel a silent rotation ("movement
+    enabled: false          # correction"); only separable when the sent yaw moves independently of the camera
+    alert-vl: 1.0
+    decay-per-second: 0.01
+    max-offset: 0.0005      # only ticks whose keys the engine recovered exactly
+    min-yaw: 1.0
+    max-yaw: 10.0           # real players' keys follow fast turns (looking around while walking)
+    history: 8              # ticks of world direction the re-chosen keys must keep
+    null-rate: 0.25         # real players switched to the re-chosen keys at 5% of such ticks (worst session 17%)
+    alt-rate: 0.7
+    alpha: 1.0e-6           # CUSUM alarm at ln(1/alpha); the worst recorded real player reached 3.5 of 13.8
+    flicker-limit: 4        # step-and-back key flickers against the yaw within the window
+    flicker-window-ticks: 400
 
   groundspoof:              # onGround flag vs. the ground state the explained move produced
     enabled: true
@@ -384,3 +409,44 @@ checks:
     alert-vl: 2.0
     decay-per-second: 0.002
     max-ticks: 2
+
+  # ---------------------------------------------------------------------------------------------
+  # Randomized probes. The server runs small experiments whose outcome a legitimate client cannot
+  # influence, and tests the response with an anytime-valid sequential test: the false-positive
+  # bound (alpha) follows from the randomization itself, not from calibration data.
+  probe-aim:                # Probe/Aim: shift the opponent sideways (this player's packets only) by a
+    enabled: true           # random +-amplitude; aim that follows the coin within ~2 ticks is not a hand
+    mode: suspects          # suspects: only players an aim/combat check alerted on (for suspect-ticks); always: every fight
+    suspect-ticks: 6000
+    alert-vl: 1.0
+    decay-per-second: 0.01
+    amplitude-degrees: 1.2  # angular size of the shift as seen by the player
+    min-offset: 0.03        # blocks
+    max-offset: 0.15        # blocks
+    spacing-min-ticks: 4    # server ticks between coin flips
+    spacing-max-ticks: 7
+    min-distance: 1.2
+    max-distance: 6.0
+    combat-ticks: 60        # probe only while the player attacked that opponent this recently
+    response-scale: 1.5     # response (in shift sizes) that counts as full evidence for one probe
+    alpha: 1.0e-6           # false-positive bound for the whole session
+    max-bet: 0.5
+    warmup: 8
+    warmup-bet: 0.1
+
+  probe-ore:                # Probe/Ore: hidden decoy ores, a random fraction sent to the client; X-ray
+    enabled: true           # heads for the sent ones, a legitimate miner reaches sent and shadow alike
+    alert-vl: 1.0
+    decay-per-second: 0.002
+    decoys-per-chunk: 20    # per chunk column of solid rock at ore depth (sent + shadow); columns with less hidden rock get proportionally fewer
+    sent-fraction: 0.1      # probability a decoy is sent (the rest exist only on the server)
+    radius-chunks: 2
+    refresh-ticks: 40
+    tries-per-chunk: 24
+    overworld-min-y: -64
+    overworld-max-y: 16     # diamond depth
+    nether-min-y: 8
+    nether-max-y: 32        # ancient debris depth
+    min-player-distance: 3.0
+    alt-rate: 0.7           # sent fraction among reached decoys assumed for an X-ray user
+    alpha: 1.0e-6           # a legitimate miner reaches on average 1/alpha decoys before a false alarm

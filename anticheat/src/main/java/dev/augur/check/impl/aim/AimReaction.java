@@ -87,8 +87,8 @@ public final class AimReaction extends Check {
             haveLast = false;
             return;
         }
-        double tx = c.targetViewX;
-        double tz = c.targetViewZ;
+        double tx = c.targetTrueX;
+        double tz = c.targetTrueZ;
         double eyeX = c.validDelta ? c.lastX : c.x;
         double eyeZ = c.validDelta ? c.lastZ : c.z;
         double dx = tx - eyeX;

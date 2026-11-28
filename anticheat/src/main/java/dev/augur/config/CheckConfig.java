@@ -49,6 +49,11 @@ public final class CheckConfig {
         return v instanceof Number n ? n.intValue() : def;
     }
 
+    public String getString(String key, String def) {
+        Object v = values.get(key);
+        return v != null ? String.valueOf(v) : def;
+    }
+
     public boolean getBoolean(String key, boolean def) {
         Object v = values.get(key);
         return v instanceof Boolean b ? b : def;

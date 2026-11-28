@@ -59,6 +59,14 @@ public final class BlockTable {
     public static final int SOLID_EAST = 1 << 26;
     public static final int SOLID_SOUTH = 1 << 27;
     public static final int SOLID_WEST = 1 << 28;
+    /** Full opaque cube (canOcclude, full collision and outline): hides the faces of its neighbours. */
+    public static final int OPAQUE = 1 << 29;
+
+    /** Rock a decoy ore can replace: none, stone-like, deepslate-like, nether rock. */
+    public static final byte HOST_NONE = 0;
+    public static final byte HOST_STONE = 1;
+    public static final byte HOST_DEEPSLATE = 2;
+    public static final byte HOST_NETHER = 3;
 
     private static final double[] UNIT_CUBE = {0, 0, 0, 1, 1, 1};
     private static final double[] NONE = new double[0];
@@ -75,6 +83,8 @@ public final class BlockTable {
     private final float[] fluidHeight;
     private final String source;
     private final int fullCubeId;
+    private final byte[] host;
+    private final int[] decoyIds;
 
     private BlockTable(Builder b) {
         this.size = b.size;
@@ -86,6 +96,8 @@ public final class BlockTable {
         this.outline = b.outline;
         this.fluidHeight = b.fluidHeight;
         this.source = b.source;
+        this.host = b.host;
+        this.decoyIds = b.decoyIds.clone();
         int cube = -1;
         for (int i = 0; i < size && cube < 0; i++) {
             if ((flags[i] & (FULL_COLLISION | DYNAMIC)) == FULL_COLLISION) {
@@ -98,6 +110,16 @@ public final class BlockTable {
     /** Some solid full-cube state id (used to model the client's predicted block placements), or -1. */
     public int fullCubeId() {
         return fullCubeId;
+    }
+
+    /** Which rock family a state is, for decoy ores ({@link #HOST_NONE} if none). */
+    public byte host(int id) {
+        return known(id) ? host[id] : HOST_NONE;
+    }
+
+    /** Default state id of the decoy ore for a host kind (diamond, deepslate diamond, ancient debris), or -1. */
+    public int decoyFor(byte hostKind) {
+        return hostKind <= 0 || hostKind > 3 ? -1 : decoyIds[hostKind - 1];
     }
 
     /** The table currently in use. */
@@ -188,6 +210,8 @@ public final class BlockTable {
         private final double[][] outline;
         private final float[] fluidHeight;
         private final String source;
+        private final byte[] host;
+        private final int[] decoyIds = {-1, -1, -1};
 
         private Builder(int size, String source) {
             this.size = size;
@@ -199,6 +223,7 @@ public final class BlockTable {
             this.collision = new double[size][];
             this.outline = new double[size][];
             this.fluidHeight = new float[size];
+            this.host = new byte[size];
             Arrays.fill(friction, 0.6F);
             Arrays.fill(speedFactor, 1.0F);
             Arrays.fill(jumpFactor, 1.0F);
@@ -240,6 +265,28 @@ public final class BlockTable {
         /** Fluid own height of a state (amount / 9); call after {@link #set}. */
         public Builder fluidHeight(int id, float height) {
             fluidHeight[id] = height;
+            return this;
+        }
+
+        /** Marks a state that occludes its neighbours' faces; only full cubes count. Call after {@link #set}. */
+        public Builder opaque(int id) {
+            if ((flags[id] & (FULL_COLLISION | FULL_OUTLINE)) == (FULL_COLLISION | FULL_OUTLINE)) {
+                flags[id] |= OPAQUE;
+            }
+            return this;
+        }
+
+        /** Marks a state as rock a decoy ore may replace. */
+        public Builder host(int id, byte kind) {
+            host[id] = kind;
+            return this;
+        }
+
+        /** Decoy ore state ids for stone-like, deepslate-like and nether hosts (-1 for none). */
+        public Builder decoys(int stone, int deepslate, int nether) {
+            decoyIds[0] = stone;
+            decoyIds[1] = deepslate;
+            decoyIds[2] = nether;
             return this;
         }
 

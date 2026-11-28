@@ -63,6 +63,9 @@ public final class AimSmooth extends Check {
     private static final int[] EARLY_IDX = {IDX_E, IDX_WT0, IDX_WT0 + 1};
     private static final double[] EARLY_W = {2.0, 1.0, 1.0};
     private final double minT;
+    private final double minLockResponse;
+    private final double minLockT;
+    private final double minLockEarly;
     private final double maxError;
     private final double maxVelocity;
     private final boolean excludeKnockback;
@@ -102,6 +105,9 @@ public final class AimSmooth extends Check {
         this.minDelayed = config.getDouble("min-delayed-response", 0.2);
         this.minPersist = config.getDouble("min-persist", 0.5);
         this.minT = config.getDouble("min-t", 3.0);
+        this.minLockResponse = config.getDouble("min-lock-response", 0.8);
+        this.minLockT = config.getDouble("min-lock-t", 10.0);
+        this.minLockEarly = config.getDouble("min-lock-early", 0.8);
         this.midpoint = config.getBoolean("view-midpoint", false);
         this.maxError = config.getDouble("max-error", 25.0);
         this.maxVelocity = config.getDouble("max-velocity", 20.0);
@@ -118,8 +124,9 @@ public final class AimSmooth extends Check {
             return;
         }
         // The client's real view lies between the late and early interpolation bounds.
-        double tx = midpoint ? (c.targetViewX + c.targetEarlyX) * 0.5 : c.targetViewX;
-        double tz = midpoint ? (c.targetViewZ + c.targetEarlyZ) * 0.5 : c.targetViewZ;
+        // Without the aim probe's shifts (Probe/Aim tests the response to those itself).
+        double tx = midpoint ? (c.targetTrueX + c.targetTrueEarlyX) * 0.5 : c.targetTrueX;
+        double tz = midpoint ? (c.targetTrueZ + c.targetTrueEarlyZ) * 0.5 : c.targetTrueZ;
         // The rotation of this packet was chosen with the camera where the previous tick left it
         // (vanilla renders frames between ticks, before this tick's movement).
         double eyeX = c.validDelta ? c.lastX : c.x;
@@ -241,6 +248,12 @@ public final class AimSmooth extends Check {
         // "response" cancelled at lag 1 is a one-tick timing misalignment, not tracking.
         boolean verdict = tracking && ((r0 >= minResponse && early >= minPersist && t >= minT)
                 || (early >= minEarlyResponse && r0 >= minEarlyR0 && tEarly >= minT));
+        // An aim lock re-aims completely in the same tick: nothing is left to correct 200 ms later,
+        // so the lag-4 test above does not apply. A near-complete, highly significant same-tick
+        // response is a lock (legit players and opponents: r0 at most 0.66 with t 4 in the 0.6.0
+        // runs; the aim-lock bot 0.89-0.98 with t 13-18).
+        boolean lock = r0 >= minLockResponse && t >= minLockT && early >= minLockEarly;
+        verdict |= lock;
 
         if (telemetryEnabled()) {
             telemetry(json.begin()
@@ -256,6 +269,7 @@ public final class AimSmooth extends Check {
                     .put("smoothness", smoothness, 3)
                     .put("microRate", microRate, 3)
                     .put("verdict", verdict)
+                    .put("lock", lock)
                     .end());
         }
         if (verdict) {

@@ -70,4 +70,13 @@ public final class FlyingContext {
     public double targetEarlyX;
     public double targetEarlyY;
     public double targetEarlyZ;
+    /**
+     * The same views without the aim probe's sideways shift (equal to the views when no probe runs).
+     * Regressions of rotation on target motion use these: the probe's shifts are a random,
+     * independent extra stimulus that would otherwise change the motion's statistics.
+     */
+    public double targetTrueX;
+    public double targetTrueZ;
+    public double targetTrueEarlyX;
+    public double targetTrueEarlyZ;
 }

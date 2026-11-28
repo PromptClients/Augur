@@ -59,6 +59,9 @@ public final class NmsBlockTableLoader {
         Method fluidIs = fluidStateCls.getMethod("is", tagKeyCls);
         Method fluidOwnHeight = fluidStateCls.getMethod("getOwnHeight");
         Method blocksMotion = stateBase.getMethod("blocksMotion");
+        Method canOcclude = stateBase.getMethod("canOcclude");
+        Method getId = blockCls.getMethod("getId", Class.forName("net.minecraft.world.level.block.state.BlockState"));
+        Method defaultState = blockCls.getMethod("defaultBlockState");
         Method isFaceSturdy = stateBase.getMethod("isFaceSturdy", getterCls, posCls, directionCls);
         Method hasProperty = stateHolderCls.getMethod("hasProperty", propertyCls);
         Method getValue = stateHolderCls.getMethod("getValue", propertyCls);
@@ -94,6 +97,16 @@ public final class NmsBlockTableLoader {
         Object scaffolding = blocks.getField("SCAFFOLDING").get(null);
         Object bubble = blocks.getField("BUBBLE_COLUMN").get(null);
         Object movingPiston = blocks.getField("MOVING_PISTON").get(null);
+        Object[][] hosts = {
+                {blocks.getField("STONE").get(null), BlockTable.HOST_STONE},
+                {blocks.getField("GRANITE").get(null), BlockTable.HOST_STONE},
+                {blocks.getField("DIORITE").get(null), BlockTable.HOST_STONE},
+                {blocks.getField("ANDESITE").get(null), BlockTable.HOST_STONE},
+                {blocks.getField("DEEPSLATE").get(null), BlockTable.HOST_DEEPSLATE},
+                {blocks.getField("TUFF").get(null), BlockTable.HOST_DEEPSLATE},
+                {blocks.getField("NETHERRACK").get(null), BlockTable.HOST_NETHER},
+                {blocks.getField("BASALT").get(null), BlockTable.HOST_NETHER},
+                {blocks.getField("BLACKSTONE").get(null), BlockTable.HOST_NETHER}};
 
         int n = (Integer) size.invoke(registry);
         BlockTable.Builder builder = BlockTable.builder(n, "nms");
@@ -178,6 +191,18 @@ public final class NmsBlockTableLoader {
             if (bedBlockCls.isInstance(block)) {
                 flags |= BlockTable.BED;
             }
+            boolean occludes = false;
+            try {
+                occludes = (Boolean) canOcclude.invoke(state);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                // unknown: not opaque
+            }
+            byte hostKind = BlockTable.HOST_NONE;
+            for (Object[] h : hosts) {
+                if ((Boolean) isBlock.invoke(state, h[0])) {
+                    hostKind = (Byte) h[1];
+                }
+            }
             boolean isDynamic = (Boolean) hasOffset.invoke(state) || (Boolean) isBlock.invoke(state, movingPiston)
                     || block.getClass().getSimpleName().contains("ShulkerBox");
 
@@ -197,10 +222,19 @@ public final class NmsBlockTableLoader {
             }
             builder.set(id, flags, (Float) friction.invoke(block), (Float) speed.invoke(block),
                     (Float) jump.invoke(block), collision, outline);
+            if (occludes && !isDynamic) {
+                builder.opaque(id);
+            }
+            if (hostKind != BlockTable.HOST_NONE) {
+                builder.host(id, hostKind);
+            }
             if (fluidHeight > 0.0F) {
                 builder.fluidHeight(id, fluidHeight);
             }
         }
+        builder.decoys((Integer) getId.invoke(null, defaultState.invoke(blocks.getField("DIAMOND_ORE").get(null))),
+                (Integer) getId.invoke(null, defaultState.invoke(blocks.getField("DEEPSLATE_DIAMOND_ORE").get(null))),
+                (Integer) getId.invoke(null, defaultState.invoke(blocks.getField("ANCIENT_DEBRIS").get(null))));
         BlockTable table = builder.build();
         logger.info("Block table: " + n + " states from the server registry (" + dynamic + " context-dependent)");
         return table;
