@@ -60,7 +60,9 @@ DEFAULT_PROFILES = ["legit", "legit_timed", "reach", "aimassist", "aimassist_str
                     # techniques from open-source clients' bypass modes (docs/research)
                     "legit_crowd", "collidespeed", "velocity_dig", "noslow_reuse", "noslow_switch",
                     "legit_fall", "nofall_status", "noweb_dig", "rebreak", "elytra_spam", "tickbase",
-                    "invmove_swap", "criticals_packet"]
+                    "invmove_swap", "criticals_packet",
+                    # fluids (vanilla 1.21.1 water physics since 0.5.0)
+                    "legit_lake", "waterspeed", "velocity_lake"]
 # Run on request only (not part of the pass/fail gate): techniques Augur does not separate reliably.
 RESEARCH_PROFILES = ["clicker_lognormal", "jumpreset"]
 IS_WINDOWS = os.name == "nt"

@@ -24,6 +24,9 @@ human-data/idx/
 human-data/mmd/
 human-data/clicks/
 human-data/clicks-model/
+human-data/hal/
+human-data/hal-zip/
+human-data/recordings/
 human-data/*.log
 human-data/*.csv
 

@@ -1,0 +1,15 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.augur.driver.compat",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "MeteorConfigMixin",
+    "MeteorFontsMixin",
+    "MeteorGuiRendererMixin",
+    "MeteorHudMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

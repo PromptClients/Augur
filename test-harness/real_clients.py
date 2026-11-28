@@ -107,7 +107,7 @@ def build_driver(java: Path) -> Path:
     rt.log("building the input-driver mod")
     if subprocess.run([str(gradlew), "build", "--console=plain", "-q"], cwd=DRIVER_DIR, env=env).returncode != 0:
         sys.exit("driver mod build failed")
-    return DRIVER_DIR / "build" / "libs" / "augur-driver-0.4.0.jar"
+    return DRIVER_DIR / "build" / "libs" / "augur-driver-0.5.0.jar"
 
 
 class Client:
@@ -187,6 +187,20 @@ def arena_commands(index: int, kind: str) -> list[str]:
         # A field of dirt around the spawn for block-breaking modules (two layers, a gap to stand in).
         cmds += [f"fill {x0 - 6} {y} {-6} {x0 + 6} {y + 1} {6} dirt",
                  f"fill {x0 - 1} {y} {-1} {x0 + 1} {y + 1} {1} air"]
+    if kind == "pool":
+        # Still water three deep, flowing water from a stream and a waterfall, waterlogged slabs and
+        # kelp at the edge, an underwater ladder, and a shallow lava pool.
+        cmds += [
+            f"fill {x0 - 6} {y - 3} {-6} {x0 + 6} {y - 1} {6} water",
+            f"fill {x0 - 6} {y - 1} {6} {x0 + 6} {y - 1} {6} oak_slab[waterlogged=true]",
+            f"fill {x0 - 6} {y - 3} {-6} {x0 - 6} {y - 1} {-2} stone",
+            f"fill {x0 - 5} {y - 3} {-6} {x0 - 5} {y - 1} {-2} ladder[facing=east,waterlogged=true]",
+            f"fill {x0 + 2} {y - 3} {2} {x0 + 3} {y - 3} {3} kelp",
+            f"fill {x0 + 8} {y} {-1} {x0 + 8} {y + 2} {1} stone",
+            f"setblock {x0 + 8} {y + 3} {0} water",
+            f"setblock {x0 - 9} {y} {-9} water",
+            f"fill {x0 + 9} {y - 1} {7} {x0 + 11} {y - 1} {9} lava",
+        ]
     if kind in ("course", "replay"):
         cmds += [
             # stairs up to a platform, slabs, a step, a ladder wall, a 2-block gap
@@ -243,7 +257,8 @@ def summarize(alerts_path: Path, clients: dict[str, dict]) -> dict:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--accept-eula", action="store_true")
-    p.add_argument("--scenario", default="duel,wander,crowd,replay", help="comma list: duel, wander, crowd, replay")
+    p.add_argument("--scenario", default="duel,wander,crowd,replay",
+                   help="comma list: duel, wander, crowd, replay, swim")
     p.add_argument("--duration", type=int, default=120, help="seconds every client plays")
     p.add_argument("--replays", type=int, default=4, help="clients replaying recorded players")
     p.add_argument("--seed", type=int, default=1)
@@ -252,6 +267,9 @@ def main() -> int:
     p.add_argument("--memory", default="3G")
     p.add_argument("--sim-trace", action="store_true", help="log every movement packet's prediction to telemetry")
     p.add_argument("--teleport-every", type=int, default=20, help="seconds between test teleports (0 = off)")
+    p.add_argument("--join-timeout", type=int, default=240, help="seconds to wait for every client to join")
+    p.add_argument("--record", action="store_true",
+                   help="turn on Augur's gameplay recorder for every client (results/real-clients/recordings)")
     args = p.parse_args()
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -261,7 +279,7 @@ def main() -> int:
     if args.skip_build:
         jars = sorted((rt.ANTICHEAT / "build" / "libs").glob("Augur-*.jar"))
         plugin = [j for j in jars if not j.name.endswith("-thin.jar")][-1]
-        driver = DRIVER_DIR / "build" / "libs" / "augur-driver-0.4.0.jar"
+        driver = DRIVER_DIR / "build" / "libs" / "augur-driver-0.5.0.jar"
     else:
         plugin = rt.build_plugin(java, False)
         driver = build_driver(java)
@@ -274,6 +292,13 @@ def main() -> int:
         text = cfg.read_text(encoding="utf-8")
         text = text.replace("    trace: false            # every movement packet", "    trace: true             # every movement packet")
         cfg.write_text(text, encoding="utf-8")
+    if args.record:
+        cfg = rt.SERVER_DIR / "plugins" / "Augur" / "config.yml"
+        text = cfg.read_text(encoding="utf-8")
+        text = text.replace("recorder:\n  enabled: false\n  all-players: false",
+                            "recorder:\n  enabled: true\n  all-players: true")
+        cfg.write_text(text, encoding="utf-8")
+        shutil.rmtree(rt.SERVER_DIR / "plugins" / "Augur" / "recordings", ignore_errors=True)
     server = rt.Server(java, args.memory)
     server.start()
     server.wait_ready(240)
@@ -297,6 +322,16 @@ def main() -> int:
         for i in range(4):
             specs.append((f"crowd_{i}", {"augur.driver.mode": "wander", "augur.driver.seed": str(rng.randrange(1 << 30))},
                           [], {"legit": True, "scenario": "crowd", "arena": arena, "kind": "flat", "stack": True}))
+        arena += 1
+    if "swim" in scenarios:
+        # Swimmers in and around a pool: plain, Depth Strider III, Dolphin's Grace, and plain again.
+        extras = [[], ["item replace entity {n} armor.feet with minecraft:diamond_boots"
+                       "[enchantments={levels:{depth_strider:3}}]"],
+                  ["effect give {n} minecraft:dolphins_grace infinite 0 true"], []]
+        for i, extra in enumerate(extras):
+            specs.append((f"swim_{i}", {"augur.driver.mode": "swim", "augur.driver.seed": str(rng.randrange(1 << 30))},
+                          [], {"legit": True, "scenario": "swim" + ("+strider" if i == 1 else "+dolphin" if i == 2 else ""),
+                               "arena": arena, "kind": "pool", "extra": extra}))
         arena += 1
     if "replay" in scenarios:
         csvs = sorted(glob.glob(str(REPLAY_DIR / "*.csv")))
@@ -335,7 +370,7 @@ def main() -> int:
         time.sleep(4)  # stagger launches
 
     try:
-        deadline = time.time() + 240
+        deadline = time.time() + args.join_timeout
         for c in clients:
             if not c.joined.wait(max(1.0, deadline - time.time())):
                 rt.log(f"{c.name} did not join; see {c.log_path}")
@@ -356,6 +391,10 @@ def main() -> int:
                 server.command(f"gamemode survival {n}")
                 server.command(f"effect give {n} minecraft:resistance infinite 255 true")
                 server.command(f"effect give {n} minecraft:saturation infinite 255 true")
+                server.command(f"effect give {n} minecraft:water_breathing infinite 0 true")
+                server.command(f"effect give {n} minecraft:fire_resistance infinite 0 true")
+                for extra in meta[n].get("extra", []):
+                    server.command(extra.replace("{n}", n))
                 server.command(f"item replace entity {n} hotbar.0 with minecraft:iron_sword")
                 for slot in range(1, 9):
                     server.command(f"item replace entity {n} hotbar.{slot} with minecraft:dirt 64")
@@ -386,6 +425,10 @@ def main() -> int:
             c.collect()
         server.stop()
 
+    rec = rt.SERVER_DIR / "plugins" / "Augur" / "recordings"
+    if args.record and rec.exists():
+        shutil.rmtree(OUT_DIR / "recordings", ignore_errors=True)
+        shutil.copytree(rec, OUT_DIR / "recordings", ignore=shutil.ignore_patterns("salt.txt"))
     alerts = rt.SERVER_DIR / "plugins" / "Augur" / "alerts.jsonl"
     shutil.copy2(alerts, OUT_DIR / "alerts.jsonl") if alerts.exists() else None
     result = summarize(OUT_DIR / "alerts.jsonl", meta)

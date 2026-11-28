@@ -42,3 +42,23 @@ cd ../../anticheat
 ./gradlew test --tests dev.augur.tools.HumanClickReplayTest -Daugur.clickReplay=../test-harness/human-data/clicks-model
 # report: anticheat/build/reports/human-clicks.txt (+ the tick intervals AutoClicker saw)
 ```
+
+## HALData: real PvP and 2016 cheat clients
+
+FrozenOrb's [HALData](https://github.com/FrozenOrb/HALData): 30-second clips recorded server-side
+on a 1.8 PvP server in 2016 (legit players, named cheat clients, caught cheaters, an external
+autoclicker), with per-packet rotation deltas and click and attack times. The repository has no
+license file, so the clips are downloaded at a pinned commit and checked against a digest, never
+committed.
+
+```bash
+python -I fetch_haldata.py hal-zip hal
+cd ../../anticheat
+./gradlew test --tests dev.augur.tools.HalReplayTest -Daugur.halReplay=../test-harness/human-data/hal
+# report: anticheat/build/reports/hal-replay.txt
+```
+
+## Your own players
+
+The data above has no PvP with target positions. Augur's opt-in recorder collects exactly that
+on your server, from players who agree; see [docs/recorder.md](../../docs/recorder.md).

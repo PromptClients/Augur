@@ -129,6 +129,10 @@ async function buildArena (rcon, kind, cx, groundY, cz, rng) {
       await checked(rcon, `fill ${bx - 1} ${groundY - 1} ${bz - 1} ${bx + 1} ${groundY - 1} ${bz + 1} minecraft:water`)
       await checked(rcon, `fill ${bx - 1} ${groundY - 1} ${bz + 3} ${bx + 1} ${groundY - 1} ${bz + 5} minecraft:water`)
       break
+    case 'lake':
+      // A shallow lake (one block deep) the fight happens in: legs in water, eyes always above it.
+      await checked(rcon, `fill ${bx - 7} ${groundY - 1} ${bz - 5} ${bx + 7} ${groundY - 1} ${bz + 5} minecraft:water`)
+      break
     case 'crystal':
       await checked(rcon, `fill ${bx - 10} ${groundY - 1} ${bz - 10} ${bx + 10} ${groundY - 1} ${bz + 10} minecraft:obsidian`)
       break

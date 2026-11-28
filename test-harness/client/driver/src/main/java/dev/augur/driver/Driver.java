@@ -303,6 +303,7 @@ public final class Driver {
             case "clickonly" -> fightTick(mc, player, false, true);
             case "aimonly" -> fightTick(mc, player, true, false);
             case "wander" -> wanderTick(mc, player);
+            case "swim" -> swimTick(mc, player);
             default -> { }
         }
     }
@@ -319,8 +320,37 @@ public final class Driver {
     private boolean pipelineWorks;
     private float expectYaw = Float.NaN;
 
+    /** Water cells of the player box (contracted 0.001) with height and vanilla flow: x,y,z:h:fx,fy,fz; */
+    private static String waterCells(ClientPlayerEntity player) {
+        net.minecraft.util.math.Box b = player.getBoundingBox().contract(0.001);
+        StringBuilder out = new StringBuilder();
+        net.minecraft.world.World w = player.getWorld();
+        for (int x = net.minecraft.util.math.MathHelper.floor(b.minX); x < net.minecraft.util.math.MathHelper.ceil(b.maxX); x++) {
+            for (int y = net.minecraft.util.math.MathHelper.floor(b.minY); y < net.minecraft.util.math.MathHelper.ceil(b.maxY); y++) {
+                for (int z = net.minecraft.util.math.MathHelper.floor(b.minZ); z < net.minecraft.util.math.MathHelper.ceil(b.maxZ); z++) {
+                    net.minecraft.util.math.BlockPos pos = new net.minecraft.util.math.BlockPos(x, y, z);
+                    net.minecraft.fluid.FluidState fs = w.getFluidState(pos);
+                    if (!fs.isIn(net.minecraft.registry.tag.FluidTags.WATER)) {
+                        continue;
+                    }
+                    net.minecraft.util.math.Vec3d f = fs.getVelocity(w, pos);
+                    out.append(String.format(Locale.ROOT, "%d,%d,%d:%.4f:%.4f,%.4f,%.4f;", x, y, z, fs.getHeight(w, pos), f.x, f.y, f.z));
+                }
+            }
+        }
+        return out.toString();
+    }
+
     public void tickEnd(MinecraftClient mc) {
         ClientPlayerEntity player = mc.player;
+        if (trace != null && player != null && !disabled
+                && (player.isTouchingWater() || player.isInLava() || player.isSwimming())) {
+            // Vanilla's own fluid state after this tick's baseTick, to check the engine against.
+            trace(String.format(Locale.ROOT, "FLUID touch=%b w=%.6f lava=%b l=%.6f sub=%b swim=%b pose=%s",
+                    player.isTouchingWater(), player.getFluidHeight(net.minecraft.registry.tag.FluidTags.WATER),
+                    player.isInLava(), player.getFluidHeight(net.minecraft.registry.tag.FluidTags.LAVA),
+                    player.isSubmergedInWater(), player.isSwimming(), player.getPose()) + " cells=" + waterCells(player));
+        }
         if (disabled || player == null || mc.currentScreen != null) {
             pendingDx = pendingDy = 0;
             return;
@@ -559,6 +589,43 @@ public final class Driver {
         o.sprintKey.setPressed(wanderKeys[6]);
         moveMouse(wanderTurn + rng.nextGaussian() * 0.4, rng.nextGaussian() * 0.5
                 - (self.getPitch() - 10.0) * 0.05, 0.2);
+    }
+
+    private double swimPitch;
+
+    /**
+     * Swimming around a pool: forward and sprint (sprint-swimming once under water), jump to rise,
+     * sneak to sink, strafes, and the look pitch wandering widely because swimmers steer with it.
+     */
+    private void swimTick(MinecraftClient mc, ClientPlayerEntity self) {
+        GameOptions o = mc.options;
+        if (--wanderTicks <= 0) {
+            wanderTicks = 10 + rng.nextInt(40);
+            wanderKeys[0] = rng.nextDouble() < 0.7;                     // forward
+            wanderKeys[1] = !wanderKeys[0] && rng.nextDouble() < 0.4;   // back
+            wanderKeys[2] = rng.nextDouble() < 0.25;                    // left
+            wanderKeys[3] = !wanderKeys[2] && rng.nextDouble() < 0.3;   // right
+            wanderKeys[4] = rng.nextDouble() < 0.4;                     // jump: swim up
+            wanderKeys[5] = !wanderKeys[4] && rng.nextDouble() < 0.25;  // sneak: sink
+            wanderKeys[6] = wanderKeys[0] && rng.nextDouble() < 0.65;   // sprint: swim
+            wanderTurn = rng.nextGaussian() * 5.0;
+            swimPitch = -60.0 + rng.nextDouble() * 120.0;
+        }
+        double dx = self.getX() - Math.floor(self.getX() / 200.0 + 0.5) * 200.0;
+        double dz = self.getZ();
+        if (dx * dx + dz * dz > 12.0 * 12.0) {
+            double home = Math.toDegrees(Math.atan2(dx, -dz));
+            wanderTurn = wrap(home - self.getYaw()) * 0.2;
+        }
+        o.forwardKey.setPressed(wanderKeys[0]);
+        o.backKey.setPressed(wanderKeys[1]);
+        o.leftKey.setPressed(wanderKeys[2]);
+        o.rightKey.setPressed(wanderKeys[3]);
+        o.jumpKey.setPressed(wanderKeys[4] || rng.nextDouble() < 0.03);
+        o.sneakKey.setPressed(wanderKeys[5]);
+        o.sprintKey.setPressed(wanderKeys[6]);
+        moveMouse(wanderTurn + rng.nextGaussian() * 0.5, (swimPitch - self.getPitch()) * 0.12
+                + rng.nextGaussian() * 0.6, 0.2);
     }
 
     private static double wrap(double deg) {

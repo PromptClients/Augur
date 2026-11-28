@@ -1,0 +1,105 @@
+{
+ "note": "Meteor Client 0.5.8 (official tag v0.5.8) headless with the driver's font-scan compatibility shim; default settings unless the chat line changes one. Localhost only.",
+ "clients": [
+  {
+   "name": "mj_solid",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "swim",
+   "arena": "pool",
+   "opponent": false,
+   "chat": [
+    ".t jesus"
+   ],
+   "scenario": "Meteor Jesus (Solid, default)"
+  },
+  {
+   "name": "mj_bob",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "swim",
+   "arena": "pool",
+   "opponent": false,
+   "chat": [
+    ".s jesus mode Bob",
+    ".t jesus"
+   ],
+   "scenario": "Meteor Jesus (Bob)"
+  },
+  {
+   "name": "m_speed",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "wander",
+   "arena": "course",
+   "opponent": false,
+   "chat": [
+    ".t speed"
+   ],
+   "scenario": "Meteor Speed (Vanilla mode, default)"
+  },
+  {
+   "name": "m_flight",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "wander",
+   "arena": "course",
+   "opponent": false,
+   "chat": [
+    ".t flight"
+   ],
+   "scenario": "Meteor Flight"
+  },
+  {
+   "name": "m_nofall",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "wander",
+   "arena": "course",
+   "opponent": false,
+   "chat": [
+    ".t high-jump",
+    ".t no-fall"
+   ],
+   "scenario": "Meteor NoFall (with HighJump)"
+  },
+  {
+   "name": "m_step",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "wander",
+   "arena": "course",
+   "opponent": false,
+   "chat": [
+    ".t step"
+   ],
+   "scenario": "Meteor Step"
+  },
+  {
+   "name": "m_spider",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "wander",
+   "arena": "course",
+   "opponent": false,
+   "chat": [
+    ".t spider"
+   ],
+   "scenario": "Meteor Spider"
+  }
+ ]
+}

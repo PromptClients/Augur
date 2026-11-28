@@ -1,5 +1,6 @@
 'use strict'
 
+const { Physics: VanillaPhysics } = require('./vanilla-physics')
 const mineflayer = require('mineflayer')
 const { once } = require('events')
 const geo = require('./geometry')
@@ -181,7 +182,9 @@ class CombatBot {
   /** Runs the bot's per-tick logic before prismarine's physics step, like a vanilla client tick. */
   _installTickDriver () {
     const physics = this.bot.physics
-    const simulate = physics.simulatePlayer.bind(physics)
+    // Vanilla 1.21.1 fluid physics (prismarine's water is pre-1.13): see vanilla-physics.js.
+    const forked = VanillaPhysics(this.bot.registry, this.bot.world)
+    const simulate = forked.simulatePlayer.bind(forked)
     physics.simulatePlayer = (state, world) => {
       this.controlRef = state.control
       if (this.active && this.cheat.tickBase && this._tickBaseSkip(state)) {
@@ -223,9 +226,9 @@ class CombatBot {
       // Vanilla scales movement impulses by 0.2 while an item is in use (prismarine does not);
       // reuse prismarine's sneak multiplier for that one step (arenas without edges).
       const slow = this.usingItem && !state.control.sneak
-      const sneakSpeed = physics.sneakSpeed
+      const sneakSpeed = forked.sneakSpeed
       if (slow) {
-        physics.sneakSpeed = 0.2
+        forked.sneakSpeed = 0.2
         state.control.sneak = true
       }
       let result
@@ -233,7 +236,7 @@ class CombatBot {
         result = simulate(state, world)
       } finally {
         if (slow) {
-          physics.sneakSpeed = sneakSpeed
+          forked.sneakSpeed = sneakSpeed
           state.control.sneak = false
         }
       }
@@ -407,7 +410,9 @@ class CombatBot {
         this.stats.cheatTicks++
         return
       }
-      if (horizontal !== 1 || vertical !== 1) {
+      const inWater = this.bot.entity.isInWater
+      if ((horizontal !== 1 || vertical !== 1) && (!this.profile.velocityInWaterOnly || inWater)) {
+        if (this.profile.velocityInWaterOnly) this.stats.cheatTicks++
         packet.velocity = {
           x: packet.velocity.x * horizontal,
           y: packet.velocity.y * vertical,
@@ -741,7 +746,7 @@ class CombatBot {
         this.stats.cheatTicks++
       }
     }
-    if (c.speed && c.speed !== 1) {
+    if (c.speed && c.speed !== 1 && (!c.speedInWaterOnly || state.isInWater)) {
       state.pos.x = before.x + (state.pos.x - before.x) * c.speed
       state.pos.z = before.z + (state.pos.z - before.z) * c.speed
       this.stats.cheatTicks++

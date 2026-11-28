@@ -41,6 +41,9 @@
  *   legit_shield / autoblock      shield blocking; the cheat hits with the shield raised and
  *               lowers/raises it around hits inside one tick.
  *   legit_web / noweb, legit_water / jesus   cobweb and water arenas.
+ *   legit_lake / waterspeed / velocity_lake   fighting while wading through a shallow lake: legit
+ *               (vanilla 1.21.1 fluid physics), 25% extra speed only while in water, and 40% of
+ *               the horizontal knockback only while in water (both were exempt before 0.5.0).
  *   legit_loot / stealer          chest looting at human pace vs. emptying it on arrival.
  *   legit_wtap / sprintreset      real forward-key W-taps vs. packet STOP+START sprint resets.
  *   pingspoof                     answers keepalives but holds transaction answers back 1.5 s.
@@ -271,8 +274,21 @@ const PROFILES = {
   }),
   legit_water: Object.assign({}, legitBase, { code: 'lwater', arena: 'water', jumpChance: 0.08, expected: [] }),
   jesus: Object.assign({}, legitBase, {
-    code: 'jesus', legit: false, arena: 'water', jumpChance: 0.03, cheat: { jesus: true },
+    // On the lake (0.5.0): a Jesus user walks on water all the time; in the small pools the bot
+    // stepped on water only a few times per minute.
+    code: 'jesus', legit: false, arena: 'lake', jumpChance: 0.03, cheat: { jesus: true },
     expected: ['Simulation/Offset', 'GroundSpoof/NoFall']
+  }),
+
+  legit_lake: Object.assign({}, legitBase, { code: 'llake', arena: 'lake', jumpChance: 0.04, expected: [] }),
+  waterspeed: Object.assign({}, legitBase, {
+    code: 'wspeed', legit: false, arena: 'lake', jumpChance: 0.04, cheat: { speed: 1.25, speedInWaterOnly: true },
+    expected: ['Simulation/Offset']
+  }),
+  velocity_lake: Object.assign({}, legitBase, {
+    code: 'vlake', legit: false, arena: 'lake', jumpChance: 0.04,
+    velocity: { horizontal: 0.4, vertical: 1.0 }, velocityInWaterOnly: true,
+    expected: ['Simulation/Offset', 'Velocity/Horizontal']
   }),
 
   // ---- chest looting ----

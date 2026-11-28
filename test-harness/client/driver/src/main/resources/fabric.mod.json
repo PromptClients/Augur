@@ -9,7 +9,7 @@
   "entrypoints": {
     "client": ["dev.augur.driver.DriverMod"]
   },
-  "mixins": ["augur-driver.mixins.json"],
+  "mixins": ["augur-driver.mixins.json", "augur-driver-compat.mixins.json"],
   "depends": {
     "fabricloader": ">=0.16.0",
     "minecraft": "1.21.1"
