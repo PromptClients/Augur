@@ -1,0 +1,9 @@
+{"note": "Aim probe (0.6.0) against real kill auras and an aim assist, default settings; each has a legit vanilla opponent driven by the human-like fight mode (visuomotor delay 150-250 ms).",
+ "clients": [
+  {"name": "w_kalegit", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"],
+   "mode": "approach", "chat": [".t killauralegit"], "expected": ["Probe/Aim"], "scenario": "Wurst KillauraLegit"},
+  {"name": "m_killaura", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/meteor-client-0.5.8.jar"],
+   "mode": "approach", "chat": [".t kill-aura"], "expected": ["Probe/Aim"], "scenario": "Meteor KillAura"},
+  {"name": "w_aimassist", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"],
+   "mode": "fight", "chat": [".t aimassist"], "expected": ["Probe/Aim"], "scenario": "Wurst AimAssist (human clicking)"}
+ ]}

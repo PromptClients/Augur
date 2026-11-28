@@ -42,6 +42,9 @@ function withTimeout (promise, ms, what) {
  * Cheat profiles additionally tamper with movement, packets or clicks (see profiles.js). The
  * harness only connects these bots to the local test server (see run-scenario.js).
  */
+/** Key combinations (forward, left) in sector order around the yaw. */
+const MOVE_SECTORS = [[1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1], [1, 1]]
+
 class CombatBot {
   constructor ({ name, host, port, profile, rng, opponentName, log }) {
     this.name = name
@@ -522,9 +525,33 @@ class CombatBot {
       dPitch += a.dPitch
       assistYaw = a.dYaw
     }
+    if (this.profile.aim === 'lock' && engaged) {
+      // Aim lock: the camera follows the rendered target (as this client draws it) almost exactly,
+      // through the mouse pipeline (GCD-fixed), with a little noise.
+      const ty = v.y + 1.0 + this.assistAimY
+      const lockYaw = geo.yawTo(v.x - ex, v.z - ez)
+      const lockPitch = geo.pitchTo(v.x - ex, ty - ey, v.z - ez)
+      dYaw = geo.wrapDegrees(lockYaw - cur.yaw) * 0.9 + this.rng.gaussian(0, 0.12)
+      dPitch = (lockPitch - cur.pitch) * 0.9 + this.rng.gaussian(0, 0.08)
+    }
     if (!crystalAim) this.mouse.move(dYaw, dPitch, this.rng.int(3, 7), this.rng)
     let sendYaw = this.mouse.yaw
     let sendPitch = this.mouse.pitch
+    if (this.cheat.moveFix) {
+      // Silent kill aura: the server gets rotations at the target (randomised like the clients'
+      // rotation noise, kept on the sensitivity grid by a second mouse), the camera stays lazy.
+      if (!this.auraMouse) {
+        this.auraMouse = new MouseRotation({ yaw: this.mouse.yaw, pitch: this.mouse.pitch, sensitivity: this.mouse.sensitivity })
+      }
+      const ty = v.y + 1.0 + this.assistAimY
+      const auraYaw = geo.yawTo(v.x - ex, v.z - ez) + this.rng.gaussian(0, 2.5)
+      const auraPitch = geo.pitchTo(v.x - ex, ty - ey, v.z - ez) + this.rng.gaussian(0, 1.0)
+      const am = this.auraMouse
+      am.move(geo.wrapDegrees(auraYaw - am.yaw), auraPitch - am.pitch, 1, this.rng)
+      sendYaw = am.yaw
+      sendPitch = am.pitch
+      this.stats.cheatTicks++
+    }
 
     // ---- clicks (written now, i.e. before this tick's movement packet) ----
     let clicks = this.clicker.tick(now, engaged)
@@ -583,6 +610,7 @@ class CombatBot {
     this._applyRotation(state, sendYaw, sendPitch)
     if (this.tasks) this.tasks.flushUse(sendYaw, sendPitch)
     if (!silentThisTick) this._move(pos, state)
+    if (this.cheat.moveFix) this._correctMovement(sendYaw)
     if (this.trace) {
       this.trace.push({
         t: this.tickCount,
@@ -745,6 +773,23 @@ class CombatBot {
         state.onGround = true
         this.stats.cheatTicks++
       }
+    }
+    if (c.toleranceSpeed) {
+      // Tolerance riding: a little further along the motion than physics allows, every tick,
+      // always below the engine's per-tick threshold.
+      const dx = state.pos.x - before.x
+      const dz = state.pos.z - before.z
+      const h = Math.hypot(dx, dz)
+      if (h > 0.05) {
+        state.pos.x += dx / h * c.toleranceSpeed
+        state.pos.z += dz / h * c.toleranceSpeed
+        this.stats.cheatTicks++
+      }
+    }
+    if (c.toleranceGlide && !state.onGround && state.vel.y < 0 && state.pos.y < before.y) {
+      // The same upwards while falling: a slow fall that never exceeds the threshold.
+      state.pos.y += c.toleranceGlide
+      this.stats.cheatTicks++
     }
     if (c.speed && c.speed !== 1 && (!c.speedInWaterOnly || state.isInWater)) {
       state.pos.x = before.x + (state.pos.x - before.x) * c.speed
@@ -957,8 +1002,13 @@ class CombatBot {
     // Vanilla stops sprinting as soon as forward input stops; the sprint packet is sent in the tick.
     bot.setControlState('forward', forward)
     bot.setControlState('back', back)
-    bot.setControlState('sprint', sprint)
-    this.sprinting = sprint
+    // Movement correction decides the sprint key itself (a second toggle in the tick would be a
+    // packet of its own).
+    this.intendedSprint = sprint
+    if (!this.cheat.moveFix) {
+      bot.setControlState('sprint', sprint)
+      this.sprinting = sprint
+    }
     bot.setControlState('left', this.strafe < 0)
     bot.setControlState('right', this.strafe > 0)
     const jumpChance = this.profile.jumpChance ?? 0.02
@@ -977,6 +1027,40 @@ class CombatBot {
     }
     bot.setControlState('jump', jump)
     if (jump && state) state.jumpQueued = true
+  }
+
+  /**
+   * Movement correction: the keys _move chose are meant relative to the camera; re-choose them
+   * relative to the yaw actually sent, so the player still goes where it intended (the physics
+   * runs on the sent yaw). Sprint stays only with forward input, as vanilla requires.
+   */
+  _correctMovement (sentYaw) {
+    const bot = this.bot
+    const f = (bot.getControlState('forward') ? 1 : 0) - (bot.getControlState('back') ? 1 : 0)
+    const s = (bot.getControlState('left') ? 1 : 0) - (bot.getControlState('right') ? 1 : 0)
+    if (f === 0 && s === 0) {
+      if (bot.getControlState('sprint')) bot.setControlState('sprint', false)
+      this.sprinting = false
+      return
+    }
+    const intended = this.mouse.yaw + Math.atan2(-s, f) * 180 / Math.PI
+    const rel = geo.wrapDegrees(intended - sentYaw)
+    let best = null
+    let bestErr = Infinity
+    for (const k of MOVE_SECTORS) {
+      const err = Math.abs(geo.wrapDegrees(Math.atan2(-k[1], k[0]) * 180 / Math.PI - rel))
+      if (err < bestErr) {
+        bestErr = err
+        best = k
+      }
+    }
+    const sprint = !!this.intendedSprint && best[0] === 1
+    bot.setControlState('forward', best[0] === 1)
+    bot.setControlState('back', best[0] === -1)
+    bot.setControlState('left', best[1] === 1)
+    bot.setControlState('right', best[1] === -1)
+    if (bot.getControlState('sprint') !== sprint) bot.setControlState('sprint', sprint)
+    this.sprinting = sprint
   }
 
   quit () {

@@ -62,7 +62,13 @@ DEFAULT_PROFILES = ["legit", "legit_timed", "reach", "aimassist", "aimassist_str
                     "legit_fall", "nofall_status", "noweb_dig", "rebreak", "elytra_spam", "tickbase",
                     "invmove_swap", "criticals_packet",
                     # fluids (vanilla 1.21.1 water physics since 0.5.0)
-                    "legit_lake", "waterspeed", "velocity_lake"]
+                    "legit_lake", "waterspeed", "velocity_lake",
+                    # beyond simulation (0.6.0): probes, movement correction, tolerance riding
+                    "aimlock", "movefix", "tolerance_speed", "tolerance_glide"]
+# Probe sessions: the randomized probes collect evidence over minutes, not seconds. Run them on
+# their own with a longer duration (--profiles legit,aimlock,aimassist_strong,legit_miner,xray
+# --duration 240); not part of the 60 s pass/fail gate.
+PROBE_PROFILES = ["legit_miner", "xray"]
 # Run on request only (not part of the pass/fail gate): techniques Augur does not separate reliably.
 RESEARCH_PROFILES = ["clicker_lognormal", "jumpreset"]
 IS_WINDOWS = os.name == "nt"
@@ -205,6 +211,13 @@ def harness_plugin_config() -> str:
     text = re.sub(r"(telemetry:\s*\n\s*enabled:\s*)false", r"\1true", text)
     text = re.sub(r"(alerts:\s*\n\s*console:\s*\w+\s*\n\s*staff:\s*)true", r"\1false", text)
     text = text.replace("performance-log: false", "performance-log: true")
+    if os.environ.get("AUGUR_NO_PROBES") == "1":
+        # A/B runs: the same scenario without the randomized probes.
+        text = re.sub(r"(\n  probe-aim:[^\n]*\n\s*enabled:\s*)true", r"\1false", text)
+        text = re.sub(r"(\n  probe-ore:[^\n]*\n\s*enabled:\s*)true", r"\1false", text)
+    if os.environ.get("AUGUR_PROBE_ALWAYS") == "1":
+        # Probe sessions: probe every fight, not only players another check alerted on.
+        text = text.replace("    mode: suspects          #", "    mode: always            #")
     if os.environ.get("AUGUR_TRACE") == "1":
         # Per-tick aim traces for offline analysis (large).
         text = re.sub(r"(\n\s*trace:\s*)false", r"\1true", text)

@@ -1,0 +1,50 @@
+{
+ "note": "Baritone 1.11.3 (official release jar) mining in a block of deepslate with real diamond ores. Default settings mine every ore Baritone knows from the loaded chunks (X-ray mining); legitMine only mines ores it has seen. Commands wait 2 minutes so the rock is built first.",
+ "clients": [
+  {
+   "name": "b_xray",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/baritone-standalone-fabric-1.11.3.jar"
+   ],
+   "mode": "idle",
+   "arena": "mine",
+   "opponent": false,
+   "chat": [
+    "#mine deepslate_diamond_ore"
+   ],
+   "extra": [
+    "item replace entity {n} hotbar.1 with minecraft:diamond_pickaxe[minecraft:enchantments={levels:{\"minecraft:efficiency\":5}}]"
+   ],
+   "expected": [
+    "Probe/Ore"
+   ],
+   "scenario": "Baritone #mine (default: knows hidden ores)",
+   "driver": {
+    "chatDelayTicks": 2400
+   }
+  },
+  {
+   "name": "b_legit",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/baritone-standalone-fabric-1.11.3.jar"
+   ],
+   "mode": "idle",
+   "arena": "mine",
+   "opponent": false,
+   "legit": true,
+   "chat": [
+    "#legitMine true",
+    "#mine deepslate_diamond_ore"
+   ],
+   "extra": [
+    "item replace entity {n} hotbar.1 with minecraft:diamond_pickaxe[minecraft:enchantments={levels:{\"minecraft:efficiency\":5}}]"
+   ],
+   "scenario": "Baritone #mine with legitMine (only ores it has seen)",
+   "driver": {
+    "chatDelayTicks": 2400
+   }
+  }
+ ]
+}

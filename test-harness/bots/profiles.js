@@ -48,6 +48,16 @@
  *   legit_wtap / sprintreset      real forward-key W-taps vs. packet STOP+START sprint resets.
  *   pingspoof                     answers keepalives but holds transaction answers back 1.5 s.
  *
+ * Beyond simulation (0.6.0):
+ *   aimlock          the camera follows the target as rendered, 90% of the error per tick, through
+ *                    the mouse pipeline, human clicks (Probe/Aim: follows the probe's random shifts).
+ *   movefix          silent kill aura with movement correction: server rotations at the target with
+ *                    rotation noise, keys re-chosen every tick relative to them (Input/MoveFix).
+ *   tolerance_speed  +0.0025 blocks per tick along the motion, below the engine threshold.
+ *   tolerance_glide  +0.0025 blocks per tick upwards while falling.
+ *   legit_miner / xray  tunnels through a block of deepslate with real diamond ores; the x-ray
+ *                    bot heads for the diamond ores its world shows (Probe/Ore decoys included).
+ *
  * `expected` lists the check names (check/type as logged by Augur) a profile should trip; any one
  * of them counts as a detection.
  */
@@ -93,7 +103,7 @@ const PROFILES = {
     reach: 2.95,
     velocity: { horizontal: 1.0, vertical: 1.0 },
     spacing: [2.3, 3.0],
-    expected: ['Aim/Smooth', 'AutoClicker/Distribution']
+    expected: ['Aim/Smooth', 'AutoClicker/Distribution', 'Probe/Aim']
   },
   aimassist_strong: {
     // Same Bezier assist with a high per-tick gain and *human* clicking, so only the rotation
@@ -106,7 +116,7 @@ const PROFILES = {
     reach: 2.95,
     velocity: { horizontal: 1.0, vertical: 1.0 },
     spacing: [2.3, 3.0],
-    expected: ['Aim/Smooth']
+    expected: ['Aim/Smooth', 'Probe/Aim']
   },
   silentaim: {
     code: 'silent',
@@ -387,6 +397,31 @@ const PROFILES = {
   clicker_lognormal: Object.assign({}, legitBase, {
     // "Human" autoclicker: i.i.d. log-normal intervals (sigma 0.45) at 11-14 CPS, human aim.
     code: 'lnclick', legit: false, clicker: 'lognormal', cps: [11, 14], expected: ['AutoClicker/Distribution']
+  }),
+  // ---- beyond simulation (0.6.0) ----
+  aimlock: Object.assign({}, legitBase, {
+    code: 'alock', legit: false, aim: 'lock', expected: ['Probe/Aim', 'Aim/Smooth']
+  }),
+  movefix: Object.assign({}, legitBase, {
+    code: 'mfix',
+    legit: false,
+    cheat: { moveFix: true },
+    // The camera of a silent-aura user lags behind; the aura does the aiming.
+    humanAim: { gain: 0.15, reactionTicks: 4.5, noise: 0.3 },
+    expected: ['Input/MoveFix', 'Probe/Aim', 'Aim/Smooth', 'Aim/Snap', 'Aim/Sensitivity']
+  }),
+  tolerance_speed: Object.assign({}, legitBase, {
+    code: 'tspeed', legit: false, cheat: { toleranceSpeed: 0.0025 }, expected: ['Simulation/Drift']
+  }),
+  tolerance_glide: Object.assign({}, legitBase, {
+    code: 'tglide', legit: false, jumpChance: 0.1, cheat: { toleranceGlide: 0.0025 }, expected: ['Simulation/Drift']
+  }),
+  legit_miner: Object.assign({}, legitBase, {
+    code: 'lminer', task: 'mine', arena: 'mine', opponent: 'opponent_passive', items: 'mine', expected: []
+  }),
+  xray: Object.assign({}, legitBase, {
+    code: 'xray', legit: false, task: 'mine', arena: 'mine', opponent: 'opponent_passive', items: 'mine',
+    cheat: { xray: true }, expected: ['Probe/Ore']
   }),
   criticals_packet: Object.assign({}, legitBase, {
     // Packet criticals ("rewound" style): +0.003 / +0.001 hops with onGround=false while standing.

@@ -183,6 +183,15 @@ def arena_commands(index: int, kind: str) -> list[str]:
     x0 = index * 200
     y = -60
     cmds = [f"fill {x0 - 20} {y} {-20} {x0 + 20} {y + 8} {20} air"]
+    if kind == "mine":
+        # A large block of deepslate north of the spawn line with real diamond ores in it, for mining
+        # tests (Probe/Ore keeps decoys in it: ore depth).
+        # 49 x 40 x 49, filled in three slices (a fill is limited to 32768 blocks).
+        r = random.Random(index)
+        for z0 in (3, 19, 35):
+            cmds += [f"fill {x0 - 24} {y} {z0} {x0 + 24} {y + 39} {z0 + 15} deepslate"]
+        cmds += [f"setblock {x0 + r.randint(-22, 22)} {y + r.randint(0, 37)} {r.randint(5, 49)} deepslate_diamond_ore"
+                 for _ in range(30)]
     if kind == "blocks":
         # A field of dirt around the spawn for block-breaking modules (two layers, a gap to stand in).
         cmds += [f"fill {x0 - 6} {y} {-6} {x0 + 6} {y + 1} {6} dirt",
@@ -352,9 +361,11 @@ def main() -> int:
             if t.get("mode") == "replay":
                 csvs = sorted(glob.glob(str(REPLAY_DIR / t.get("replay_glob", "8xx__*.csv"))))
                 props["augur.driver.replay"] = rng.choice(csvs)
-            specs.append((t["name"], props, mods, {"legit": False, "scenario": t.get("scenario", "third-party"),
+            specs.append((t["name"], props, mods, {"legit": bool(t.get("legit", False)),
+                                                   "scenario": t.get("scenario", "third-party"),
                                                    "arena": arena, "kind": t.get("arena", "flat"),
-                                                   "expected": t.get("expected", [])}))
+                                                   "expected": t.get("expected", []),
+                                                   "extra": t.get("extra", [])}))
             if t.get("opponent", True):
                 specs.append((f"opp_{t['name']}"[:16], {"augur.driver.mode": "fight", "augur.driver.seed": str(rng.randrange(1 << 30))},
                               [], {"legit": True, "scenario": "opponent", "arena": arena, "kind": "flat"}))
@@ -393,11 +404,11 @@ def main() -> int:
                 server.command(f"effect give {n} minecraft:saturation infinite 255 true")
                 server.command(f"effect give {n} minecraft:water_breathing infinite 0 true")
                 server.command(f"effect give {n} minecraft:fire_resistance infinite 0 true")
-                for extra in meta[n].get("extra", []):
-                    server.command(extra.replace("{n}", n))
                 server.command(f"item replace entity {n} hotbar.0 with minecraft:iron_sword")
                 for slot in range(1, 9):
                     server.command(f"item replace entity {n} hotbar.{slot} with minecraft:dirt 64")
+                for extra in meta[n].get("extra", []):
+                    server.command(extra.replace("{n}", n))
         rt.log(f"{len(clients)} clients playing for {args.duration}s")
         end = time.time() + args.duration
         next_tp = time.time() + args.teleport_every if args.teleport_every else float("inf")

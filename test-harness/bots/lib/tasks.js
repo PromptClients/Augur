@@ -11,7 +11,9 @@ function destroyProgress (toolSpeed, hardness, correctTool) {
   return Math.fround(Math.fround(Math.fround(toolSpeed) / Math.fround(hardness)) / (correctTool ? 30 : 100))
 }
 
-const HARDNESS = { cobblestone: 2.0, stone: 1.5 }
+const HARDNESS = { cobblestone: 2.0, stone: 1.5, deepslate: 3.0, deepslate_diamond_ore: 4.5, diamond_ore: 3.0 }
+/** Diamond pickaxe with Efficiency V (8 + 5^2 + 1), the tool of the mining profiles. */
+const MINE_TOOL_SPEED = 34.0
 
 /**
  * World tasks for harness bots: building, mining, end-crystal PvP, shield blocking and chest
@@ -172,6 +174,7 @@ class Tasks {
       case 'build': return this._buildTick(state)
       case 'elytra': return this._elytraTick(state)
       case 'loot': return this._lootTick(state)
+      case 'mine': return this._mineTick(state)
       default: return false
     }
   }
@@ -272,11 +275,11 @@ class Tasks {
   }
 
   /** Vanilla mining: START + 2 swings in the first tick, one swing per tick, STOP in the tick progress reaches 1. */
-  _startDig (state, hit) {
+  _startDig (state, hit, toolSpeed = 4.0) {
     const block = this.bot.blockAt(hit.position)
     if (!block) return
     const hardness = HARDNESS[block.name] || 1.5
-    const per = destroyProgress(4.0, hardness, true) // stone pickaxe on stone/cobblestone
+    const per = destroyProgress(toolSpeed, hardness, true) // stone pickaxe on stone/cobblestone by default
     this._digPacket(0, hit.position, hit.face)
     this._swing()
     const progress = per
@@ -302,6 +305,133 @@ class Tasks {
     }
     this._swing()
     return true
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // mining in a block of deepslate: a legit strip miner, and x-ray (tunnels to the diamond ores
+  // its world shows, decoys included, which no visible face reveals)
+  // -------------------------------------------------------------------------------------------
+
+  _mineTick (state) {
+    if (this.dig) return this._digTick(state)
+    const rock = this.cb.arenaInfo && this.cb.arenaInfo.rock
+    const bot = this.bot
+    const p = state.pos
+    const fx = Math.floor(p.x)
+    const fy = Math.floor(p.y)
+    const fz = Math.floor(p.z)
+    if (!this.mine) this.mine = { dir: [0, 1], walk: 0, retarget: 0, goal: null, turned: false, stuck: 0, n: 0 }
+    const m = this.mine
+    if (process.env.AUGUR_MINE_DEBUG === '1' && ++m.n % 40 === 0) {
+      const nb = (dx, dy, dz) => { const b = bot.blockAt(new Vec3(fx + dx, fy + dy, fz + dz)); return b ? b.name : '?' }
+      this.cb.log(`${this.cb.name} mine pos ${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)} dir ${m.dir} walk ${m.walk} stuck ${m.stuck} goal ${m.goal ? m.goal.toString() : '-'} next ${nb(m.dir[0], 0, m.dir[1])}/${nb(m.dir[0], 1, m.dir[1])} digs ${this.stats.digs}`)
+    }
+    // Pick the tunnel direction at the centre of a cell.
+    const centred = Math.abs(p.x - (fx + 0.5)) < 0.3 && Math.abs(p.z - (fz + 0.5)) < 0.3
+    if (centred && m.walk === 0) {
+      if (this.cheat.xray) {
+        if (--m.retarget <= 0 || !m.goal || !this._isOre(m.goal)) {
+          m.retarget = 10
+          m.goal = this._nearestOre(p)
+        }
+        if (m.goal) {
+          const gx = m.goal.x - fx
+          const gz = m.goal.z - fz
+          if (Math.abs(gx) + Math.abs(gz) > 1) {
+            m.dir = Math.abs(gx) >= Math.abs(gz) ? [Math.sign(gx), 0] : [0, Math.sign(gz)]
+          }
+        }
+      } else if (rock && fz < rock.z0) {
+        // In front of the rock: walk into it.
+        m.dir = [0, 1]
+      } else if (!m.turned && this.rng.chance(0.08)) {
+        m.dir = this.rng.pick([[1, 0], [-1, 0], [0, 1], [0, -1]])
+        m.turned = true
+      }
+      if (rock) {
+        // Inside the rock, turn back at its sides and far end, and never leave it again through
+        // the front (the strip in front, where the bots spawn, is free to cross).
+        const nx = fx + m.dir[0]
+        const nz = fz + m.dir[1]
+        if (nx < rock.x0 + 1 || nx > rock.x1 - 1) m.dir = [-m.dir[0], 0]
+        if (nz > rock.z1 - 1) m.dir = [0, -1]
+        if (fz >= rock.z0 && nz < rock.z0) m.dir = this.rng.pick([[1, 0], [-1, 0]])
+      }
+    }
+    const nx = fx + m.dir[0]
+    const nz = fz + m.dir[1]
+    // X-ray: the goal itself is mined when it is next to the tunnel.
+    // Head height first: from the eye, the ray to the lower block would hit the upper one.
+    const blocks = [new Vec3(nx, fy + 1, nz), new Vec3(nx, fy, nz)]
+    if (this.cheat.xray && m.goal && Math.abs(m.goal.x - fx) + Math.abs(m.goal.z - fz) <= 1 && m.goal.y >= fy - 1 && m.goal.y <= fy + 2) {
+      blocks.unshift(m.goal)
+    }
+    for (const b of blocks) {
+      const block = bot.blockAt(b)
+      if (!block || block.name === 'air' || block.name === 'cave_air') continue
+      if (b.y < fy) continue
+      this._stand()
+      const err = this._aim(state, b.offset(0.5, 0.5, 0.5), 0.5)
+      this.cb._applyRotation(state, this.cb.mouse.yaw, this.cb.mouse.pitch)
+      if (err < 8) {
+        // Dig what the crosshair is on if it is the block or rock right next to it on the way.
+        const hit = this._ray(state, this.cb.mouse.yaw, this.cb.mouse.pitch)
+        if (hit && hit.position.y >= fy && Math.max(Math.abs(hit.position.x - b.x), Math.abs(hit.position.y - b.y), Math.abs(hit.position.z - b.z)) <= 1) {
+          this._select(1)
+          this._startDig(state, hit, MINE_TOOL_SPEED)
+          m.walk = 0
+          m.stuck = 0
+        } else if (++m.stuck > 40) {
+          m.stuck = 0
+          m.dir = this.rng.pick([[1, 0], [-1, 0], [0, 1], [0, -1]])
+          m.goal = null
+        }
+      }
+      return true
+    }
+    // Both cells clear: walk into the next cell.
+    m.turned = false
+    const target = new Vec3(nx + 0.5, fy + EYE, nz + 0.5)
+    const err = this._aim(state, target, 0.45)
+    this.cb._applyRotation(state, this.cb.mouse.yaw, this.cb.mouse.pitch)
+    const onTarget = err < 20
+    bot.setControlState('forward', onTarget)
+    bot.setControlState('sprint', false)
+    bot.setControlState('left', false)
+    bot.setControlState('right', false)
+    bot.setControlState('back', false)
+    bot.setControlState('jump', false)
+    m.walk = onTarget ? m.walk + 1 : m.walk
+    if (m.walk > 12 || (Math.abs(p.x - (nx + 0.5)) < 0.25 && Math.abs(p.z - (nz + 0.5)) < 0.25)) {
+      m.walk = 0
+      this._stand()
+    }
+    return true
+  }
+
+  _isOre (v) {
+    const b = this.bot.blockAt(v)
+    return b && (b.name === 'deepslate_diamond_ore' || b.name === 'diamond_ore')
+  }
+
+  _nearestOre (p) {
+    const found = this.bot.findBlocks({
+      matching: (b) => b && (b.name === 'deepslate_diamond_ore' || b.name === 'diamond_ore'),
+      maxDistance: 24,
+      count: 16,
+      point: p
+    })
+    let best = null
+    let bestD = Infinity
+    for (const v of found) {
+      if (v.y < Math.floor(p.y) - 1 || v.y > Math.floor(p.y) + 2) continue
+      const d = Math.abs(v.x - p.x) + Math.abs(v.z - p.z) + 2 * Math.abs(v.y - p.y)
+      if (d < bestD) {
+        bestD = d
+        best = v
+      }
+    }
+    return best
   }
 
   /**

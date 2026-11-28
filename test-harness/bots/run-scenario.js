@@ -74,7 +74,8 @@ const ITEMS = {
   build: ['hotbar.0 with minecraft:cobblestone 64', 'hotbar.1 with minecraft:stone_pickaxe'],
   crystal: ['hotbar.0 with minecraft:end_crystal 64'],
   shield: ['weapon.offhand with minecraft:shield'],
-  elytra: ['armor.chest with minecraft:elytra']
+  elytra: ['armor.chest with minecraft:elytra'],
+  mine: ['hotbar.1 with minecraft:diamond_pickaxe[minecraft:enchantments={levels:{"minecraft:efficiency":5}}]']
 }
 
 const CHEST_ITEMS = ['diamond', 'iron_ingot', 'gold_ingot', 'emerald', 'apple', 'bread', 'arrow', 'coal']
@@ -136,6 +137,17 @@ async function buildArena (rcon, kind, cx, groundY, cz, rng) {
     case 'crystal':
       await checked(rcon, `fill ${bx - 10} ${groundY - 1} ${bz - 10} ${bx + 10} ${groundY - 1} ${bz + 10} minecraft:obsidian`)
       break
+    case 'mine': {
+      // A block of deepslate 20 high just beside the spawn line (41 x 29 blocks), with twelve real
+      // diamond ores inside. Ore depth: Augur keeps decoys in it (Probe/Ore).
+      const rock = { x0: bx - 20, x1: bx + 20, z0: bz + 2, z1: bz + 30, y0: groundY, y1: groundY + 19 }
+      await checked(rcon, `fill ${rock.x0} ${rock.y0} ${rock.z0} ${rock.x1} ${rock.y1} ${rock.z1} minecraft:deepslate`)
+      for (let i = 0; i < 12; i++) {
+        await checked(rcon, `setblock ${bx + rng.int(-18, 18)} ${groundY + rng.int(0, 2)} ${bz + rng.int(5, 28)} minecraft:deepslate_diamond_ore`)
+      }
+      info.rock = rock
+      break
+    }
     case 'chest': {
       const chest = { x: bx - 2, y: groundY, z: bz + 2 }
       await checked(rcon, chestCommand(chest.x, chest.y, chest.z))

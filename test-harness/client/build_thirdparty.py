@@ -12,6 +12,12 @@ source tags, into client/thirdparty/jars (git-ignored; nothing here is committed
   beta under Modrinth's current version name. (Meteor does not start headless: its font
   pre-initialisation needs STB, which HeadlessMC's LWJGL stub disables.)
 - Fabric API 0.116.18+1.21.1 from Modrinth's CDN, SHA-512 checked against Modrinth's API.
+- Baritone 1.11.3 for 1.21/1.21.1 (github.com/cabaletta/baritone, LGPL-3.0): the official
+  standalone Fabric release jar, SHA-256 checked against the digest GitHub publishes. Its
+  "#mine <ore>" walks to ores it knows from the loaded chunks, including ones behind rock, which is
+  how X-ray mining looks to a server; with "legitMine" on it only mines ores it has seen.
+
+  python client/build_thirdparty.py baritone   # Baritone only
 
 Requires git and JDK 21. Only run this for localhost testing of your own server's anticheat.
 """
@@ -68,7 +74,29 @@ def fabric_api() -> None:
     print("fabric api:", out.name)
 
 
+BARITONE = ("v1.11.3", "baritone-standalone-fabric-1.11.3.jar",
+            "e9d555e53e2bbef4b3f39ae31effd9970763aee6e870e815d6a3e268f34e73f6")
+
+
+def baritone() -> None:
+    tag, name, digest = BARITONE
+    out = JARS / name
+    if not out.exists():
+        url = f"https://github.com/cabaletta/baritone/releases/download/{tag}/{name}"
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=120) as r:
+            data = r.read()
+        if hashlib.sha256(data).hexdigest() != digest:
+            sys.exit("Baritone failed SHA-256 verification")
+        out.write_bytes(data)
+    print("baritone:", out.name)
+
+
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] == "baritone":
+        TP.mkdir(exist_ok=True)
+        JARS.mkdir(exist_ok=True)
+        baritone()
+        return 0
     sys.path.insert(0, str(HERE.parent))
     import run_tests as rt
     java_home = str(rt.find_java21().parent.parent)
@@ -87,6 +115,7 @@ def main() -> int:
                                   "lithium_version=mc1.21.1-0.14.0-beta.1-fabric\n"), encoding="utf-8")
     gradle(meteor, java_home)
     shutil.copy2(meteor / "build" / "libs" / "meteor-client-0.5.8.jar", JARS)
+    baritone()
     print("jars in", JARS)
     return 0
 
