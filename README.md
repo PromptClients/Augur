@@ -10,15 +10,17 @@ reproducible test harness: one command starts a Paper server, makes scripted leg
 mine and glide under simulated latency, and scores detection rate, time to flag and false
 positives.
 
-> **Latest: v0.7.0, the 2026 bypass reports.** The Grim bypasses reported in 2026 and the new
-> anticheat-specific client modes were tested against Augur: a KeepSprint slot-swap disabler beat
-> 0.6.0 and is fixed, a cancelled teleport confirm is now a deterministic flag, ridden mobs get
-> Vehicle/Speed and Vehicle/Fly (built against real vanilla riders, catching Meteor's EntitySpeed),
-> and BoatFly, which had never actually run, now catches Meteor's and Wurst's BoatFly. Real PvP *with
-> target positions* exists after all: 52.7 hours of ReplayMod Replay Center replays recalibrated
-> Aim/Smooth. ThunderHack Recode ran for the first time, source-audited and behind a network jail.
-> [Bypass reports](docs/research/bypass-reports-2026.md) · [Changelog](CHANGELOG.md) ·
-> [devlog](docs/devlog.md)
+> **Latest: v0.8.0, crystal PvP automation.** AutoTotem and crystal auras were taken apart in
+> Meteor, ThunderHack, LiquidBounce and ClickCrystals, and Intave's source was read for ideas (its
+> licence forbids using its code in a competing anticheat). New: **Probe/Totem**, which shows one
+> client a fake empty offhand that only an AutoTotem refills, with a proven false-positive bound;
+> exact crystal geometry (crystals never move, so exact aim at them and missed hitboxes are
+> decided without uncertainty); face-centre cursors (Place/Exact). Real vanilla clients playing
+> crystal PvP found three false-positive classes the bots never could (still players' reaction
+> times, explosion knockback in Reach, phantom blocks from crystals), all fixed: 0 of 19 legit real
+> clients alerted, 10 of 11 real crystal/totem module configurations caught.
+> [Crystal PvP research](docs/research/crystal-pvp.md) · [Bypass reports](docs/research/bypass-reports-2026.md) ·
+> [Changelog](CHANGELOG.md) · [devlog](docs/devlog.md)
 >
 > v0.6.0 added randomized probes: a suspect's opponent shifted by a random ±1.2° in that player's
 > packets (Probe/Aim) and placebo-controlled decoy ores (Probe/Ore), each with a false-positive
@@ -33,8 +35,9 @@ fails on *any* alert.
 
 | version | seed | cheat sessions caught | within 30 s | legit sessions flagged |
 |---|---|---|---|---|
-| **0.7.0** | 1337 | **141/141** | 138/141 (mean 7.2 s, max 40.8 s) | **0/237** |
-| **0.7.0** | 9001 | 140/141 | 137/141 (mean 7.0 s, max 57.7 s) | **0/237** |
+| **0.8.0** | 1337 | **153/153** | 150/153 (mean 7.3 s, max 41.8 s) | **0/249** |
+| **0.8.0** | 9001 | **153/153** | 150/153 (mean 7.3 s, max 43.2 s) | 2/249 |
+| 0.7.0 | 1337 / 9001 | 141/141 · 140/141 | 138/141 · 137/141 | 0/237 · 0/237 |
 | 0.6.0 | 1337 / 9001 | 132/132 · 132/132 | 128/132 · 128/132 | 0/216 · 3/216 |
 | 0.5.0 | 1337 / 9001 | 118/120 · 120/120 | 112/120 · 115/120 | 0/204 · 1/204 |
 | 0.4.0 | 1337 / 9001 | 113/114 · 113/114 | 108/114 · 110/114 | 0/192 · 0/192 |
@@ -42,15 +45,23 @@ fails on *any* alert.
 | 0.2.0 | 1337 / 9001 | 81/81 · 81/81 | 81/81 · 79/81 | 0/147 · 0/147 |
 | 0.1.0 | 1337 / 9001 | 45/45 · 45/45 | 44/45 · 45/45 | 0/63 · 0/63 |
 
-No legit session alerted on either seed (0.7.0 plays each phase in two batches, since 126 bots at
-once overloaded the test machine). The five new profiles are caught in 0.4-14.6 s: the KeepSprint
-slot-swap disabler that beat 0.6.0, a cancelled teleport confirm, and cobweb breaking. One
-`tickbase` session at 200 ms ended its 60 s at Timer/Balance VL 2.4 of 3.0. The detection gate still
-fails on time ([details](docs/results.md)): the `aimassist` bot takes 39-58 s, because AutoClicker
-waits for 400 clicks of stationary tempo so that it never flags real players' steady clicking.
+Every cheat session was caught on both seeds. The four new crystal and totem profiles are caught
+in 3.5-23.4 s, and the existing surround and scaffold bots are now caught first by Place/Exact.
+The two legit alerts on seed 9001 are Velocity/Horizontal in the cobweb arena, the bot-side class
+0.7.0 showed below the alert line (the bots' physics library handles knockback in webs its own
+way). The detection gate still fails on time ([details](docs/results.md)): the `aimassist` bot
+takes 37-43 s, because AutoClicker waits for 400 clicks of stationary tempo so that it never flags
+real players' steady clicking.
+
+**Real clients, crystal PvP** (0.8.0, [details](docs/research/real-clients.md#round-8-crystal-pvp)):
+vanilla clients playing crystal PvP through the real key and mouse path, against eight real
+modules: Meteor's CrystalAura, AnchorAura, AutoTotem and Surround, ThunderHack's AutoCrystal and
+AutoTotem, and ClickCrystals' ClickCrystal and CrystalSwitch macros (ThunderHack and ClickCrystals
+source-audited and behind a network jail). 10 of 11 configurations caught, from 0.7 s (Surround)
+to 56 s (ClickCrystal); 0 of 19 legit clients alerted.
 
 **Real players** (offline replay of recorded human input, [details](docs/research/human-data.md)):
-- **real PvP with targets** (new): 205 ReplayMod Replay Center replays, 52.7 h and 14,753 hits,
+- **real PvP with targets** (0.7.0): 205 ReplayMod Replay Center replays, 52.7 h and 14,753 hits,
   mostly Hypixel 1.8.9: no alert from any check that works at the replays' precision. Real
   players couple their aim to the target in the same tick much more than the harness bots, and
   one replay reached Aim/Smooth's old verdict, so its significance cutoff went from t 3 to t 4;
@@ -79,7 +90,7 @@ waits for 400 clicks of stationary tempo so that it never flags real players' st
 - **mounts** (new): vanilla clients riding horses, donkeys, camels, pigs and boats never exceed
   Vehicle/Speed's and Vehicle/Fly's bounds; Meteor's EntitySpeed and Meteor's and Wurst's BoatFly
   are caught;
-- **ThunderHack Recode** (new, source-audited, built without its native libraries, behind a network
+- **ThunderHack Recode** (0.7.0, source-audited, built without its native libraries, behind a network
   jail): Aura with Grim rotations, Velocity GrimNew, Criticals Grim and collide Speed caught in
   1.4-13.6 s; its AimAssist is not;
 - 18 legit real vanilla clients in the final runs (duels, a crowd, replays of recorded players,
@@ -126,7 +137,7 @@ Per-profile times to flag and earlier scorecards are in [docs/results.md](docs/r
 
 ## What it catches
 
-76 checks (two experimental, off by default). The full list with the vanilla behaviour behind each one is in
+80 checks (two experimental, off by default). The full list with the vanilla behaviour behind each one is in
 [docs/checks.md](docs/checks.md), and the module-by-module coverage table is in
 [docs/coverage.md](docs/coverage.md).
 
@@ -158,7 +169,7 @@ A full run takes about 35 minutes (3 phases × 51 profiles × 2 bots). `--accept
 [docs/harness.md](docs/harness.md).
 
 To build only the plugin: `cd anticheat && ./gradlew test shadowJar`, which produces
-`build/libs/Augur-0.7.0.jar`. Put it in a Paper 1.21.1 server's `plugins/` folder; PacketEvents is
+`build/libs/Augur-0.8.0.jar`. Put it in a Paper 1.21.1 server's `plugins/` folder; PacketEvents is
 shaded in, so nothing else is needed. Configuration is in `plugins/Augur/config.yml`. Alerts go to the
 console, to staff with `augur.alerts`, and to `alerts.jsonl`. Punishments are off by default.
 

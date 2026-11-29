@@ -4,6 +4,63 @@ All notable changes to Augur. Format: [Keep a Changelog](https://keepachangelog.
 Each release lists the harness results it was validated with. The full scorecards are in
 [docs/results.md](docs/results.md), and the story of each round is in [docs/devlog.md](docs/devlog.md).
 
+## [0.8.0] - 2026-11-29: crystal PvP automation, the totem probe
+
+Validated: bot harness (two batches) **153/153 cheat sessions caught on both seeds**, 150 within 30 s (the rest `aimassist`, by design), 0/249 legit sessions flagged on seed 1337 and 2/249 on seed 9001 (Velocity/Horizontal in the cobweb arena, the bot-side class 0.7.0 showed below the alert line). Totem probe sessions: the two offhand-watcher bots caught by Probe/Totem in 140-236 s (`autototem_still` by nothing else), legit totem swappers clean. Real clients: 0 of 19 legit vanilla clients alerted, crystal-PvP opponents included; 10 of 11 configurations of eight crystal and totem modules caught (Meteor CrystalAura, AnchorAura, AutoTotem, Surround; ThunderHack AutoCrystal, AutoTotem; ClickCrystals' ClickCrystal and CrystalSwitch, the last two source-audited and behind the network jail). Real placements (VPT, 12,271): none within Place/Exact's 1e-4 of a face centre. See docs/results.md and docs/research/crystal-pvp.md.
+
+### Added
+- **Probe/Totem**: a randomized experiment on offhand automation. Every 1.5-3 s a round starts for
+  a player with a totem in the offhand and another one in the inventory; a coin (25%) decides
+  whether this client alone is shown an empty offhand (inventory slot 40; nothing changes on the
+  server), and a ping follows either way. A totem moved into the offhand before the window closes
+  (three movement packets or three further ping answers after that ping's answer) is the response;
+  a likelihood-ratio martingale over responding rounds bounds the false-positive probability by
+  10^-6 for any player who cannot react within ~150 ms to an unannounced change. Inventory clicks
+  and hand swaps are cancelled while a stimulus shows and the real inventory is re-sent right
+  after, so a probe never moves or costs a totem. `mode: suspects` (default) probes players an
+  automation check alerted on. Idea after Intave's AutoTotem challenge, which moves the totem on
+  the server instead.
+- **AutoCrystal/Exact**: crystal attacks whose rotation points within 0.02 degrees at the
+  crystal's base, centre or top (a crystal never moves, so the point is known exactly); three of
+  the last 20.
+- **Place/Exact**: the placement cursor exactly at the clicked face's centre (crystal auras,
+  Surround, AutoTrap, AnchorAura and scaffolds build their click from the block). None of 528,761
+  candidate face hits of 12,271 real VPT placements came within 1e-4 of a centre.
+- **BadPackets/Action**: release, drop and swap-hands actions with a block position, face or
+  sequence (vanilla sends BlockPos.ZERO, DOWN, 0); after Intave's release-face check.
+- **Hitbox/Aim on end crystals**; **AutoTotem/Reaction** also times a hotbar switch to a totem
+  (AutoDoubleHand).
+- Harness: profiles `crystalaura_exact`, `crystalaura_norot`, `autototem_delay`, `autodoublehand`
+  in the gate, probe sessions `autototem_still` and `legit_totemswap`, `AUGUR_TOTEM_PROBE_ALWAYS=1`;
+  bots apply window -2 slot updates; real clients `--scenario crystal`, the driver's `crystal`
+  mode, crystal loadouts and arenas, `thirdparty/meteor-crystal.json`, `meteor-totem.json`,
+  `thunderhack-crystal.json`, `clickcrystals.json`; ClickCrystals 1.2.9 in
+  `client/build_thirdparty.py` (source-audited, wrapper checked, prebuilt utils jar deleted).
+- `CrystalTotemTest`.
+
+### Fixed
+- **Reaction times of a player standing still**: client ticks were counted by movement packets,
+  and a vanilla client that stands still (an open inventory) sends none for up to 20 ticks, so a
+  600-1000 ms totem refill looked instant. Three legit real crystal-PvP clients alerted on
+  AutoTotem/Reaction. Fast reactions now also need few answered pings (one per server tick
+  whatever the client does); AutoCrystal/Timing too.
+- **Reach/A during knockback**: rays were cast from the latest eye position only; vanilla picks from
+  the eye between the last two tick positions, and a crystal explosion moves a player more than a
+  block in a tick (a legit real crystal opponent alerted).
+- **Phantom blocks from crystal placement**: every block click predicted a full block in the next
+  cell until the server's answer, also for end crystals used on obsidian; only block items predict
+  a block now.
+- Harness: totem bots ran out of totems in long sessions (then died and respawned at the world
+  spawn while their opponents swung at the old spot); the per-pop resupply then landed in the held
+  hotbar slot, and vanilla pops a main-hand totem first, so the offhand never emptied (totem bots
+  now hold a stick); a legit refill due during another inventory session was dropped;
+  `--skip-build` could pick an old jar after a version bump; the real-client server ran on
+  peaceful, where explosions deal no damage and crystal auras never fire.
+
+### Changed
+- **AutoTotem/Reaction** flags a fast reaction only when 4 of the player's last 6 reactions were
+  fast (a hand that swaps totems often is fast right after some pop by coincidence); alert-vl 1.
+
 ## [0.7.0] - 2026-11-28: 2026 bypass reports, mounts, real PvP with targets
 
 Validated: bot harness (phases played in two batches, `--batches 2`) 141/141 cheat sessions caught on seed 1337 and 140/141 on seed 9001 (one `tickbase` session at 200 ms reached Timer/Balance VL 2.4 of 3.0), 138 and 137 within 30 s (the rest is `aimassist`, by design), **0/237 legit sessions flagged on both seeds**. Real PvP with targets (205 Replay Center replays, 52.7 h, 14,753 hits): no alert from any check that works at the replays' precision, after Aim/Smooth's significance cutoff was raised from 3 to 4 (with 3, one replay alerted). Real vanilla clients riding horses, donkeys, camels, pigs and boats: clean; Meteor EntitySpeed (horse, pig) and Meteor/Wurst BoatFly caught. New client ThunderHack Recode 1.7, source-audited, built without its native libraries and run behind a network jail: Aura (Grim rotations), Velocity GrimNew and Criticals Grim caught in 1.4-3.9 s. See docs/results.md, docs/research/bypass-reports-2026.md and docs/research/real-clients.md.

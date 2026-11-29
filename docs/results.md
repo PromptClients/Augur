@@ -6,7 +6,60 @@ legit fighter, or a passive player in the building, looting and elytra arenas. A
 counts as caught when one of the profile's expected checks alerts. A legit session (legit
 subjects plus every opponent) fails on *any* alert. In 0.3.0 and 0.4.0 that gives 114 cheat
 sessions and 192 legit sessions per run (38 cheat and 13 legit profiles); 0.5.0 adds three water
-profiles (120 and 204), 0.6.0 four more (132 and 216), 0.7.0 five more (141 and 237).
+profiles (120 and 204), 0.6.0 four more (132 and 216), 0.7.0 five more (141 and 237), 0.8.0 four
+cheat profiles (153 and 249).
+
+## 0.8.0 (2026-11-29)
+
+### Bot harness
+
+67 gated profiles (four new cheat profiles: `crystalaura_exact`, `crystalaura_norot`,
+`autototem_delay`, `autodoublehand`), so 153 cheat sessions and 249 legit sessions per run (the new
+profiles' opponents are legit sessions). Default configuration, phases in two batches.
+
+| seed | phase batches | cheat sessions caught | within 30 s | time to flag | legit sessions flagged |
+|---|---|---|---|---|---|
+| 1337 | 2 | **153/153** | 150/153 | mean 7.3 s, max 41.8 s | **0/249** (50 sub-threshold violations) |
+| 9001 | 2 | **153/153** | 150/153 | mean 7.3 s, max 43.2 s | 2/249 (66 sub-threshold violations) |
+
+The three sessions past 30 s on each seed are `aimassist` (37-43 s, AutoClicker's 400-click
+stationarity requirement, by design). The two legit alerts on seed 9001 are Velocity/Horizontal in
+the cobweb arena (`opp_lweb_120`, `lwbreak_200`, knockback ratio 0.01 and 0.73 in single ticks):
+the bot-side class the 0.7.0 runs showed below the alert line (9 and 15 legit Velocity/Horizontal
+violations in the cobweb and lake arenas then, 11 and 21 now). Nothing in 0.8.0 touches knockback
+or cobwebs; it is the bots' physics library's cobweb handling, not a client behaviour. A first
+seed-9001 run had used a stale plugin jar (`--skip-build` took the first jar of an unsorted glob
+after the version bump; it now takes the newest) and is not counted.
+
+| new profile | first alert | time |
+|---|---|---|
+| `crystalaura_exact` | Place/Exact, AutoCrystal/Exact | 3.7-5.7 s (AutoCrystal/Exact 3.8-6.9 s) |
+| `crystalaura_norot` | Place/Rotation, then Hitbox/Aim | 2.9-7.0 s (Hitbox/Aim 4.5-51.7 s) |
+| `autototem_delay` | Inventory/Rotate, /Move (it clicks without a screen while moving) | 3.5-3.7 s |
+| `autodoublehand` | AutoTotem/Reaction (hotbar switch, 4 of 6 fast) | 18.3-23.4 s (the fourth pop) |
+| `autototem` | Inventory/Move first; AutoTotem/Reaction now needs the fourth fast refill | 3.4 s; 18.3-18.5 s |
+| `surround`, `scaffold` (existing) | Place/Exact now first | 1.4-2.0 s, 2.6-4.2 s |
+
+**Totem probe sessions** (`AUGUR_TOTEM_PROBE_ALWAYS=1`, 300 s per phase, 50 and 200 ms, a lethal
+hit every 5 s, about 110-125 probe rounds per bot, a quarter of them stimuli):
+
+| profile | caught by | Probe/Totem | stimuli answered |
+|---|---|---|---|
+| `autototem_still` (refills only standing still, in a vanilla-looking inventory session) | **Probe/Totem only** | 150 s, 140 s | 25 of 30, 27 of 27 |
+| `autototem_delay` | Inventory/* at 3.6 s | 171 s, 236 s | 26 of 27, 23 of 26 |
+| `autototem` (refills on the pop tick) | AutoTotem/Reaction at 18 s | – (never refills without a pop) | 0 |
+| `legit_totemswap` (swaps a totem into the offhand through the screen every ~2 s) | clean | log-wealth never above 0 | 4 stimuli and 26 placebos among its responding rounds (a quarter would be expected for any hand) |
+| `legit_inv`, `legit`, every opponent | clean | 0 | - |
+
+### Real clients
+
+Final runs with 0.8.0 (crystal PvP against vanilla crystal-PvP opponents, Probe/Totem on every
+eligible player): **0 of 19 legit vanilla clients alerted**; 10 of 11 module configurations caught
+(Meteor AnchorAura placed few anchors in the final run; an earlier run caught it at 1.1 s). Per
+module, see [research/real-clients.md](research/real-clients.md#round-8-crystal-pvp):
+ThunderHack AutoCrystal 3.2 s (GRIM mode) and on its first crystal (default), AutoTotem 17.8 s;
+Meteor Surround 0.7 s, AutoTotem 23.8-42.6 s (Probe/Totem 208-304 s), CrystalAura within 0.3 s of
+its first crystal; ClickCrystals' ClickCrystal and CrystalSwitch macros 22-56 s (Dig/Sequence).
 
 ## 0.7.0 (2026-11-28)
 

@@ -1,6 +1,6 @@
 # Coverage of common cheat modules
 
-Status: **H** = caught by a harness cheat bot (with a matching legit bot kept clean), **R** = also caught as a real Wurst module on a real client, **M** = caught as a real Meteor module on a real client ([research/real-clients.md](research/real-clients.md)), **D** = caught in recorded 2016 cheat-client data (HALData, [research/human-data.md](research/human-data.md)), **T** = caught as a real ThunderHack Recode module on a real client (0.7.0), **U** = covered by unit tests or by a check whose mechanism the harness exercises in another form, **–** = not detected (see [limitations](limitations.md)). The per-technique view of the open-source clients' bypass modes is in [research/open-source-clients.md](research/open-source-clients.md).
+Status: **H** = caught by a harness cheat bot (with a matching legit bot kept clean), **R** = also caught as a real Wurst module on a real client, **M** = caught as a real Meteor module on a real client ([research/real-clients.md](research/real-clients.md)), **D** = caught in recorded 2016 cheat-client data (HALData, [research/human-data.md](research/human-data.md)), **T** = caught as a real ThunderHack Recode module on a real client (0.7.0), **C** = caught as a real ClickCrystals module on a real client (0.8.0), **U** = covered by unit tests or by a check whose mechanism the harness exercises in another form, **–** = not detected (see [limitations](limitations.md)). The per-technique view of the open-source clients' bypass modes is in [research/open-source-clients.md](research/open-source-clients.md).
 
 | category | module | how Augur sees it | status |
 |---|---|---|---|
@@ -20,12 +20,18 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | AutoBlock | AutoBlock/Shield, AutoBlock/Release | H |
 | | HitSelect | – (a timing choice a human can make) | – |
 | Crystal / anchor / mace | AutoCrystal / CrystalAura (ID predict) | BadPackets/Entity, AutoCrystal/Timing | H |
-| | AutoAnchor, MidClickPearl, AutoSwitch | HotbarMacro/Interact | U |
+| | AutoCrystal / CrystalAura (rotating, no ID predict) | AutoCrystal/Exact (rotation exactly at the crystal's base/centre/top), Place/Exact (face-centre cursor), Reach/A (default ranges 4.5-5), WallHit, AutoCrystal/Timing, PacketOrder/Post | H (`crystalaura_exact` 1.6 s), M (CrystalAura: Place/Exact and AutoCrystal/Exact within 0.2 s of its first crystal), T (AutoCrystal 34 s, GRIM mode 3.2 s) |
+| | CrystalAura without rotations | Hitbox/Aim (crystals since 0.8.0: their box is exact), Place/Rotation, PacketOrder/Post | H (`crystalaura_norot`), M (rotate=false: within 0.3 s of its first crystal) |
+| | Crystal aura rounding rotations to the mouse grid, breaking 2+ ticks late | Reach/A, WallHit, Place/* only | – (see limitations) |
+| | Crystal macros (ClickCrystal, CrystalSwitch: a punch on obsidian becomes a placement) | Dig/Sequence (the cancelled START leaves an ABORT without a dig), Place/Rotation (corner cursor), HotbarMacro/Interact | C (22-56 s) |
+| | AutoAnchor, MidClickPearl, AutoSwitch | HotbarMacro/Interact, Place/Exact | M (AnchorAura: Place/Exact 1.1 s, once), U |
 | | Mace attribute swap, ShieldBreaker | AttributeSwap/RoundTrip | U |
-| | Surround, AutoTrap, AutoWeb, BedAura, PistonAura | Place/Rotation, Place/Multi, Place/Face | H (surround) |
+| | Surround, AutoTrap, AutoWeb, BedAura, PistonAura | Place/Exact (face-centre cursor, 0.8.0), Place/Rotation, Place/Multi, Place/Face | H (surround), M (Surround: Place/Exact 0.7 s) |
 | | AntiSurround / CityBoss, SpeedMine | FastBreak/Ticks, Dig/Geometry | H (fastbreak) |
 | | Instant re-break, SpeedMine "bypass" ABORTs | Dig/Sequence | H (rebreak) / U |
-| Inventory | AutoTotem | AutoTotem/Reaction | H |
+| Inventory | AutoTotem (refill on the pop tick) | AutoTotem/Reaction, Inventory/* (clicks without a screen while moving) | H, M (Strict: Inventory/Rotate 42.6 s, AutoTotem/Reaction 59 s), T (Matrix mode: AutoTotem/Reaction 17.8 s) |
+| | AutoTotem with a delay, or that pauses to look legit | Probe/Totem (a fake empty offhand only it refills, 0.8.0), Inventory/* | H (`autototem_delay`, `autototem_still`: Probe/Totem only), M (delay 5: Inventory 23.8 s, Probe/Totem 304 s) |
+| | AutoDoubleHand (hotbar totem the moment the offhand one pops) | AutoTotem/Reaction (slot switch) | H (`autodoublehand`) |
 | | AutoArmor, InventoryManager, InvMove | Inventory/Rotate, /Move, /Action, /ClickSpeed | H (invmove) |
 | | InvMove "close swap" (close after every click) | Inventory/Instant | H (invmove_swap) |
 | | ChestStealer | ChestStealer/Burst, /Reaction, Inventory/Unseen | H |

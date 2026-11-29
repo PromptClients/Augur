@@ -3,6 +3,50 @@
 How Augur got built, round by round: what was tried, what broke, and what the numbers said. The
 [changelog](../CHANGELOG.md) lists the changes; this file explains them.
 
+## Round 8: 2026-11-29, crystal PvP automation (v0.8.0)
+
+**Goal.** Keep improving with the research servers, run new clients in the network jail, find more
+PvP data (YouTube links to `.mcpr` files, public `.mcpr` archives), study Intave for ideas, and
+above all deal with what the user sees most on servers: AutoTotem and AutoCrystal.
+
+**Intave** turned out to be source-available under PolyForm Perimeter, a noncompete licence: Augur
+may not use its code at all, so it was read for ideas only. The one that changed Augur is its
+AutoTotem challenge (take the offhand totem away and watch for an instant re-equip). Augur's
+version, **Probe/Totem**, shows the empty offhand to the client only, with a coin and a placebo arm
+and a likelihood-ratio martingale over the responding rounds, so its false-positive bound needs no
+calibration and no player can lose a totem to it ([research/crystal-pvp.md](research/crystal-pvp.md)).
+
+**Crystals never move.** That makes exact geometry possible: Hitbox on crystals (auras that do not
+rotate), AutoCrystal/Exact (auras' rotations point exactly at the crystal's base, centre or top),
+and Place/Exact for the face-centre cursors that crystal auras, Surround, AutoTrap and AnchorAura
+build from the block. The null for Place/Exact was measured on 12,271 real placements: none came
+within 1e-4 of a face centre.
+
+**What the real clients taught, again.** The first real crystal-PvP runs alerted on three legit
+clients: a player standing still sends no movement packets, so a slow totem refill looked instant
+to a check that counted ticks by packets. Then a legit Reach alert (Reach cast from the latest eye
+only; an explosion had knocked the attacker back a block), and phantom blocks (every placement
+predicted a block, also crystals on obsidian). None of the three could show up with bots, which send
+a packet every tick, never get blown back by their own crystals, and do not place crystals and
+blocks in the same arena. The harness had its own share: the server ran on peaceful, so every
+crystal aura computed zero damage and never fired; ClickCrystals' chat commands never reached it
+headless; and the per-pop totem resupply landed in the bots' main hand, which vanilla pops first,
+so the offhand watchers had nothing to do.
+
+**Clients.** ClickCrystals 1.2.9 (MIT) was source-audited and built without its unrelated prebuilt
+utility jar; Meteor's CrystalAura, AnchorAura, AutoTotem and Surround, ThunderHack's AutoCrystal and
+AutoTotem and ClickCrystals' two crystal macros ran against vanilla crystal-PvP opponents.
+
+**Data.** No public crystal-PvP recordings exist that this round could find (archive.org, Replay
+Center metadata, YouTube descriptions, Reddit); the real-client crystal scenario stands in for the
+legit side.
+
+**Numbers.** Bot harness: 153/153 cheat sessions on both seeds (150 within 30 s; `aimassist` 37-43 s
+by design), 0/249 legit on seed 1337 and 2/249 on seed 9001 (the cobweb-arena knockback class
+0.7.0 showed below the line). Totem probe sessions: both offhand watchers caught by Probe/Totem
+(140-236 s), the legit random swapper clean. Real clients: 0/19 legit, 10/11 module
+configurations caught. 80 checks; 141 unit tests (`CrystalTotemTest` new).
+
 ## Round 7: 2026-11-28, the 2026 bypass reports, mounts and real PvP (v0.7.0)
 
 **Goal.** Use the new research tools (the `forum-research` server: GitHub issues of anticheats and

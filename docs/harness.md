@@ -64,12 +64,27 @@ Flags: `--duration 60`, `--latencies 50,120,200`, `--profiles legit,speed,...`, 
 
 ## Profiles
 
-63 profiles run in the default gate: 38 from rounds 1-2, 13 of the 14 added in round 3, 3 added
-in round 5, 4 in round 6 and 5 in round 7. `clicker_lognormal` and `jumpreset` only run on request
+67 profiles run in the default gate: 38 from rounds 1-2, 13 of the 14 added in round 3, 3 added
+in round 5, 4 in round 6, 5 in round 7 and 4 in round 8. `clicker_lognormal` and `jumpreset` only run on request
 (`--profiles`): Augur does not separate them reliably. `legit_miner` and `xray` are *probe
 sessions*: the randomized probes collect evidence over minutes, so they run on their own with a
 longer duration (`--profiles legit,aimlock,aimassist_strong,movefix,legit_miner,xray --duration
 240`). `AUGUR_NO_PROBES=1` runs any scenario with the probes off, for A/B comparisons.
+
+| round-8 profile | technique (source) | expected detection |
+|---|---|---|
+| `crystalaura_exact` | crystal aura without ID prediction, Meteor-style: rotates exactly at the obsidian face centre it places on (and sends that centre as the cursor) and at the crystal's feet when it breaks, on the first tick the crystal exists | AutoCrystal/Exact, Place/Exact, AutoCrystal/Timing |
+| `crystalaura_norot` | the same aura with rotation off (Meteor `rotate false`), random cursors | Place/Rotation, Hitbox/Aim, AutoCrystal/Timing |
+| `autototem_delay` | offhand watcher: refills whenever its own inventory shows no offhand totem, 3-6 ticks after a pop, with clicks while moving (Meteor AutoTotem with a delay) | Inventory/Move, Inventory/Rotate, Probe/Totem |
+| `autodoublehand` | holds a hotbar totem on the tick a pop is processed, back to the sword a second later | AutoTotem/Reaction |
+| `autototem_still` (probe session) | offhand watcher that only refills standing still, with a vanilla-looking inventory session (LiquidBounce Offhand "requires no movement") | Probe/Totem |
+| `legit_totemswap` (probe session) | legit; swaps a totem into the offhand through the inventory screen at random times (the probe's null) | none |
+
+Totem probe sessions: `AUGUR_TOTEM_PROBE_ALWAYS=1 python run_tests.py --profiles
+autototem_still,autototem_delay,legit_totemswap,legit_inv,autototem,legit --duration 240`
+(Probe/Totem on every eligible player; Probe/Aim stays on suspects). The bots apply the server's
+slot updates for window -2 (the player's own inventory), which Mineflayer ignores and
+minecraft-data mistypes as unsigned.
 
 | round-7 profile | technique (source) | expected detection |
 |---|---|---|
@@ -177,6 +192,19 @@ donkey, a camel, a pig and a boat in `ride` and `boat` arenas (a step row, slabs
 packed and blue ice, soul sand, slime, a pit; an ice field with a raised deck and a water channel);
 `thirdparty/ride-cheats.json` runs Meteor's EntitySpeed and BoatFly and Wurst's BoatFly there.
 `--vehicle-trace` logs every VEHICLE_MOVE the vehicle checks see.
+
+Crystal PvP (0.8.0): `--scenario crystal` puts two legit clients on an obsidian floor with a
+crystal loadout (crystals, obsidian, a sword, anchors and glowstone, totems in the hotbar, the
+inventory and the offhand) and 80% resistance, so the lethal damage the runner deals every 15 s
+pops a totem. The driver's `crystal` mode plays it the way a person does: the mouse onto a spot on
+an obsidian block next to the opponent, right click, wait for the crystal, react 3-8 ticks, aim at
+it, left click, with spare clicks at air; after a pop it opens the inventory screen 8-16 ticks
+later, waits 3-6 ticks for the cursor and swaps a totem into the offhand, then closes.
+`crystalPlaceWithAttack` and `crystalHoldSlot` make it place by punching the obsidian (with the
+crystals or a sword in hand), which ClickCrystals' macros turn into placements. Third-party specs
+with `"arena": "crystal"` get the same loadout and a legit crystal opponent:
+`thirdparty/meteor-crystal.json`, `meteor-totem.json`, `thunderhack-crystal.json` and
+`clickcrystals.json`.
 
 `--netjail` (0.7.0) routes every client JVM's Java networking (`http(s).proxyHost`,
 `socksProxyHost`) into a local jail (`client/netjail.py`) that logs and refuses each outbound

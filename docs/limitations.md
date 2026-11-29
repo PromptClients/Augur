@@ -69,6 +69,28 @@
   client cannot see a block whose six faces are covered (spectators and players whose camera is
   inside a block are not probed or would see through rock). Mods that render hidden blocks (cave
   finders, some minimap cave modes) are X-ray to Probe/Ore.
+- **The totem probe flickers the offhand.** On a stimulus round (a quarter of Probe/Totem's rounds,
+  one round every 1.5-3 s) the probed player's client shows an empty offhand until the real inventory
+  is re-sent right after the window: roughly 150-250 ms plus the round trip, with the hand's
+  re-equip animation. Nothing changes on the server, and inventory clicks and hand swaps are
+  cancelled while it shows, so no totem can be lost or moved by it; a player clicking in the
+  inventory at that moment has the click undone. In the default `mode: suspects` only players an
+  automation check alerted on are probed. What its bound assumes: no legitimate client moves a
+  totem into the offhand within ~150 ms of an unannounced change of the offhand slot. Mods that
+  refill hands automatically (Tweakeroo's hand restock, Inventory Profiles Next's auto refill,
+  ClickCrystals' AutoReplenish) are offhand automation in this sense. An AutoTotem whose reaction
+  is slower than the window, or that only acts after a real pop packet, is not separated by the
+  probe (AutoTotem/Reaction still times real pops).
+- **Crystal auras that aim like a mouse and wait are not separated.** AutoCrystal/Exact needs the
+  aura's own float rotation (exact to 0.02 degrees); an aura that rounds its rotation to the mouse
+  grid, aims at a random point of the crystal and breaks two or more ticks after the crystal appears
+  passes AutoCrystal/Exact and /Timing. Reach/A (crystal auras' default ranges are 4.5-5 blocks),
+  WallHit, Hitbox and Place/* still apply to it. Crystal macros that only rewrite the player's own
+  clicks (ClickCrystals) are caught when they build their placement from the block (Place/Rotation,
+  Place/Exact) and not otherwise.
+- **Fake lag is still not detected as such.** A lag spike timed to the moment a player enters an
+  opponent's reach (Intave's "micro-blink" idea) would separate fake-lag modules, but real clients
+  also stall during crystal fights (explosion particles), so the null needs real network data.
 - **Probe/Aim needs aim that responds within the window.** Kill auras, aimbots and aim locks
   follow the shift at once; a rotation-smoothed aura (half the error per tick) takes a few
   thousand probes; a 15%-per-tick mouse-level assist (Wurst's AimAssist) barely moves within
@@ -102,9 +124,13 @@
 - **Elytra** landings accept both gliding and walking physics until the server's flag is
   processed. Rocket boosts are attributed to rockets spawned within 48 blocks of the player, which
   is lenient by design (the server spawns the rocket at its older view of a fast player).
-- **Untested in the harness** (unit-tested or reasoned only): NoSlow with food, AutoCrystal/Timing
-  (the crystal aura is caught first by BadPackets/Entity), HotbarMacro, UseRotation,
-  AttributeSwap, AutoFish, FastUse and most BadPackets types against real cheats.
+- **Untested in the harness** (unit-tested or reasoned only): NoSlow with food, UseRotation,
+  AttributeSwap, AutoFish, FastUse and most BadPackets types against real cheats. (AutoCrystal/Timing
+  and HotbarMacro/Interact alerted on real crystal modules in round 8.)
+- **Crystal PvP timing is not calibrated on real players.** No public crystal-PvP recordings were
+  found (see [research/crystal-pvp.md](research/crystal-pvp.md)). AutoCrystal/Timing and
+  AutoTotem/Reaction rest on reaction-time reasoning, bots and model-driven real clients; Probe/Totem
+  needs no such calibration.
 - **Vehicles are bounded, not simulated.** Vehicle/Speed and Vehicle/Fly hold a ridden mob to the
   parts of vanilla's `travel` that bound it whatever the rider pressed (friction, acceleration from
   the mount's own speed attribute, gravity, jump strength, step height). Inside that bound a mount
@@ -133,7 +159,9 @@
   (`ignore-bedrock`): Geyser answers transaction pings at the proxy.
 - **Memory**: like Grim, every player keeps its own palette-compressed copy of the chunks it has
   loaded (roughly 10 MB per player at view distance 10).
-- Reach and Hitbox are evaluated against player targets only. The plugin supports Paper 1.21.1 /
+- Reach and WallHit are evaluated against every tracked entity, Hitbox and Backtrack against
+  players and (Hitbox, 0.8.0) end crystals; mobs move with other interpolation and are only
+  ray-traced by Reach. The plugin supports Paper 1.21.1 /
   protocol 767 only; 1.21.2+ adds `CLIENT_TICK_END`, which would remove the idle-tick
   uncertainty.
 - **Earlier results**: before 0.2.0 the harness built arenas before bots arrived, so only the

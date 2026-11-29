@@ -9,6 +9,7 @@ How Augur's detections were found, and against what.
 | [vape.md](vape.md) | Static analysis of Vape V4 (launcher only, client downloaded after login) and Vape Lite (Themida-packed). Why neither yields server-side signatures. |
 | [human-data.md](human-data.md) | Recorded real players: 14.7 hours of VPT play in five tasks replayed through the rotation, placement and inventory checks, 13 hours of real Minecraft click timing (40 players) that changed AutoClicker, real 1.8 PvP with labelled 2016 cheat clients (HALData), and 52.7 hours of real PvP *with target positions* from ReplayMod's Replay Center, which recalibrated Aim/Smooth (round 7). |
 | [real-clients.md](real-clients.md) | Real vanilla 1.21.1 clients in the harness (headless, driven like a keyboard and mouse): seven false-positive classes the bots could not show, the water and lava model validated against swimming clients, the vehicle checks built against real riders, and real Wurst, Meteor, Baritone and (source-audited, behind a network jail) ThunderHack modules against Augur. |
+| [crystal-pvp.md](crystal-pvp.md) | Round 8: how AutoTotem, crystal auras and crystal macros work (Meteor, ThunderHack, LiquidBounce, ClickCrystals), what Intave does (source-available under a noncompete licence: ideas only), the totem probe and the checks that use the fact that crystals never move, tested on bots, real vanilla clients and real modules, and the search for crystal PvP recordings. |
 | [bypass-reports-2026.md](bypass-reports-2026.md) | The bypasses reported against Grim in 2026 and the new anticheat-specific client modes, each tested against Augur (round 7): a KeepSprint slot-swap disabler and boat fly that beat 0.6.0, the teleport-confirm cancel, cobweb breaking, mount speed and fly, and what the forums said. |
 
 ## Ground rules
@@ -30,6 +31,9 @@ How Augur's detections were found, and against what.
   against.
 - **Polar** is closed source and cloud-based (packets are analysed off-server, with mitigation
   before punishment). Only its public description was available.
+- **Intave** became source-available in 2026 under the PolyForm Perimeter licence, which forbids
+  using it in a competing product. Augur is one, so its source was read for ideas only, and no
+  Intave code may be used in Augur in any form ([crystal-pvp.md](crystal-pvp.md)).
 
 ## Methods that are Augur's own
 
@@ -68,5 +72,12 @@ How Augur's detections were found, and against what.
   tolerance.
 - **Vehicle bounds from the mount's own attributes**, with vanilla's onGround reconstructed from
   positions (Y-first collision, swept step-ups) and ambiguous ticks judged by the larger reading.
+- **A client-only totem probe**: an empty offhand shown to one client while the server's inventory
+  is untouched, with a placebo arm, scored by a likelihood-ratio martingale on responding rounds
+  (Probe/Totem).
+- **Static entities as exact targets**: an end crystal never moves, so the server knows its box and
+  its centre line to float precision, and exact aim at it or a missed box is decided without
+  interpolation uncertainty (Hitbox on crystals, AutoCrystal/Exact).
+- **Face-centre cursors** (Place/Exact), with the null measured on real players' placement rays.
 - **Real PvP replays as calibration** for latency-based aim checks: clientbound recordings give the
   client's own receive order, so "processed before this tick" is known without the server's pings.

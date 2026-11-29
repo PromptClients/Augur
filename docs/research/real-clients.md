@@ -313,12 +313,84 @@ All four legit opponents and the control stayed clean.
 four teleported onto one spot, two wanderers on the obstacle course, four replays of recorded real
 players; 180 s, 66 test teleports): 0 of 12 alerted.
 
+## Round 8: crystal PvP
+
+Round 8 (0.8.0) added a crystal-PvP arena (an obsidian floor, crystals, obsidian, anchors,
+glowstone, totems in the hotbar, inventory and offhand, 80% resistance, lethal damage every 15 s)
+and a driver mode that plays crystal PvP through the real key and mouse path
+([harness.md](../harness.md)). Every third-party crystal test gets such a client as its opponent,
+so the legit side of every run is a vanilla client placing and breaking crystals, popping totems
+and refilling them through the inventory screen.
+
+**What real clients exposed: idle ticks.** Augur counts a client's ticks by its movement packets.
+A vanilla client that stands still sends a movement packet only every 20 ticks (the position
+reminder), and the crystal driver stands still whenever it refills a totem (the inventory screen
+releases the keys and the mouse). Its refills came 480-1050 ms after the pop but spanned 0-2
+movement packets, so AutoTotem/Reaction saw instant refills: in the first runs, three of the legit
+crystal opponents alerted on it (6-12 alerts each). Bots send a packet every tick, which is why no
+bot ever showed this. The client answers the server's transaction ping every server tick whatever
+it does, so a fast reaction now needs both counts small (at most 3 pings answered since the pop,
+as well as at most 2 ticks); AutoCrystal/Timing got the same bound, and Probe/Totem's window
+closes at three movement packets *or* three further ping answers, whichever comes first (with
+movement packets alone, the window of a player standing still could have lasted a second, long
+enough for a hand). `CrystalTotemTest.stillPlayerRefillingSlowlyIsNotFast` keeps it.
+
+**Peaceful difficulty.** The harness server runs on peaceful, where explosions deal no damage.
+Meteor's CrystalAura and AnchorAura and ThunderHack's AutoCrystal compute the damage before they
+act (minimum damage 6), so in the first runs they were switched on and never placed a crystal.
+Crystal runs now set the difficulty to normal (no hostile mobs spawn).
+
+**Two more crystal-PvP false-positive classes** turned up once the auras actually fought. A legit
+crystal opponent got a Reach/A alert at 3.33 blocks (vanilla's pick never goes beyond 3.0):
+Reach cast its rays from the latest eye position only, but vanilla picks from the eye between the
+last two tick positions, and a crystal explosion had just pushed the attacker more than a block.
+Reach now samples that segment, as Hitbox always did. And every block click predicted a full block
+in the neighbouring cell until the server's answer, also when the item was an end crystal on
+obsidian: a phantom block a later placement's ray went "through" (two sub-threshold Place/Rotation
+violations). Only block items predict a block now (the main thread samples which hotbar slots hold
+blocks). Both have regression tests in `CrystalTotemTest`.
+
+**Final runs** (0.8.0, 240-300 s each, every legit opponent a vanilla crystal-PvP client, Probe/Totem
+on every eligible player, ThunderHack and ClickCrystals behind `--netjail`). Times from the module's
+activation (ClickCrystals: from joining; its modules are switched on in its config before launch,
+because its chat commands never reached it headless):
+
+| client and module | first alert | checks that alerted |
+|---|---|---|
+| ThunderHack AutoCrystal, Rotate GRIM, Interact Strict | 3.2 s | Reach/A, Place/Reach, Simulation/Offset, then Place/Rotation, MultiAura/Targets, PacketOrder/Post, WallHit/Blocks |
+| ThunderHack AutoCrystal (default: Rotate CC, range 5) | 34.0 s (its first crystal) | Place/Exact, Place/Reach, Place/Rotation, Reach/A, Hitbox/Aim within 1 s, MultiAura/Targets |
+| ThunderHack AutoTotem (default Mode Matrix) | 17.8 s | AutoTotem/Reaction, Inventory/Instant |
+| Meteor Surround | 0.7 s | Place/Exact, then HotbarMacro/Interact, Place/Rotation |
+| Meteor AutoTotem, Strict, delay 0 | 42.6 s | Inventory/Rotate, /Move, AutoTotem/Reaction, Probe/Totem (208 s) |
+| Meteor AutoTotem, Strict, delay 5 | 23.8 s | Inventory/Rotate, /Move, Probe/Totem (304 s); AutoTotem/Reaction never (the delay) |
+| Meteor CrystalAura, rotate off, min-damage 1 | 146 s (its first crystal) | Place/Exact, Place/Rotation, Hitbox/Aim, PacketOrder/Post within 0.3 s, then Reach/A, AutoCrystal/Timing |
+| Meteor CrystalAura, min-damage 1 | 184 s (it rarely fired) | Simulation/Offset, Reach/A; in an earlier run Place/Exact and AutoCrystal/Exact within 0.2 s of its first crystal |
+| Meteor AnchorAura | not in the final run (one sub-threshold Place/Exact; it placed few anchors) | an earlier run: Place/Exact at 1.1 s |
+| ClickCrystals CrystalSwitch | 22 s | Place/Reach, Dig/Sequence, then HotbarMacro/Interact, Place/Rotation |
+| ClickCrystals ClickCrystal | 56 s | Dig/Sequence, Place/Rotation |
+
+ClickCrystals' macros cancel the client's own START dig packet on obsidian and send a placement
+built from the block's corner instead; the client's dig state still thinks it is digging, so its
+later ABORT has no START (Dig/Sequence, no threshold), and the corner cursor is not where the ray
+hits (Place/Rotation). Meteor's CrystalAura computes the damage it would deal and holds fire below
+its minimum: with the opponent at 80% resistance it fired rarely even at min-damage 1, and every
+time it did, it was caught within a fraction of a second. The network jail logged ThunderHack's
+calls to its telemetry API and GitHub and ClickCrystals' one call to `itzispyder.github.io`, all
+refused; every other refused attempt (Mojang and Microsoft hosts) came from the vanilla client
+itself, its opponents too.
+
+**Legit**: 0 of 19 vanilla clients alerted in the final runs (13 crystal-PvP opponents and controls,
+including ClickCrystals loaded with nothing on, two duellists, two wanderers and the two clients
+of `--scenario crystal`), each through dozens of Probe/Totem rounds.
+
 ## Limits
 
 - The legit real clients are driven by a model (the `fight` and `wander` modes) or by recorded
   survival input in a different world (`replay`); they are real vanilla clients, not real players.
 - Everything ran on one machine without the latency proxy; network jitter between client and
   server was near zero.
+- The crystal-PvP clients' timing (when they place, break and refill) is modelled, not human; it
+  validates the crystal checks' geometry and the probe's null, not real players' reaction times.
 - Third-party modules ran at default settings only. Their "bypass" modes for specific anticheats
   were studied in round 3 ([open-source-clients.md](open-source-clients.md)) and are reproduced by
   the bot harness.
