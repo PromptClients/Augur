@@ -42,6 +42,8 @@ public final class AttackRecord {
     public boolean sprinting;
     /** Client ticks since the attack strength ticker was last reset (lower bound). */
     public long strengthTicks;
+    /** The held slot at the attack differs from the slot held at the end of the previous tick. */
+    public boolean slotDiffersFromTickEnd;
     /** The client attacked its own entity id. */
     public boolean self;
     public boolean targetIsPlayer;

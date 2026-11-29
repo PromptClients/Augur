@@ -626,4 +626,36 @@ class ClientBypassTest {
         addVz = 0.0;
         assertTrue(sink2.count("Simulation/Offset") >= 3, sink2.details.toString());
     }
+
+    // ---- BadPackets/Teleport: cancelled teleport confirms (Grim issue #2991) -------------------
+
+    @Test
+    void teleportConfirmedBeforeLaterPingsPasses() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        walk(d, 10);
+        int before = TransactionTracker.TAG | (++pingId);
+        d.onTransactionSent(before, nanos);
+        d.onServerTeleport();
+        // The ping sent before the teleport may be answered first; the confirm follows.
+        d.handlePong(before, nanos + 30_000_000L);
+        d.handleTeleportConfirm();
+        d.handleFlying(true, s.x, s.y, s.z, true, in.yaw, 0F, s.onGround, nanos);
+        walk(d, 10);
+        assertEquals(0, sink.count("BadPackets/Teleport"), sink.details.toString());
+    }
+
+    @Test
+    void pingAnsweredAfterAnUnconfirmedTeleportFlags() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        walk(d, 10);
+        d.onServerTeleport();
+        // The client keeps moving and answering pings without confirming the teleport.
+        walk(d, 5);
+        assertEquals(1, sink.count("BadPackets/Teleport"), sink.details.toString());
+        d.handleTeleportConfirm();
+        walk(d, 5);
+        assertEquals(1, sink.count("BadPackets/Teleport"), sink.details.toString());
+    }
 }

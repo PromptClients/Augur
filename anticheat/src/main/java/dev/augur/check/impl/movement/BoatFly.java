@@ -32,7 +32,7 @@ public final class BoatFly extends Check {
 
     @Override
     public void onVehicleMove(double x, double y, double z, String type) {
-        if (!("boat".equals(type) || "chest_boat".equals(type)) || data.isExempt()) {
+        if (!("boat".equals(type) || "chest_boat".equals(type)) || data.isExemptForVehicle()) {
             reset();
             return;
         }

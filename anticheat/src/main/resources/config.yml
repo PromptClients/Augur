@@ -95,7 +95,9 @@ checks:
     # every tick. Harness: strong assist >= 0.67; a legit falling bot had 0.56 at lag 0 but 0.17
     # over lags 0-1 (a one-tick misalignment).
     min-persist: 0.5
-    min-t: 3.0
+    # Significance of both verdicts. Real PvP (205 Replay Center replays, 52.7 h, 0.7.0) reached
+    # the lag-0 verdict once, at t 3.11; every cheat-bot verdict in the 0.6.0 runs had t >= 4.2.
+    min-t: 4.0
     min-lock-response: 0.8  # aim lock: near-complete same-tick response (no lag-4 test)
     min-lock-t: 10.0
     min-lock-early: 0.8
@@ -243,6 +245,18 @@ checks:
     enabled: true
     alert-vl: 3.0
     decay-per-second: 0.05
+
+  vehicle-speed:            # ridden mobs (horses, camels, pigs, striders): vanilla's friction + acceleration bound
+    enabled: true           # from the mount's own speed attribute; also two VEHICLE_MOVEs in one tick
+    alert-vl: 3.0
+    decay-per-second: 0.1
+    tolerance: 0.003        # blocks per tick above the bound
+
+  vehicle-fly:              # ridden mobs in the air follow gravity; jumps only after START_RIDING_JUMP
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.1
+    tolerance: 0.005
 
   timer:                    # transaction-clocked tick rate (stream order vs. server send times)
     enabled: true

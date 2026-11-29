@@ -76,6 +76,8 @@ public final class CheckRegistry {
             new Timer(data, config.check("timer")),
             new TimerBalance(data, config.check("timer-balance")),
             new BoatFly(data, config.check("boatfly")),
+            new dev.augur.check.impl.movement.RiddenMob.Speed(data, config.check("vehicle-speed")),
+            new dev.augur.check.impl.movement.RiddenMob.Fly(data, config.check("vehicle-fly")),
             // packet integrity
             new BadPackets.Pitch(data, config.check("badpackets")),
             new BadPackets.Position(data, config.check("badpackets")),

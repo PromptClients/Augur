@@ -68,6 +68,7 @@ public final class BadPackets {
      */
     public static final class DuplicateRotation extends Check {
         private int streak;
+        private long ridingTick = Long.MIN_VALUE / 2;
 
         public DuplicateRotation(PlayerData data, CheckConfig config) {
             super(data, "BadPackets", "DuplicateRotation", config, 5.0, 0.1);
@@ -75,6 +76,15 @@ public final class BadPackets {
 
         @Override
         public void onFlying(FlyingContext c) {
+            // While riding, vanilla sends its rotation every tick whether it changed or not
+            // (ClientPlayerEntity.tick: LookAndOnGround before the PLAYER_INPUT and VEHICLE_MOVE).
+            if (data.vehicleId() >= 0) {
+                ridingTick = c.tick;
+            }
+            if (c.tick - ridingTick <= 5) {
+                streak = 0;
+                return;
+            }
             if (!c.rotationChanged || !c.rotationDeltaValid) {
                 return;
             }
@@ -160,7 +170,14 @@ public final class BadPackets {
         }
     }
 
-    /** TELEPORT_CONFIRM without a pending server teleport. */
+    /**
+     * TELEPORT_CONFIRM without a pending server teleport, or a teleport the client processed
+     * without confirming it. Vanilla confirms inside {@code handleMovePlayer}, before it handles
+     * any later packet, so answering a ping sent after the teleport first is a cancelled confirm:
+     * the server then drops every movement packet (the player looks frozen to everyone else and
+     * can still hit within the server's 6-block interaction allowance of the frozen spot) while
+     * the client walks on (Grim issue #2991).
+     */
     public static final class Teleport extends Check {
         public Teleport(PlayerData data, CheckConfig config) {
             super(data, "BadPackets", "Teleport", config, 2.0, 0.02);
@@ -171,6 +188,11 @@ public final class BadPackets {
             if (!expected) {
                 flag(1.0, json.begin().put("reason", "unexpected-confirm").end());
             }
+        }
+
+        @Override
+        public void onTeleportSkipped(int pending) {
+            flag(2.0, json.begin().put("reason", "unconfirmed").put("pending", pending).end());
         }
     }
 

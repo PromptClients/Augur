@@ -200,6 +200,7 @@ public final class PacketHandler extends PacketListenerAbstract {
                 case START_SNEAKING -> data.handleSneak(true);
                 case STOP_SNEAKING -> data.handleSneak(false);
                 case START_FLYING_WITH_ELYTRA -> data.handleStartFallFlying();
+                case START_JUMPING_WITH_HORSE -> data.handleRidingJump(w.getJumpBoost());
                 default -> {
                 }
             }

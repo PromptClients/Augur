@@ -4,3 +4,6 @@
 *.iml
 .DS_Store
 Thumbs.db
+
+# Eclipse/VS Code Java build output
+anticheat/bin/

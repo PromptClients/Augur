@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "dev.augur"
-version = "0.6.0"
+version = "0.7.0"
 
 java {
     toolchain {
@@ -45,6 +45,10 @@ tasks.test {
     System.getProperty("augur.debugFluid")?.let { systemProperty("augur.debugFluid", it) }
     System.getProperty("augur.halReplay")?.let { systemProperty("augur.halReplay", it) }
     System.getProperty("augur.recordingReplay")?.let { systemProperty("augur.recordingReplay", it) }
+    System.getProperty("augur.replayCenter")?.let { systemProperty("augur.replayCenter", it) }
+    System.getProperty("augur.replayQuantize")?.let { systemProperty("augur.replayQuantize", it) }
+    System.getProperty("augur.replayExcludeKnockback")?.let { systemProperty("augur.replayExcludeKnockback", it) }
+    System.getProperty("augur.replayPositionGrid")?.let { systemProperty("augur.replayPositionGrid", it) }
     maxHeapSize = "2g"
     testLogging {
         events("failed")

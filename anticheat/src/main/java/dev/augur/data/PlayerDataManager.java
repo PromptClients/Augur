@@ -110,6 +110,7 @@ public final class PlayerDataManager {
                     p.hasActiveItem() ? p.getActiveItemRemainingTime() : 0,
                     p.getActiveItemHand() != org.bukkit.inventory.EquipmentSlot.OFF_HAND,
                     elytraUsable(p.getInventory().getChestplate()));
+            refreshVehicle(p, data);
             data.setElytraInHand(hand.getType() == Material.ELYTRA
                     || p.getInventory().getItemInOffHand().getType() == Material.ELYTRA);
             data.sendTransaction();
@@ -128,6 +129,49 @@ public final class PlayerDataManager {
                 Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd.startsWith("/") ? cmd.substring(1) : cmd);
             }
         }
+    }
+
+    /**
+     * The ridden mob's movement bounds, from the same attributes vanilla's {@code getSaddledSpeed}
+     * reads: horses, donkeys, mules and skeleton/zombie horses the movement_speed attribute, camels
+     * that plus the 0.1 sprint bonus, pigs 0.225x and striders 0.55x it (2.15x more while a stick
+     * boost can run: the rider holds the stick or a boost is running).
+     */
+    private static void refreshVehicle(Player p, PlayerData data) {
+        org.bukkit.entity.Entity v = p.getVehicle();
+        if (!(v instanceof org.bukkit.entity.LivingEntity le)) {
+            data.setVehicleState(v != null ? v.getEntityId() : -1, -1.0, 0.0, 0, 1.0, false);
+            return;
+        }
+        AttributeInstance ms = le.getAttribute(Attribute.GENERIC_MOVEMENT_SPEED);
+        double base = ms != null ? ms.getValue() : 0.0;
+        double speed = -1.0;
+        double jump = 0.0;
+        if (le instanceof org.bukkit.entity.Camel) {
+            speed = base + 0.1;
+        } else if (le instanceof org.bukkit.entity.AbstractHorse && !(le instanceof org.bukkit.entity.Llama)) {
+            speed = base;
+        } else if (le instanceof org.bukkit.entity.Pig pig) {
+            boolean boost = pig.getCurrentBoostTicks() > 0 || holds(p, Material.CARROT_ON_A_STICK);
+            speed = base * 0.225 * (boost ? 2.15 : 1.0);
+        } else if (le instanceof org.bukkit.entity.Strider strider) {
+            boolean boost = strider.getCurrentBoostTicks() > 0 || holds(p, Material.WARPED_FUNGUS_ON_A_STICK);
+            speed = base * 0.55 * (boost ? 2.15 : 1.0);
+        }
+        if (le instanceof org.bukkit.entity.AbstractHorse) {
+            AttributeInstance js = le.getAttribute(Attribute.GENERIC_JUMP_STRENGTH);
+            jump = js != null ? js.getValue() : 0.7;
+        }
+        AttributeInstance step = le.getAttribute(Attribute.GENERIC_STEP_HEIGHT);
+        double stepHeight = Math.max(1.0, step != null ? step.getValue() : 1.0);
+        org.bukkit.potion.PotionEffect jb = le.getPotionEffect(PotionEffectType.JUMP_BOOST);
+        boolean gravity = !le.hasGravity() || le.hasPotionEffect(PotionEffectType.SLOW_FALLING)
+                || le.hasPotionEffect(PotionEffectType.LEVITATION);
+        data.setVehicleState(le.getEntityId(), speed, jump, jb != null ? jb.getAmplifier() + 1 : 0, stepHeight, gravity);
+    }
+
+    private static boolean holds(Player p, Material m) {
+        return p.getInventory().getItemInMainHand().getType() == m || p.getInventory().getItemInOffHand().getType() == m;
     }
 
     /** ElytraItem.isFlyEnabled: an elytra with at least two durability points left. */

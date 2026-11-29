@@ -52,6 +52,16 @@ public final class EntitySizes {
         m.put("skeleton", new double[] {0.6F, 1.99F});
         m.put("villager", new double[] {0.6F, 1.95F});
         m.put("armor_stand", new double[] {0.5F, 1.975F});
+        // Mounts (the vehicle checks): the server registry overrides these when it loads.
+        for (String horse : new String[] {"horse", "mule", "skeleton_horse", "zombie_horse"}) {
+            m.put(horse, new double[] {1.3964844F, 1.6F});
+        }
+        m.put("donkey", new double[] {1.3964844F, 1.5F});
+        m.put("camel", new double[] {1.7F, 2.375F});
+        m.put("pig", new double[] {0.9F, 0.9F});
+        m.put("strider", new double[] {0.9F, 1.7F});
+        m.put("boat", new double[] {1.375F, 0.5625F});
+        m.put("chest_boat", new double[] {1.375F, 0.5625F});
         return m;
     }
 }

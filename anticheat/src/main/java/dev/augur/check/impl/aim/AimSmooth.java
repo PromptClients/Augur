@@ -104,7 +104,7 @@ public final class AimSmooth extends Check {
         this.minEarlyR0 = config.getDouble("min-early-r0", 0.3);
         this.minDelayed = config.getDouble("min-delayed-response", 0.2);
         this.minPersist = config.getDouble("min-persist", 0.5);
-        this.minT = config.getDouble("min-t", 3.0);
+        this.minT = config.getDouble("min-t", 4.0);
         this.minLockResponse = config.getDouble("min-lock-response", 0.8);
         this.minLockT = config.getDouble("min-lock-t", 10.0);
         this.minLockEarly = config.getDouble("min-lock-early", 0.8);

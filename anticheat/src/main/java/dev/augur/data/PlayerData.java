@@ -131,6 +131,9 @@ public final class PlayerData {
     private boolean teleportConfirmed;
     /** Relative-axis bits (1 x, 2 y, 4 z) of teleports not yet confirmed, oldest first. */
     private final int[] teleportRelative = new int[16];
+    /** Transaction sequence sent before each pending teleport (pings after it have a higher one). */
+    private final long[] teleportSeq = new long[16];
+    private boolean teleportSkipReported;
     private int teleportHead;
     /** Relative axes of the teleport the client last confirmed. */
     private int confirmedRelative;
@@ -144,6 +147,16 @@ public final class PlayerData {
     private int lastClientSlot = -1;
     private int serverSlotEcho = -1;
     private long slotChangedTick = Long.MIN_VALUE / 2;
+    /**
+     * Vanilla compares the main-hand item once per tick ({@code Player.tick}, after the tick's
+     * attacks), on the client and on the server alike, and only an item change found there resets
+     * the attack strength ticker or swaps the attack attributes. So only the slot held at the end
+     * of a tick counts: a switch away and back inside one tick changes nothing.
+     */
+    private int tickEndSlot = -1;
+    private long tickEndSlotChangedTick = Long.MIN_VALUE / 2;
+    private long serverSlotChangedTick = Long.MIN_VALUE / 2;
+    private int slotPacketsSinceFlying;
     private boolean clientFlying;
 
     // ---- fall flying (elytra) as the client sees it ----
@@ -554,6 +567,18 @@ public final class PlayerData {
         history.push(tick, now, acked, x, y, z, yaw, pitch, (float) deltaYaw, (float) deltaPitch, flags,
                 swingsSinceFlying);
 
+        // Tick end for the held item (see tickEndSlot). The item type behind a slot is unknown
+        // here, so a changed slot counts as a changed item: the strength ticker restarts as if
+        // attacked next tick, which undercounts it (charged stays a lower bound). Slot packets
+        // across a possible idle tick may hide a tick end with another slot, so they count too.
+        if (heldSlot != tickEndSlot || slotPacketsSinceFlying > 0 && (gap || !positionChanged)) {
+            if (tickEndSlot != -1) {
+                tickEndSlotChangedTick = tick;
+                strengthResetTick = Math.max(strengthResetTick, tick);
+            }
+            tickEndSlot = heldSlot;
+        }
+        slotPacketsSinceFlying = 0;
         lastPacketHadRotation = c.rotationChanged;
         lastPacketHadPosition = positionChanged;
         attacksSinceFlying = 0;
@@ -567,6 +592,28 @@ public final class PlayerData {
             int mode = clientState.latest().gameMode();
             oreProbe.refresh(world, BlockTable.get(), tick, x, y, z, mode == 0 || mode == 2, blockSender);
         }
+    }
+
+    private int confirmsTeleports = -1;
+
+    /**
+     * Clients from 1.9 on confirm teleports themselves; for older ones behind a protocol translator
+     * the translator does, on its own schedule.
+     */
+    private boolean confirmsTeleports() {
+        if (confirmsTeleports < 0) {
+            boolean modern = true;
+            try {
+                if (user != null && user.getClientVersion() != null && user.getClientVersion().getProtocolVersion() > 0) {
+                    modern = user.getClientVersion().isNewerThanOrEquals(
+                            com.github.retrooper.packetevents.protocol.player.ClientVersion.V_1_9);
+                }
+            } catch (RuntimeException e) {
+                modern = true;
+            }
+            confirmsTeleports = modern ? 1 : 0;
+        }
+        return confirmsTeleports == 1;
     }
 
     /** Simulate water and lava (config), for clients with 1.21 fluid physics. */
@@ -645,7 +692,13 @@ public final class PlayerData {
         int certainHits = 0;
         int possibleHits = 0;
         boolean sprintHitUsed = false;
-        boolean stableItem = tick - slotChangedTick > 5;
+        // The item counts as stable when the slot held at every tick end of the last 5 ticks is
+        // the same and the server forced no slot change (attack attributes come from the main
+        // thread, a few ticks behind). Slot packets in between that return to the slot within the
+        // tick are vanilla-neutral: LiquidBounce's GrimKeepSprint disabler sends slot+1 and back
+        // before every hit to make anticheats think the ticker was reset.
+        boolean stableItem = tick - tickEndSlotChangedTick > 5 && tick - serverSlotChangedTick > 5
+                && heldSlot == tickEndSlot;
         double delay = 20.0 / Math.max(0.1, attackSpeed);
         for (int a = 0; a < attackCount; a++) {
             AttackRecord r = attacks[a];
@@ -662,7 +715,7 @@ public final class PlayerData {
                 sprintHitUsed = true;
                 possibleHits++;
                 boolean charged = (r.strengthTicks + 0.5) / delay > 0.9;
-                if (charged && stableItem) {
+                if (charged && stableItem && !r.slotDiffersFromTickEnd) {
                     certainHits++;
                 }
             }
@@ -951,6 +1004,7 @@ public final class PlayerData {
         r.sneaking = sneaking;
         r.sprinting = sprinting;
         r.strengthTicks = tick - strengthResetTick;
+        r.slotDiffersFromTickEnd = heldSlot != tickEndSlot;
         r.self = targetId == selfEntityId();
         strengthResetTick = tick;
         // Snapshot what the attacker's client could see *now*: vanilla attacks before it
@@ -1026,6 +1080,19 @@ public final class PlayerData {
             resolveGlide(acked);
             if ((pongCounter++ & 15) == 0) {
                 cachedRttMillis = transactions.medianRttMillis();
+            }
+            // Vanilla sends ACCEPT_TELEPORTATION from inside handleMovePlayer, before it can
+            // process any later packet, so a ping sent after the teleport cannot be answered first.
+            // Cancelling the confirm makes the server ignore every movement packet (others see the
+            // player frozen) while the client moves and attacks (Grim issue #2991).
+            if (pendingServerTeleports > 0 && !teleportSkipReported && acked > teleportSeq[teleportHead]
+                    && confirmsTeleports()) {
+                teleportSkipReported = true;
+                for (Check check : checks) {
+                    if (check.enabled()) {
+                        check.onTeleportSkipped(pendingServerTeleports);
+                    }
+                }
             }
             for (Check check : checks) {
                 if (check.enabled()) {
@@ -1180,6 +1247,7 @@ public final class PlayerData {
         if (pendingServerTeleports > 0) {
             confirmedRelative = teleportRelative[teleportHead];
             teleportHead = (teleportHead + 1) % teleportRelative.length;
+            teleportSkipReported = false;
             pendingServerTeleports--;
         }
         teleportConfirmed = true;
@@ -1365,6 +1433,7 @@ public final class PlayerData {
         lastClientSlot = slot;
         heldSlot = slot;
         slotChangedTick = tick;
+        slotPacketsSinceFlying++;
         if (useHandMain && slot != previous) {
             // Server and client both stop only a main-hand use on a slot change
             // (handleSetCarriedItem, LivingEntity.updatingUsingItem); an offhand use continues.
@@ -1496,6 +1565,13 @@ public final class PlayerData {
 
     /** Velocity for another entity passed through the encoder (knockback, explosions, ...). */
     public void onEntityVelocity(int entityId) {
+        if (entityId == vehicleId && vehicleId >= 0) {
+            for (Check check : checks) {
+                if (check.enabled()) {
+                    check.onVehicleVelocity();
+                }
+            }
+        }
         TrackedEntity e = entities.get(entityId);
         if (e != null) {
             // In flight for ~ackLag ticks, then the target flies for several more.
@@ -1513,6 +1589,7 @@ public final class PlayerData {
      */
     public void onServerTeleport(boolean relX, boolean relY, boolean relZ) {
         if (pendingServerTeleports < teleportRelative.length) {
+            teleportSeq[(teleportHead + pendingServerTeleports) % teleportRelative.length] = transactions.sentSeq();
             teleportRelative[(teleportHead + pendingServerTeleports) % teleportRelative.length] =
                     (relX ? 1 : 0) | (relY ? 2 : 0) | (relZ ? 4 : 0);
         }
@@ -1679,6 +1756,67 @@ public final class PlayerData {
                 check.onVehicleMove(vx, vy, vz, type);
             }
         }
+    }
+
+    /** START_RIDING_JUMP (ENTITY_ACTION) with the jump-bar power the client also applies. */
+    public void handleRidingJump(int power) {
+        for (Check check : checks) {
+            if (check.enabled()) {
+                check.onRidingJump(power);
+            }
+        }
+    }
+
+    // ---- the vehicle as the server sees it (main thread) ----
+    private volatile int bukkitVehicleId = -1;
+    private volatile double vehicleSaddledSpeed = -1.0;
+    private volatile double vehicleJumpStrength;
+    private volatile int vehicleJumpBoost;
+    private volatile double vehicleStepHeight = 1.0;
+    private volatile boolean vehicleGravityChanged;
+
+    /**
+     * Main thread: the player's vehicle and what bounds its movement. {@code saddledSpeed} is the
+     * largest movement speed the rider's client can give it ({@code getSaddledSpeed}), or negative
+     * for vehicles the client does not control as a ridden mob.
+     */
+    public void setVehicleState(int id, double saddledSpeed, double jumpStrength, int jumpBoost, double stepHeight,
+                                boolean gravityChanged) {
+        this.vehicleSaddledSpeed = saddledSpeed;
+        this.vehicleJumpStrength = jumpStrength;
+        this.vehicleJumpBoost = jumpBoost;
+        this.vehicleStepHeight = stepHeight;
+        this.vehicleGravityChanged = gravityChanged;
+        this.bukkitVehicleId = id;
+    }
+
+    /** The Bukkit-side state applies to the vehicle the client rides now. */
+    public boolean vehicleStateKnown() {
+        return bukkitVehicleId >= 0 && bukkitVehicleId == vehicleId;
+    }
+
+    public double vehicleSaddledSpeed() {
+        return vehicleSaddledSpeed;
+    }
+
+    public double vehicleJumpStrength() {
+        return vehicleJumpStrength;
+    }
+
+    public int vehicleJumpBoost() {
+        return vehicleJumpBoost;
+    }
+
+    public double vehicleStepHeight() {
+        return vehicleStepHeight;
+    }
+
+    public boolean vehicleGravityChanged() {
+        return vehicleGravityChanged;
+    }
+
+    public int vehicleId() {
+        return vehicleId;
     }
 
     /** The server moved the player's vehicle. */
@@ -1866,6 +2004,7 @@ public final class PlayerData {
     public void onServerHeldSlot(int slot) {
         heldSlot = slot;
         slotChangedTick = tick;
+        serverSlotChangedTick = tick;
         // The client sets its selected slot and, on its next tick, sends it back.
         serverSlotEcho = slot;
     }
@@ -2018,6 +2157,14 @@ public final class PlayerData {
 
     public boolean isExempt() {
         return exempt;
+    }
+
+    /**
+     * Exempt from vehicle checks: riding itself exempts the player's own movement checks
+     * ("vehicle"), but the vehicle's movement is what the vehicle checks judge.
+     */
+    public boolean isExemptForVehicle() {
+        return exempt && !"vehicle".equals(exemptReason);
     }
 
     public boolean isExemptMovement() {

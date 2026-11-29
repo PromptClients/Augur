@@ -78,7 +78,10 @@ public final class Velocity extends Check {
         pCount--;
     }
 
-    /** The engine saw a stuck-in-block multiplier or fall flying this tick (outside the fit's model). */
+    /**
+     * The engine saw a stuck-in-block multiplier, fall flying or fluid physics this tick (outside
+     * the fit's land-only model; the engine simulates those ticks itself, knockback included).
+     */
     private boolean modelledElsewhere;
 
     /**
@@ -90,7 +93,7 @@ public final class Velocity extends Check {
 
     @Override
     public void onPrediction(dev.augur.sim.PredictionResult r, FlyingContext c) {
-        modelledElsewhere = r.stuck || r.glide;
+        modelledElsewhere = r.stuck || r.glide || r.fluid;
         engineExplained = r.predicted && r.velocityUsed >= 0 && r.offset <= r.threshold
                 && r.relaxation == dev.augur.sim.PredictionResult.Relaxation.NONE;
     }

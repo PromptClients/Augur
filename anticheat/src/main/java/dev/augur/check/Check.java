@@ -141,6 +141,13 @@ public abstract class Check {
     public void onTeleportConfirm(boolean expected) {
     }
 
+    /**
+     * The client answered a ping sent after a server teleport it has not confirmed yet, so it
+     * processed the teleport without confirming it ({@code pending} teleports are unconfirmed).
+     */
+    public void onTeleportSkipped(int pending) {
+    }
+
     /** The server popped one of this player's totems (EntityStatus 35), tagged with transaction sequence. */
     public void onTotemPop(long seq) {
     }
@@ -166,6 +173,14 @@ public abstract class Check {
 
     /** The server moved the player's vehicle (correction / teleport). */
     public void onVehicleTeleport() {
+    }
+
+    /** START_RIDING_JUMP with the client's jump-bar power (0-100). */
+    public void onRidingJump(int power) {
+    }
+
+    /** The server sent a velocity for the player's vehicle (knockback on the mount). */
+    public void onVehicleVelocity() {
     }
 
     /** Inbound PLAY packets counted over the last ~second. */

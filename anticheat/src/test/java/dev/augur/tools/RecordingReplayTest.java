@@ -107,7 +107,23 @@ class RecordingReplayTest {
     /** Replays one recording into a fresh PlayerData with the default configuration. */
     static Replay replay(Path f) throws IOException {
         Sink sink = new Sink();
-        PlayerData d = new PlayerData(UUID.randomUUID(), "recorded", null, AugurConfig.defaults(), sink);
+        Replay r = replay(f, AugurConfig.defaults(), sink, 0.0, 0.0);
+        return r;
+    }
+
+    /**
+     * Replays one recording with the given configuration into {@code sink}. With
+     * {@code rotationGrid > 0} rotations are cut to that grid the way ReplayMod writes them
+     * ({@code (byte)(int)(angle * 256 / 360)}), with {@code positionGrid > 0} other players'
+     * positions are rounded to it: that turns a full-precision recording into what a replay of
+     * the same session would hold, for comparing the two.
+     */
+    static Replay replay(Path f, AugurConfig config, AlertSink sinkIn, double rotationGrid, double positionGrid)
+            throws IOException {
+        Sink sink = sinkIn instanceof Sink s ? s : null;
+        Map<String, Integer> flagsOut = sink != null ? sink.flags : new TreeMap<>();
+        PlayerData d = new PlayerData(UUID.randomUUID(), "recorded", null, config, sinkIn);
+        Map<Integer, double[]> sentPos = new java.util.HashMap<>();
         String player = "?";
         String label = "";
         int moves = 0;
@@ -153,6 +169,10 @@ class RecordingReplayTest {
                         if (rot) {
                             yaw = Float.parseFloat(c[7]);
                             pitch = Float.parseFloat(c[8]);
+                            if (rotationGrid > 0.0) {
+                                yaw = quantize(yaw, rotationGrid);
+                                pitch = quantize(pitch, rotationGrid);
+                            }
                         }
                         d.handleFlying(pos, pos ? Double.parseDouble(c[3]) : 0.0, pos ? Double.parseDouble(c[4]) : 0.0,
                                 pos ? Double.parseDouble(c[5]) : 0.0, rot, rot ? yaw : 0.0F, rot ? pitch : 0.0F,
@@ -195,20 +215,36 @@ class RecordingReplayTest {
                     case "N" -> {
                         int id = Integer.parseInt(c[2]);
                         d.onEntitySpawn(id);
-                        TrackedEntity e = d.entities.spawnPlayer(id, Double.parseDouble(c[3]), Double.parseDouble(c[4]),
-                                Double.parseDouble(c[5]));
+                        double[] p0 = {Double.parseDouble(c[3]), Double.parseDouble(c[4]), Double.parseDouble(c[5])};
+                        double[] q0 = grid(p0, positionGrid);
+                        sentPos.put(id, new double[] {p0[0], p0[1], p0[2], q0[0], q0[1], q0[2]});
+                        TrackedEntity e = d.entities.spawnPlayer(id, q0[0], q0[1], q0[2]);
                         e.spawnSeq = d.transactions.sentSeq();
                     }
                     case "M" -> {
-                        TrackedEntity e = d.entities.get(Integer.parseInt(c[2]));
-                        if (e != null) {
-                            e.relativeMove(Double.parseDouble(c[3]), Double.parseDouble(c[4]), Double.parseDouble(c[5]));
+                        int id = Integer.parseInt(c[2]);
+                        TrackedEntity e = d.entities.get(id);
+                        double[] sp = sentPos.get(id);
+                        if (e != null && sp != null) {
+                            // Track the exact position and send the change of its rounded value.
+                            sp[0] += Double.parseDouble(c[3]);
+                            sp[1] += Double.parseDouble(c[4]);
+                            sp[2] += Double.parseDouble(c[5]);
+                            double[] q = grid(sp, positionGrid);
+                            e.relativeMove(q[0] - sp[3], q[1] - sp[4], q[2] - sp[5]);
+                            sp[3] = q[0];
+                            sp[4] = q[1];
+                            sp[5] = q[2];
                         }
                     }
                     case "X" -> {
-                        TrackedEntity e = d.entities.get(Integer.parseInt(c[2]));
+                        int id = Integer.parseInt(c[2]);
+                        TrackedEntity e = d.entities.get(id);
                         if (e != null) {
-                            e.setPosition(Double.parseDouble(c[3]), Double.parseDouble(c[4]), Double.parseDouble(c[5]));
+                            double[] p0 = {Double.parseDouble(c[3]), Double.parseDouble(c[4]), Double.parseDouble(c[5])};
+                            double[] q0 = grid(p0, positionGrid);
+                            sentPos.put(id, new double[] {p0[0], p0[1], p0[2], q0[0], q0[1], q0[2]});
+                            e.setPosition(q0[0], q0[1], q0[2]);
                         }
                     }
                     case "D" -> {
@@ -216,6 +252,7 @@ class RecordingReplayTest {
                         d.entities.remove(id);
                         d.onEntityDestroy(id);
                     }
+                    case "K" -> d.onEntityVelocity(Integer.parseInt(c[2]));
                     case "V" -> d.onSelfVelocity(Double.parseDouble(c[2]), Double.parseDouble(c[3]), Double.parseDouble(c[4]));
                     case "Q" -> {
                         teleports++;
@@ -230,13 +267,25 @@ class RecordingReplayTest {
             }
         }
         List<String> movement = new ArrayList<>();
-        sink.flags.keySet().forEach(k -> {
+        flagsOut.keySet().forEach(k -> {
             // Without the world every tick is unloaded terrain; drop what can only come from that.
             if (k.startsWith("Simulation/") || k.startsWith("GroundSpoof/")) {
                 movement.add(k);
             }
         });
-        movement.forEach(sink.flags::remove);
-        return new Replay(player, label, lastT / 1000.0, moves, attacks, sink.flags);
+        movement.forEach(flagsOut::remove);
+        return new Replay(player, label, lastT / 1000.0, moves, attacks, flagsOut);
+    }
+
+    /** ReplayMod's byte angle: {@code (byte)(int)(angle * 256 / 360)} for the 1.40625 grid. */
+    static float quantize(float angle, double grid) {
+        return (float) ((int) (angle / grid) * grid);
+    }
+
+    private static double[] grid(double[] p, double g) {
+        if (g <= 0.0) {
+            return p.clone();
+        }
+        return new double[] {Math.round(p[0] / g) * g, Math.round(p[1] / g) * g, Math.round(p[2] / g) * g};
     }
 }
