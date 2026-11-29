@@ -310,6 +310,20 @@ identifies a player is committed.
 inputs. NetVision and KaelusAI's Shard publish code only (Shard sends data to its own cloud);
 LumoAiDetector's releases are plugin jars.
 
+## Round 9: hotbar-key timing in real PvP (Augur 0.9.0)
+
+The [markov-ai/gaming-500-hours](https://huggingface.co/datasets/markov-ai/gaming-500-hours)
+dataset (Hugging Face, CC BY-NC 4.0) records raw OS input events (key and button down/up, scroll,
+cursor) at about 17 ms resolution next to gameplay video; its 75 Minecraft sessions (41.3 h) include
+about twenty PvP sessions on Lunar Client 1.21.11 practice servers. It has no packets, rotations or
+targets, but it is the first public source of real players' *hotbar-key* timing in PvP.
+`test-harness/human-data/markov_timing.py` reads the event files of the 34 sessions that mention PvP
+or combat (downloaded to `human-data/markov/`, never committed): a hotbar key lands within 50 ms
+before a left click 19% of the time (n 329), a swap-hit-swap round trip never took less than 63 ms
+(n 100, 6% under 100 ms), a hit-swap-hit never less than 134 ms (n 87). A Monte Carlo over the tick
+phase of the 74 recorded swap-hit-swap sequences put the old AttributeSwap/RoundTrip rule at 2.3% of
+a human swapper's swaps, which made it a rate test ([mace-pvp.md](mace-pvp.md)).
+
 ## What is still uncalibrated
 
 These checks have only seen bots and need real PvP players (enable `telemetry.enabled: true`):

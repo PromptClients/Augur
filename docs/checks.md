@@ -1,6 +1,6 @@
 # Checks
 
-Augur 0.8.0 registers 80 checks per player (two experimental and off by default: Aim/Reaction, Input/MoveFix). Thresholds live in `anticheat/src/main/resources/config.yml`. Each check states the vanilla behaviour it relies on in its Javadoc.
+Augur 0.9.0 registers 81 checks per player (two experimental and off by default: Aim/Reaction, Input/MoveFix), and a mitigation layer (Guard, below) that refuses single impossible packets. Thresholds live in `anticheat/src/main/resources/config.yml`. Each check states the vanilla behaviour it relies on in its Javadoc.
 
 **Movement (prediction engine)**
 
@@ -41,8 +41,8 @@ Augur 0.8.0 registers 80 checks per player (two experimental and off by default:
 | NoSwing/Attack | An attack not followed by its arm swing in the same tick. |
 | SprintReset/Order | Inside one tick vanilla sends every action from `handleKeybinds` before the single sprint and shift updates of `sendPosition`. A sprint toggle followed by an attack, two sprint toggles, or sneak before sprint in one tick is a packet W-tap / SuperKnockback module. |
 | AutoBlock/Release, /Shield | Vanilla discards attack clicks while an item is in use and in the tick the use key is released. Attacking in the same tick as RELEASE_USE_ITEM, or while the server (in stream order) has the shield raised, is AutoBlock. Shield cooldown ends and recent inventory changes are excluded. |
-| AttributeSwap/RoundTrip | Hotbar swap into the attack tick and back within a tick (mace attribute swap, auto shield-breaker). |
-| HotbarMacro/Interact | The same round trip around placements or item use (AutoAnchor, place macros). |
+| AttributeSwap/RoundTrip | Hotbar swap into the attack tick and back within a tick (mace attribute swap, auto shield-breaker). *Rate test since 0.9.0:* 7 of the last 10 swap-ins on the attack tick must go straight back. Recorded players (Lunar Client 1.21.11 PvP) swap in on the click's tick 18% of the time and back within a tick after 13% of those, so the old per-event rule flagged ~2.3% of a legit attribute swapper's swaps ([research/mace-pvp.md](research/mace-pvp.md)). |
+| HotbarMacro/Interact | The same round trip around placements or item use (AutoAnchor, place macros, wind-charge and elytra-swap macros), same rate test. |
 | AutoCrystal/Timing | End crystals broken within ≤1 tick of becoming visible (and at most 3 pings answered since the spawn, since 0.8.0), 10 of 12 times, with almost no miss-swings. |
 | AutoCrystal/Exact *(0.8.0)* | The rotation of a crystal attack points exactly (within 0.02 degrees) at the crystal's base, centre or top, the way a crystal aura computes it (Meteor: the yaw to the crystal and the pitch to its feet). The server knows those points to float precision because crystals never move. A hand lands that close to one given point with a probability of about 1e-6 per point; over the 36 combinations tried (points, eye positions, eye heights, rotations around the attack) about 4e-5 per attack, so three exact attacks among the last 20 are ~7e-11 for a human. Auras that round their rotation to the mouse grid miss by half a grid step and are left to the other checks. |
 | UseRotation/Mismatch, /Snap | USE_ITEM carries the client's rotation in 1.21 and must equal the tick's rotation (silent AutoPot). Pitch snaps into an item use and straight back. |
@@ -73,6 +73,21 @@ bounds the probability of ever alerting by alpha (10^-6). No calibration data en
 | BadPackets/Teleport | A TELEPORT_CONFIRM with no teleport pending, or *(0.7.0)* a teleport the client processed without confirming it: vanilla confirms inside `handleMovePlayer`, before any later packet, so answering a ping sent after the teleport while it is unconfirmed is a cancelled confirm (the server then ignores the player's movement while the client walks on and hits within the 6-block allowance of the frozen spot; Grim issue #2991). No threshold. |
 | BadPackets/* | Pitch > 90°; non-finite or out-of-world positions; > 10-block single moves; duplicate rotation, slot, sprint or sneak packets (vanilla only sends changes); out-of-range slots; flight claims without permission; unknown or out-of-order transaction answers; self-hits; packet floods (> 600 packets/s, disconnect above 2500/s). |
 | PacketOrder/Post | A tick-bound action (attack, use, place, dig, slot, sprint) sent after the tick's movement packet and before the next ping answer. Gated on movement on both sides, to exclude idle ticks. |
+| ActionOrder/Tick *(0.9.0)* | Orders `handleInputEvents` cannot produce inside one tick: hotbar keys are applied before any attack, the attack clicks run before the use clicks, the slot is only synced right before an attack, use or dig-progress packet, offhand swap and drop come first, the release and the clicks are separate branches, and the crosshair is picked once (one entity *or* one block). Flags a slot change between two attacks (instant stun slam), after an attack with no held use following it (silent breach swap), between two uses (instant pearl catch) or after a use (wind-charge and elytra macros); an attack after a use or abort; an entity and a block action in one tick (crystal auras breaking and placing together); a swap or drop after an action; a release with a use, or after an attack. Speed of the hand does not matter. Only segments proven to hold one tick, native 1.21 clients only. |
+
+**Guard: mitigation** *(0.9.0)*
+
+Checks only score evidence. A guard refuses one packet the moment it is provably impossible, before
+the server processes it, and logs a `"event":"guard"` line. All on by default; each can be turned off
+in the `guard:` section of `config.yml`.
+
+| guard | refuses |
+|---|---|
+| move | Attacks in the tick of a movement the prediction engine could not explain by at least `move-offset` (1 block), or the tick after it, and after a >10-block single move. Mace fall-distance spoofing (Wurst MaceDMG, LiquidBounce MaceKill, Meteor Criticals' smash option) sends a fake fall of more than 1.5 blocks just before the hit, so the smash never lands. The largest unexplained moves of legit players were 0.40 blocks (bots) and 0.51 (a real client in crystal explosions). |
+| reach | Attacks, and right-clicks on entities, whose closest point on every hitbox the client could have rendered is farther than the player's entity reach + `reach-margin` (0.3) from every eye position it could have used (standing, sneaking, crawling; along the last move). A ray cannot hit closer than the closest point. Projectiles the client moves itself (wind charges, fireballs) are not judged. |
+| entity | Attacks and interactions on entities the client cannot know (never sent, or spawned after the last ping it answered): crystal-aura ID prediction gets no head start. |
+| break | A block finished at least `break-faster` (10%) faster than FastBreak/Ticks' exact swing count allows. The dig's sequence is acknowledged to the client, which undoes its predicted break. |
+| clicks | Attacks beyond `max-attacks-per-second` (30) in any one-second window. |
 
 **World interaction and inventory**
 

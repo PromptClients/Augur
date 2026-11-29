@@ -7,7 +7,68 @@ counts as caught when one of the profile's expected checks alerts. A legit sessi
 subjects plus every opponent) fails on *any* alert. In 0.3.0 and 0.4.0 that gives 114 cheat
 sessions and 192 legit sessions per run (38 cheat and 13 legit profiles); 0.5.0 adds three water
 profiles (120 and 204), 0.6.0 four more (132 and 216), 0.7.0 five more (141 and 237), 0.8.0 four
-cheat profiles (153 and 249).
+cheat profiles (153 and 249), 0.9.0 seven cheat profiles and one legit (174 and 276).
+
+## 0.9.0 (2026-11-29)
+
+### Bot harness
+
+75 gated profiles (eight new: `legit_mace` and the cheats `mace_spoof`, `stunslam`, `stunslam_post`,
+`breachswap_silent`, `pearlcatch`, `windcharge_macro`, `elytraswap`), so 174 cheat sessions and 276
+legit sessions per run. Default configuration, phases in two batches. Since 0.9.0 a legit session
+also fails if a guard refused one of its packets.
+
+| seed | cheat sessions caught | within 30 s | time to flag | legit sessions with an alert | legit sessions with a refused packet |
+|---|---|---|---|---|---|
+| 1337 | **174/174** | 170/174 | mean 7.4 s, max 49.4 s | **0/276** (61 sub-threshold violations) | 3/276 (fixed, see below) |
+| 9001 | **174/174** | 171/174 | mean 7.0 s, max 40.8 s | 3/276 (60 sub-threshold violations) | 2/276 (fixed) |
+| 9001, confirmation (16 profiles incl. every one above, final build) | **33/33** | 33/33 | mean 6.1 s, max 23.1 s | **0/63** | **0/63** |
+
+**The refused packets.** These full runs used a first `move-offset` of 0.02 blocks: the move guard
+refused a hit after *any* Simulation flag, and five legit bot sessions had one of their single weak
+engine flags (0.04-0.40 blocks, which Simulation itself never alerts on alone) right before a hit.
+Real vanilla clients peaked at 0.51 blocks (crystal explosions). A fake smash needs a fake fall of
+more than 1.5 blocks, so the final threshold is 1.0: every legit refusal of both runs had an offset
+at or below 0.40 and would not happen, while Wurst MaceDMG's 22.4-block fakes and Meteor's
+1.5-block spoofs are still refused (108 and 58 hits in the real-client runs). The confirmation run
+with the final build ([scorecard](../test-harness/results/scorecard-confirm-guard-9001.txt)) had no
+legit refusals; the guard refused 355 of `mace_spoof`'s hits.
+
+**The alerts on seed 9001** are the bot-side desync class of earlier rounds at 200 ms with more
+bots per batch: `ltimed_200` and `opp_tglide_200` Simulation/Offset (a sprinting speed offset of
+0.12 and a ground mismatch of 0.30), and `lcrowd_200` one Reach/A violation of 3.16 blocks in the
+crowd arena (weight 2, alert line 2). The legit sub-threshold violations are at the 0.8.0 level
+(Simulation 47-48 per run against 37-41). None of them was in the confirmation run.
+
+**Slow sessions**: `aimassist` 39-49 s (AutoClicker's stationarity requirement, by design) and one
+`tickbase_200` at 33.2 s on seed 1337.
+
+| new profile | first alert | time (both seeds) |
+|---|---|---|
+| `mace_spoof` | Simulation/Offset, BadPackets/Position | 0.41-5.6 s |
+| `stunslam` | ActionOrder/Tick (attack-slot-attack) | 0.67-3.2 s |
+| `stunslam_post` | PacketOrder/Post, ActionOrder/Tick | 0.81-8.1 s |
+| `breachswap_silent` | ActionOrder/Tick (attack-then-slot) | 0.56-3.3 s |
+| `pearlcatch` | ActionOrder/Tick (use-slot-use) | 8.2-13.4 s |
+| `windcharge_macro` | UseRotation/Mismatch, ActionOrder/Tick | 8.1-11.6 s |
+| `elytraswap` | ActionOrder/Tick (use-then-slot) | 8.8-16.7 s |
+| `legit_mace` | clean on both seeds and all phases, no refused packet | |
+
+### Real clients
+
+Final runs with 0.9.0: **0 of 22 legit vanilla clients alerted, none had an ActionOrder violation
+or a refused packet** (duels, crystal PvP, mace PvP with about 20 wind-charge jumps each, wanderers,
+a crowd, replays, the legit opponents of every module). Wurst MaceDMG caught 14-16 s after it was
+switched on, Meteor Criticals' smash option 2.7-18.5 s, both with their smashes refused;
+ThunderHack AutoCrystal caught on its first crystal, with ActionOrder/Tick (break and place in one
+tick) 1.3 s later, the first real client that check caught; ThunderHack AutoTotem 31.3 s. Meteor's
+CrystalAura and AnchorAura never placed in 240 s against opponents at 80% resistance (as in round
+8). See [research/real-clients.md](research/real-clients.md#round-9-mace-pvp-the-tick-order-and-the-guards).
+
+### Performance
+
+`PacketCostBench` (a walking, fighting client through the full check set, idle machine): a ping
+answer 2.61 -> 1.95 us, a movement packet 3.04 -> 2.85 us, an attack 0.58 us, a swing 0.40 us.
 
 ## 0.8.0 (2026-11-29)
 

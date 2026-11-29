@@ -383,6 +383,43 @@ itself, its opponents too.
 including ClickCrystals loaded with nothing on, two duellists, two wanderers and the two clients
 of `--scenario crystal`), each through dozens of Probe/Totem rounds.
 
+## Round 9: mace PvP, the tick order, and the guards
+
+**Mace PvP by hand.** `--scenario mace` (two clients, the driver's `mace` mode: dropped above each
+other in turn every 6 s, mace key a few ticks into the fall, smashes with Wind Burst, manual
+attribute swaps at recorded players' timing, a wind-charge jump every 8-15 s with the mouse turned
+down by hand: about 20 jumps per client per run). The first run had one legit alert: Reach/A at
+3.26 blocks on a **wind charge** the client had punched (vanilla lets players deflect wind charges
+and fireballs). The client moves projectiles itself from their velocity, so where it drew the wind
+charge is not Augur's interpolated view of it; projectiles are no longer judged by the attack
+geometry checks or the reach guard (`MacePvpTest.punchingAWindChargeIsNotReach`).
+
+**ActionOrder and the guards on vanilla clients.** Both depend on the exact order of a vanilla tick,
+so the final runs put every kind of legit play on them. No legit client had an ActionOrder violation
+or a refused packet:
+
+| run (300 s) | clients | legit alerts | ActionOrder violations | guard refusals |
+|---|---|---|---|---|
+| duel, crystal PvP, mace PvP | 6 | 0 | 0 | 0 |
+| wander, crowd | 6 | 0 | 0 | 0 |
+| 2 replays of recorded players, 2 legit mace opponents | 4 | 0 | 0 | 0 |
+| legit crystal opponents of Meteor's and ThunderHack's auras (240 s) | 6 | 0 | 0 | 0 |
+
+**Real modules** (times from the module's activation; thirdparty specs `mace-clients.json`,
+`thunderhack-crystal.json` behind `--netjail`, `meteor-crystal.json`):
+
+| client and module | first alert | checks that alerted | refused by the guards |
+|---|---|---|---|
+| Wurst 7.51.2 MaceDMG | 14.1-16.3 s (its first mace hit after a drop) | BadPackets/Position, Simulation/Offset, GroundSpoof/NoGround, Timer/Clock | 108-125 hits (move) |
+| Meteor 0.5.8 Criticals, smash-attack option | 2.7-18.5 s | Simulation/Offset, Timer/Clock, GroundSpoof/NoGround | 115-193 hits (move) |
+| ThunderHack AutoCrystal (default) | 33.5 s (its first crystal) | Place/Reach, Place/Exact, Place/Rotation, then **ActionOrder/Tick** (entity-and-block: the crystal broken and the next one placed in the same tick) 1.3 s later, Hitbox/Aim, MultiAura/Targets | 41 hits (reach), 7 (move) |
+| ThunderHack AutoCrystal, Rotate GRIM | 6.9 s | Place/Rotation, Place/Reach, Simulation/Offset, Hitbox/Aim, Reach/A (ActionOrder 3 times below the line) | 12 (reach), 24 (move) |
+| ThunderHack AutoTotem | 31.3 s | AutoTotem/Reaction, Inventory/Instant | |
+| Meteor CrystalAura (two configurations), AnchorAura | not in 240 s | they never placed: with the opponents at 80% resistance Meteor's damage calculation held fire (round 8 saw the first crystal after 146-184 s) | |
+
+The network jail again refused ThunderHack's calls to its telemetry API (`api.thunderhack.net`) and
+to GitHub.
+
 ## Limits
 
 - The legit real clients are driven by a model (the `fight` and `wander` modes) or by recorded

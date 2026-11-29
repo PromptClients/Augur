@@ -77,6 +77,24 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 threshold ("inside the prediction's envelope"): Simulation/Drift, H (`tolerance_speed` 2.2-2.6 s,
 `tolerance_glide` 7.6-11.4 s).
 
+**Round 9 additions** (0.9.0, mace PvP; [research/mace-pvp.md](research/mace-pvp.md)). "Refused"
+means the Guard layer stops the effect of the packets as well as the checks flagging them.
+
+| category | module | how Augur sees it | status |
+|---|---|---|---|
+| Mace | Fall-height spoofing for smashes (Wurst MaceDMG, LiquidBounce MaceKill, Meteor Criticals' smash-attack option) | Simulation/Offset, BadPackets/Position, GroundSpoof/NoGround, Timer/Clock; **Guard move refuses the hit** | H (`mace_spoof` 0.4-1.4 s), R (MaceDMG), M (Criticals 2.7 s) |
+| | Instant ("0-tick") auto stun slam: axe hit, swap, mace hit in one tick | ActionOrder/Tick (attack-slot-attack), BadPackets/SlotBurst | H (`stunslam` 0.5-3.9 s) |
+| | Auto stun slam from END_CLIENT_TICK (BetterMaceSwap pattern) | PacketOrder/Post, ActionOrder/Tick, AttributeSwap/RoundTrip | H (`stunslam_post` 0.9-3.5 s) |
+| | Silent breach / attribute swap (swap, hit, swap back in one tick) | ActionOrder/Tick (attack-then-slot), AttributeSwap/RoundTrip (rate) | H (`breachswap_silent` 0.6-0.8 s) |
+| | Manual attribute swap (hotbar key in the click's tick) | legitimate; no check (recorded players do it 18% of the time) | – (by design) |
+| | Instant pearl catch (pearl, swap, wind charge in one tick) | ActionOrder/Tick (use-slot-use), HotbarMacro/Interact, BadPackets/SlotBurst | H (`pearlcatch` 9-11 s) |
+| | Wind-charge macro with a silent pitch | UseRotation/Mismatch, ActionOrder/Tick, HotbarMacro/Interact | H (`windcharge_macro` 11 s) |
+| | Elytra / chestplate swapper (equip by right-click, swap back) | ActionOrder/Tick, HotbarMacro/Interact | H (`elytraswap` 9 s) |
+| | Smash assist / auto mace (aim and click while falling) | the aim checks, TriggerBot/Latency, Probe/Aim | U (no dedicated bot) |
+| | Same-tick stun slam with a 1-tick gap, swap back after 2+ ticks | AttributeSwap/RoundTrip only if it goes back within a tick | – (looks like a fast hand; see limitations) |
+| Crystal | Break and place in the same tick | ActionOrder/Tick (entity-and-block, use-then-attack) | U |
+| Combat | Entity interactions beyond reach (entity aura, auto-mount) | Guard reach refuses them | U |
+
 **Round 7 additions** (0.7.0):
 
 | category | module | how Augur sees it | status |

@@ -3,6 +3,59 @@
 How Augur got built, round by round: what was tried, what broke, and what the numbers said. The
 [changelog](../CHANGELOG.md) lists the changes; this file explains them.
 
+## Round 9: 2026-11-29, mace PvP automation and mitigation (v0.9.0)
+
+**Goal.** Keep expanding and optimizing: research anticheats, bypasses and clients with the research
+servers, find PvP data nobody has looked at yet, and cover mace PvP (auto mace and smash assist,
+breach swap, stun slam, wind-charge and pearl macros, elytra swappers). Take ideas from Intave's
+public check list (its "limiters" among them) under Augur's own names.
+
+**Where the mace cheats are.** Not in the big clients: in about a dozen small open-source Fabric
+mods (BetterMaceSwap alone has 73,000 downloads), almost all for 1.21.11 and 26.x. Their source shows
+two packet patterns: everything inside the attack event (an axe hit, a slot change and a mace hit in
+the same tick) or everything from `END_CLIENT_TICK`, after the tick's movement packet. The fake-fall
+"MaceKill" family (Wurst MaceDMG, LiquidBounce MaceKill, Meteor's mace Criticals) moves the player up
+and back down in packets right before the hit.
+
+**The vanilla tick is the check.** Decompiling `MinecraftClient.handleInputEvents` gave a strict
+order: hotbar keys before attacks, attacks before uses, the slot synced only right before an
+action's packet, one crosshair target per tick. A hand, however fast, cannot make the client send
+`ATTACK, SLOT, ATTACK` inside a tick. **ActionOrder/Tick** turns that into ten rules with no
+threshold, judged only where the engine proves a single tick. It caught every same-tick mace macro
+bot within 11 s, and the real vanilla clients (duel, crystal and mace PvP, wander, crowd, replays)
+never tripped it.
+
+**Data that changed a check.** The markov-ai gaming dataset on Hugging Face has raw keyboard and
+mouse events from Lunar Client 1.21.11 PvP practice. It showed that humans press the hotbar key in
+the click's own tick 19% of the time, so manual attribute swapping is normal and the swap-in alone is
+no evidence, and that the old AttributeSwap rule (swap in on the hit, back within a tick, alert at
+three) would flag about 2.3% of a fast swapper's swaps. It is now a rate test.
+
+**Mitigation.** Augur only alerted until now. The **Guard** layer refuses single impossible packets
+before the server sees them: a hit right after an unexplained move (every fake-fall smash), a hit or
+right-click beyond any possible reach, an attack on an entity the client cannot know, a block broken
+too early (the client's prediction is undone through its sequence number), more than 30 attacks a
+second. Real Wurst MaceDMG and Meteor Criticals were caught and their smashes refused; no legit bot
+or real client ever had a packet refused.
+
+**What broke.** Mineflayer removes the blocks listed in every explosion packet, also for wind
+charges, which vanilla never lets break blocks: bots fell through ground that still existed, and
+Simulation flagged their legit opponents. And a real client punched a wind charge (vanilla lets you
+deflect them): the client moves projectiles itself, so the hit looked like 3.26 blocks of reach.
+
+**Optimization.** A per-packet benchmark and a JFR profile pointed at Timer/Clock's window scan on
+every ping answer and chunk-map lookups during collision gathering; ping answers got 25% cheaper.
+
+**The guard's first threshold was wrong.** The full runs refused hits of five legit bots: the
+move guard reacted to *any* Simulation flag, and single weak engine flags (0.04-0.40 blocks, never
+an alert on their own) sometimes come right before a hit. A fake smash needs more than 1.5 blocks
+of fake fall, so the threshold is 1 block now; the confirmation run had no legit refusal.
+
+**Numbers.** 174/174 cheat sessions caught on both seeds, legit alerts 0/276 and 3/276 (the 200 ms
+bot desync class), 0/63 in the confirmation run with the final build. Real clients: 0 of 22 legit
+alerted, the two real mace-spoof modules caught and refused, ThunderHack AutoCrystal caught by the
+new tick-order check.
+
 ## Round 8: 2026-11-29, crystal PvP automation (v0.8.0)
 
 **Goal.** Keep improving with the research servers, run new clients in the network jail, find more

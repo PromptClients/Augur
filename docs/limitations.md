@@ -164,5 +164,20 @@
   ray-traced by Reach. The plugin supports Paper 1.21.1 /
   protocol 767 only; 1.21.2+ adds `CLIENT_TICK_END`, which would remove the idle-tick
   uncertainty.
+- **Mace automation that looks like a fast hand (0.9.0).** A stun slam spread over two ticks, a
+  breach swap that goes back two or more ticks after the hit, and a one-way swap to the mace on the
+  click's tick are all within reach of a human hand (recorded players press the hotbar key in the
+  click's tick 18% of the time), so nothing flags them; only same-tick orders (ActionOrder/Tick),
+  post-tick packets (PacketOrder/Post) and consistent one-tick round trips (AttributeSwap's rate
+  test) are evidence. Smash assists that aim and click for the player are left to the aim checks.
+  Almost all mace mods target 1.21.11 and 26.x, which Augur does not support, so they were studied
+  and reproduced as bots, not run.
+- **Guards refuse, they do not set back (0.9.0).** A refused attack, break or interaction is simply
+  not processed; there are no movement setbacks. The move guard trusts the prediction engine: an
+  engine error of a block or more right before a hit would cost that player the hit (the largest
+  legit errors seen were 0.40 blocks on bots and 0.51 on real clients). The reach guard keeps a 0.3-block margin and
+  never judges projectiles the client moves itself.
+- **Attribute swaps on Paper's `update-equipment-on-player-actions`.** When that Paper option is on,
+  attribute swapping has no effect; the checks are unchanged either way.
 - **Earlier results**: before 0.2.0 the harness built arenas before bots arrived, so only the
   first arena had obstacles; the 0.1.0 scorecards mostly covered flat ground.

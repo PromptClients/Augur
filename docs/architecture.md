@@ -197,3 +197,16 @@ sub-threshold residuals) and **Input/MoveFix** (the recovered keys against the s
 rotation).
 
 See also: [checks](checks.md), [harness](harness.md), [limitations](limitations.md).
+
+## Guard (since 0.9.0)
+
+Checks score evidence and alert; they never change what the server does. The Guard layer
+(`dev.augur.guard.Guard`, one instance per player) is the exception: while a packet is being
+handled on the netty thread, a check or `PlayerData` may *request* that this one packet be refused
+(an attack after a fake fall, beyond any possible reach or on an entity the client cannot know, a
+block break finished too early, an attack over the click cap). `PacketHandler.applyGuard` then
+cancels the PacketEvents event before the server sees the packet; for a refused dig STOP it also
+acknowledges the dig's sequence to the client, which undoes the client's predicted break. The
+verdict is cleared at the start of every inbound packet, so a request made outside packet handling
+(a main-thread relay) can never refuse the next packet. Each refusal is written to the alert file
+as a `"event":"guard"` line; the harness counts a legit session with any refusal as failed.

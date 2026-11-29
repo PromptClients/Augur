@@ -64,12 +64,30 @@ Flags: `--duration 60`, `--latencies 50,120,200`, `--profiles legit,speed,...`, 
 
 ## Profiles
 
-67 profiles run in the default gate: 38 from rounds 1-2, 13 of the 14 added in round 3, 3 added
-in round 5, 4 in round 6, 5 in round 7 and 4 in round 8. `clicker_lognormal` and `jumpreset` only run on request
+75 profiles run in the default gate: 38 from rounds 1-2, 13 of the 14 added in round 3, 3 added
+in round 5, 4 in round 6, 5 in round 7, 4 in round 8 and 8 in round 9. `clicker_lognormal` and `jumpreset` only run on request
 (`--profiles`): Augur does not separate them reliably. `legit_miner` and `xray` are *probe
 sessions*: the randomized probes collect evidence over minutes, so they run on their own with a
 longer duration (`--profiles legit,aimlock,aimassist_strong,movefix,legit_miner,xray --duration
 240`). `AUGUR_NO_PROBES=1` runs any scenario with the probes off, for A/B comparisons.
+
+| round-9 profile | technique (source) | expected detection |
+|---|---|---|
+| `legit_mace` | legit; dropped 7-10 blocks above the opponent every 5 s (mace smashes with Wind Burst), mace key a few ticks into the fall, manual attribute swaps on the ground (hotbar key in the click's tick 20% of clicks, back after 1 tick 13% of the time, else 2-6), wind-charge jumps with the camera turned down by hand | none |
+| `mace_spoof` | Wurst MaceDMG / LiquidBounce MaceKill: four unchanged positions, +22.4 blocks, back, before every mace hit | Simulation/Offset, BadPackets/Position (Guard move refuses the hits) |
+| `stunslam` | "0-tick" auto stun slam: axe hit, swap, mace hit in one tick | ActionOrder/Tick |
+| `stunslam_post` | BetterMaceSwap: the axe hit in the tick, mace swap and hit from END_CLIENT_TICK, slot back 5 ticks later the same way | PacketOrder/Post, ActionOrder/Tick |
+| `breachswap_silent` | mace in, hit, sword back, one tick | ActionOrder/Tick, AttributeSwap/RoundTrip |
+| `pearlcatch` | pearl (a snowball: no teleport), swap, wind charge, swap back, one tick | ActionOrder/Tick, HotbarMacro/Interact |
+| `windcharge_macro` | swap to the wind charge, use it with a silent pitch of 90, swap back, one tick | UseRotation/Mismatch, ActionOrder/Tick, HotbarMacro/Interact |
+| `elytraswap` | swap to the elytra, right-click (equip swap), swap back near the target, one tick | ActionOrder/Tick, HotbarMacro/Interact |
+
+The mace loadout (`items: 'mace'`, see `bots/lib/mace.js`): sword, axe, a Wind Burst mace, wind
+charges, snowballs, an elytra, an iron chestplate worn. Explosion packets keep their blocks for the
+non-destroying types (wind charges, Wind Burst), as in vanilla; Mineflayer had cleared them.
+
+Since 0.9.0 the scorecard also counts guard events: a legit session with a refused packet fails the
+gate like one with an alert.
 
 | round-8 profile | technique (source) | expected detection |
 |---|---|---|
@@ -205,6 +223,15 @@ crystals or a sword in hand), which ClickCrystals' macros turn into placements. 
 with `"arena": "crystal"` get the same loadout and a legit crystal opponent:
 `thirdparty/meteor-crystal.json`, `meteor-totem.json`, `thunderhack-crystal.json` and
 `clickcrystals.json`.
+
+Mace PvP (0.9.0): `--scenario mace` puts two legit clients on a flat arena with the mace loadout
+(sword, axe, Wind Burst mace, wind charges, an elytra, an iron chestplate) and puts one 7-10 blocks
+above the other every 6 s, in turn. The driver's `mace` mode fights like `fight`, presses the mace
+key a few ticks into a fall and smashes, swaps back after landing, sometimes presses the mace key in
+the tick of a click (back 1 tick later 13% of the time, else 2-6 ticks), and every 8-15 s does a
+wind-charge jump (mouse down over several ticks, key 4, jump and right click, mouse back up).
+Third-party specs with `"arena": "mace"` get the same loadout and a legit mace opponent:
+`thirdparty/mace-clients.json` (Wurst MaceDMG, Meteor Criticals with its smash option).
 
 `--netjail` (0.7.0) routes every client JVM's Java networking (`http(s).proxyHost`,
 `socksProxyHost`) into a local jail (`client/netjail.py`) that logs and refuses each outbound

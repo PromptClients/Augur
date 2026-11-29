@@ -10,7 +10,20 @@ reproducible test harness: one command starts a Paper server, makes scripted leg
 mine and glide under simulated latency, and scores detection rate, time to flag and false
 positives.
 
-> **Latest: v0.8.0, crystal PvP automation.** AutoTotem and crystal auras were taken apart in
+> **Latest: v0.9.0, mace PvP automation and mitigation.** About a dozen open-source mace mods
+> (BetterMaceSwap, duelkit, stun-slam mods), Meteor, Wurst and LiquidBounce were read for how auto
+> stun slam, breach swap, pearl catch, wind-charge and elytra macros and fake-fall "MaceKill" work.
+> New: **ActionOrder/Tick**, the order of a vanilla client tick as a check (hotbar keys are applied
+> before any attack, so no hand can send attack, slot, attack in one tick; it also catches crystal
+> auras that break and place together); **Guard**, which refuses single impossible packets before
+> the server processes them (fake-fall smashes, out-of-reach hits, ID-predict hits, early breaks,
+> click floods); and the first public data on real players' hotbar-key timing (Lunar Client PvP
+> recordings), which showed the old AttributeSwap rule would flag legit attribute swappers. 174/174
+> cheat sessions caught; 0 of 22 legit real clients alerted; Wurst MaceDMG and Meteor's mace
+> Criticals caught and their smashes refused; ThunderHack AutoCrystal caught by the tick order.
+> [Mace PvP research](docs/research/mace-pvp.md) · [Changelog](CHANGELOG.md) · [devlog](docs/devlog.md)
+>
+> v0.8.0, crystal PvP automation: AutoTotem and crystal auras were taken apart in
 > Meteor, ThunderHack, LiquidBounce and ClickCrystals, and Intave's source was read for ideas (its
 > licence forbids using its code in a competing anticheat). New: **Probe/Totem**, which shows one
 > client a fake empty offhand that only an AutoTotem refills, with a proven false-positive bound;
@@ -35,8 +48,10 @@ fails on *any* alert.
 
 | version | seed | cheat sessions caught | within 30 s | legit sessions flagged |
 |---|---|---|---|---|
-| **0.8.0** | 1337 | **153/153** | 150/153 (mean 7.3 s, max 41.8 s) | **0/249** |
-| **0.8.0** | 9001 | **153/153** | 150/153 (mean 7.3 s, max 43.2 s) | 2/249 |
+| **0.9.0** | 1337 | **174/174** | 170/174 (mean 7.4 s, max 49.4 s) | **0/276** alerts |
+| **0.9.0** | 9001 | **174/174** | 171/174 (mean 7.0 s, max 40.8 s) | 3/276 alerts |
+| 0.9.0 confirmation | 9001 | 33/33 | 33/33 | 0/63 (no alert, no refused packet) |
+| 0.8.0 | 1337 / 9001 | 153/153 · 153/153 | 150/153 · 150/153 | 0/249 · 2/249 |
 | 0.7.0 | 1337 / 9001 | 141/141 · 140/141 | 138/141 · 137/141 | 0/237 · 0/237 |
 | 0.6.0 | 1337 / 9001 | 132/132 · 132/132 | 128/132 · 128/132 | 0/216 · 3/216 |
 | 0.5.0 | 1337 / 9001 | 118/120 · 120/120 | 112/120 · 115/120 | 0/204 · 1/204 |
@@ -45,13 +60,20 @@ fails on *any* alert.
 | 0.2.0 | 1337 / 9001 | 81/81 · 81/81 | 81/81 · 79/81 | 0/147 · 0/147 |
 | 0.1.0 | 1337 / 9001 | 45/45 · 45/45 | 44/45 · 45/45 | 0/63 · 0/63 |
 
-Every cheat session was caught on both seeds. The four new crystal and totem profiles are caught
-in 3.5-23.4 s, and the existing surround and scaffold bots are now caught first by Place/Exact.
-The two legit alerts on seed 9001 are Velocity/Horizontal in the cobweb arena, the bot-side class
-0.7.0 showed below the alert line (the bots' physics library handles knockback in webs its own
-way). The detection gate still fails on time ([details](docs/results.md)): the `aimassist` bot
-takes 37-43 s, because AutoClicker waits for 400 clicks of stationary tempo so that it never flags
-real players' steady clicking.
+Every cheat session was caught on both seeds; the seven mace cheat profiles in 0.4-16.7 s, the
+legit mace bots clean. Since 0.9.0 a legit session also fails when a guard refused one of its
+packets: the full runs had five such sessions, all from a first move-guard threshold that reacted
+to single weak engine flags, and the confirmation run with the final threshold had none. The three
+legit alerts on seed 9001 are the bot-side desync class at 200 ms. The detection gate still fails on
+time ([details](docs/results.md)): the `aimassist` bot takes 39-49 s, because AutoClicker waits for
+400 clicks of stationary tempo so that it never flags real players' steady clicking.
+
+**Real clients, mace PvP** (0.9.0, [details](docs/research/real-clients.md#round-9-mace-pvp-the-tick-order-and-the-guards)):
+vanilla clients playing mace PvP (smashes with Wind Burst, wind-charge jumps, manual attribute
+swaps at recorded players' timing), crystal PvP, duels, crowds and replays: 0 of 22 legit clients
+alerted, none had an ActionOrder violation or a refused packet. Wurst MaceDMG and Meteor Criticals'
+smash option caught, with 108 and 58 of their fake-fall smashes refused; ThunderHack AutoCrystal
+caught, and ActionOrder/Tick saw it break and place in the same tick.
 
 **Real clients, crystal PvP** (0.8.0, [details](docs/research/real-clients.md#round-8-crystal-pvp)):
 vanilla clients playing crystal PvP through the real key and mouse path, against eight real
@@ -137,7 +159,7 @@ Per-profile times to flag and earlier scorecards are in [docs/results.md](docs/r
 
 ## What it catches
 
-80 checks (two experimental, off by default). The full list with the vanilla behaviour behind each one is in
+81 checks (two experimental, off by default) and the Guard mitigation layer. The full list with the vanilla behaviour behind each one is in
 [docs/checks.md](docs/checks.md), and the module-by-module coverage table is in
 [docs/coverage.md](docs/coverage.md).
 
@@ -146,6 +168,8 @@ Per-profile times to flag and earlier scorecards are in [docs/results.md](docs/r
 | Movement | speed, fly, step, strafe, NoFall (incl. status-packet landings), Jesus (solid and bob), water and lava speed, swim fly, NoWeb (incl. breaking webs), KeepSprint (incl. slot-swap disablers), NoSlow (incl. re-use and slot-switch modes), velocity (incl. "dig" modes and in water), collide speed, elytra fly, boat fly, mount speed and fly (horses, camels, pigs), tolerance riding below the engine's threshold |
 | Information (probes) | X-ray and Baritone-style mining toward hidden ores, aim that follows the client's own world state (kill aura, aimbot, aim lock) |
 | Combat | reach, hitbox, killaura and multi-aura, silent aim, aim assist, triggerbot, autoclicker, backtrack, criticals, autoblock, sprint-reset packets, attribute swap |
+| Mace | fake-fall smashes (MaceDMG, MaceKill: also refused), instant and post-tick auto stun slam, silent breach swap, pearl-catch, wind-charge and elytra-swap macros |
+| Mitigation (Guard) | refuses hits after a fake fall, hits and entity interactions beyond any possible reach, attacks on unknown entities, early block breaks, more than 30 attacks a second |
 | Packets & timing | timer, tick banking (TickBase), ping spoof and transaction disablers, cancelled teleport confirms, crystal ID prediction, bad and flooding packets |
 | World & inventory | scaffold, surround/auto-trap, fast place, fast break, instant re-break, nuker, ghost hand, inventory move (incl. close-swap), auto-armor, chest stealer, auto-totem, auto-fish |
 
@@ -169,7 +193,7 @@ A full run takes about 35 minutes (3 phases × 51 profiles × 2 bots). `--accept
 [docs/harness.md](docs/harness.md).
 
 To build only the plugin: `cd anticheat && ./gradlew test shadowJar`, which produces
-`build/libs/Augur-0.8.0.jar`. Put it in a Paper 1.21.1 server's `plugins/` folder; PacketEvents is
+`build/libs/Augur-0.9.0.jar`. Put it in a Paper 1.21.1 server's `plugins/` folder; PacketEvents is
 shaded in, so nothing else is needed. Configuration is in `plugins/Augur/config.yml`. Alerts go to the
 console, to staff with `augur.alerts`, and to `alerts.jsonl`. Punishments are off by default.
 

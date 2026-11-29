@@ -4,6 +4,54 @@ All notable changes to Augur. Format: [Keep a Changelog](https://keepachangelog.
 Each release lists the harness results it was validated with. The full scorecards are in
 [docs/results.md](docs/results.md), and the story of each round is in [docs/devlog.md](docs/devlog.md).
 
+## [0.9.0] - 2026-11-29: mace PvP automation, ActionOrder, the Guard mitigation layer
+
+Validated: bot harness (two batches) **174/174 cheat sessions caught on both seeds**, 170 and 171 within 30 s (the rest `aimassist`, by design, and one `tickbase` at 33 s); legit sessions with an alert 0/276 on seed 1337 and 3/276 on seed 9001 (the bot-side desync class at 200 ms); the full runs' five legit sessions with a refused packet came from a first move-guard threshold of 0.02, raised to 1.0, and the confirmation run with the final build had 33/33 caught, 0/63 legit flagged, 0 legit refusals. Real clients: **0 of 22 legit vanilla clients alerted**, none with an ActionOrder violation or a refused packet (mace PvP, crystal PvP, duels, crowds, replays); Wurst MaceDMG and Meteor Criticals' smash option caught with their smashes refused; ThunderHack AutoCrystal caught, ActionOrder/Tick on its break-and-place ticks. See docs/results.md and docs/research/mace-pvp.md.
+
+### Added
+- **ActionOrder/Tick**: action orders the vanilla 1.21.1 client tick cannot produce
+  (`MinecraftClient.handleInputEvents`, decompiled): hotbar keys are applied before any attack,
+  attack clicks run before use clicks, the held slot is only synced right before an attack, use or
+  dig-progress packet, offhand swap and drop come first, release and clicks are separate branches,
+  and the crosshair is picked once per tick. Flags instant stun slams (attack, slot, attack),
+  silent breach swaps (slot back after the hit), instant pearl catches (use, slot, use), wind-charge
+  and elytra macros (slot back after the use), crystal auras that break and place in one tick, late
+  offhand swaps and drops, and release-and-reuse NoSlow. Only segments the engine proves hold one
+  tick (vertical motion now counts as moving), native 1.21 clients only. No human-speed threshold.
+- **Guard** (`guard:` in config.yml, `"event":"guard"` lines in the alert file): refuses single
+  packets no vanilla client could have sent, before the server processes them. `move`: attacks in
+  or right after a tick with an unexplained move of at least 1 block (mace fall-height spoofing
+  needs a fake fall above 1.5); `reach`: attacks and entity interactions beyond the closest possible hitbox
+  point + 0.3; `entity`: attacks on entities the client cannot know (ID prediction); `break`:
+  blocks finished 10% or more early (the dig sequence is acknowledged so the client restores the
+  block); `clicks`: more than 30 attacks per second. Augur's own versions of the "limiter" idea
+  in Intave's public check list.
+- Harness: mace loadout and drops, `bots/lib/mace.js`, profiles `legit_mace`, `mace_spoof`,
+  `stunslam`, `stunslam_post`, `breachswap_silent`, `pearlcatch`, `windcharge_macro`,
+  `elytraswap` in the gate; guard events in the scorecard (a legit session with a refused packet
+  fails); real clients `--scenario mace`, the driver's `mace` mode, `thirdparty/mace-clients.json`
+  (Wurst MaceDMG, Meteor Criticals' smash option).
+- Human data: `human-data/markov_timing.py` measures hotbar-key, click and scroll timing from the
+  raw input events of the markov-ai gaming dataset (Lunar Client 1.21.11 PvP).
+- `MacePvpTest`, `JsonTest`, `PacketCostBench` (`-Daugur.bench=true`, `-Daugur.benchJfr=<file>`).
+
+### Changed
+- **AttributeSwap/RoundTrip and HotbarMacro/Interact are rate tests**: 7 of the last 10 swap-ins
+  on an action's tick must go straight back. Recorded players press the hotbar key in the click's
+  tick 18% of the time and swap back within a tick after 13% of those, so the per-event rule flagged
+  ~2.3% of a legit attribute swapper's swaps.
+- Projectiles the client moves itself (wind charges, fireballs, arrows...) are not judged by the
+  attack geometry checks or the reach guard and are not a combat target for the aim checks.
+- Faster packet handling: Timer/Clock's window scan without a modulo per step, a one-entry chunk
+  column cache in ClientWorld, JSON numbers without `String.format` (ping answers 2.6 -> 1.95 us).
+
+### Fixed
+- A real vanilla client punching a wind charge got a Reach/A alert (3.26 blocks): the client
+  dead-reckons projectiles, so Augur's interpolated view of it was behind.
+- Harness: Mineflayer removed the blocks listed in every explosion packet; vanilla keeps them for
+  wind charges and Wind Burst (`TRIGGER_BLOCK`) and `KEEP`. Bots fell through ground that still
+  existed, and their legit opponents were flagged.
+
 ## [0.8.0] - 2026-11-29: crystal PvP automation, the totem probe
 
 Validated: bot harness (two batches) **153/153 cheat sessions caught on both seeds**, 150 within 30 s (the rest `aimassist`, by design), 0/249 legit sessions flagged on seed 1337 and 2/249 on seed 9001 (Velocity/Horizontal in the cobweb arena, the bot-side class 0.7.0 showed below the alert line). Totem probe sessions: the two offhand-watcher bots caught by Probe/Totem in 140-236 s (`autototem_still` by nothing else), legit totem swappers clean. Real clients: 0 of 19 legit vanilla clients alerted, crystal-PvP opponents included; 10 of 11 configurations of eight crystal and totem modules caught (Meteor CrystalAura, AnchorAura, AutoTotem, Surround; ThunderHack AutoCrystal, AutoTotem; ClickCrystals' ClickCrystal and CrystalSwitch, the last two source-audited and behind the network jail). Real placements (VPT, 12,271): none within Place/Exact's 1e-4 of a face centre. See docs/results.md and docs/research/crystal-pvp.md.
