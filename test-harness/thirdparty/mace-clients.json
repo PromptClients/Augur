@@ -1,0 +1,27 @@
+{
+ "note": "Round 9 (0.9.0): mace fall-height spoofing on real 1.21.1 clients. Wurst 7.51.2 MaceDMG (four unchanged positions, sqrt(500) up and back before every mace hit) and Meteor 0.5.8 Criticals with its default smash-attack option (1.501 up and back). Both clients play the driver's legit mace mode (drops above the opponent, mace swaps, wind-charge jumps) with the module on; the opponents are legit mace players. Localhost only.",
+ "clients": [
+  {
+   "name": "w_macedmg",
+   "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"],
+   "mode": "mace",
+   "arena": "mace",
+   "loadout": "mace",
+   "chat": [".t macedmg"],
+   "driver": {"chatDelayTicks": 300},
+   "expected": ["Simulation/Offset", "BadPackets/Position", "GroundSpoof/NoGround", "Timer/Clock"],
+   "scenario": "Wurst MaceDMG"
+  },
+  {
+   "name": "m_critmace",
+   "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/meteor-client-0.5.8.jar"],
+   "mode": "mace",
+   "arena": "mace",
+   "loadout": "mace",
+   "chat": [".t criticals"],
+   "driver": {"chatDelayTicks": 400},
+   "expected": ["Simulation/Offset", "GroundSpoof/NoGround", "Timer/Clock"],
+   "scenario": "Meteor Criticals (smash-attack on, default)"
+  }
+ ]
+}

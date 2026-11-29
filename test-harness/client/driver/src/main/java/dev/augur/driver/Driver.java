@@ -63,6 +63,13 @@ import net.minecraft.text.Text;
  *       crystal with the real cursor), wait for the crystal, react, aim at it and left click; spare
  *       left clicks at air in between. After a totem pop it opens the inventory screen, waits for the
  *       cursor to travel and swaps a totem into the offhand (F on the hovered slot), then closes.</li>
+ *   <li>{@code mace}: a mace duel (0.9.0). Hotbar 1 sword, 2 axe, 3 mace, 4 wind charges. It
+ *       fights like {@code fight}; while falling (the runner drops it above the opponent) it presses
+ *       the mace key a few ticks after the fall starts and smashes, and goes back to the sword a few
+ *       ticks after landing; on the ground it sometimes presses the mace key in the tick of a click
+ *       (a manual attribute swap) and goes back 1 tick later 13% of the time, else 2-6 ticks later
+ *       (recorded players' timing). Every 8-15 s it does a wind-charge jump: turns the mouse down
+ *       over several ticks, presses 4, jumps and right-clicks, turns back up.</li>
  *   <li>{@code idle}: nothing.</li>
  * </ul>
  *
@@ -316,7 +323,119 @@ public final class Driver {
             case "swim" -> swimTick(mc, player);
             case "ride" -> rideTick(mc, player);
             case "crystal" -> crystalTick(mc, player);
+            case "mace" -> maceTick(mc, player);
             default -> { }
+        }
+    }
+
+    // ---- mace mode ----------------------------------------------------------------------------
+
+    private int maceGroundTicks;
+    private long maceWantAt = -1;
+    private long maceBackAt = -1;
+    private int windPhase;
+    private int windT;
+    private long nextWindAt = 200;
+    private double windPitch;
+    private double windBackPitch;
+    private int windKeyAt;
+    private int windThrowAt;
+    private int windWeaponAt;
+
+    private void maceTick(MinecraftClient mc, ClientPlayerEntity self) {
+        GameOptions o = mc.options;
+        var inv = self.getInventory();
+        boolean onGround = self.isOnGround();
+        maceGroundTicks = onGround ? maceGroundTicks + 1 : 0;
+        if (windPhase != 0) {
+            windTick(mc, self);
+            return;
+        }
+        AbstractClientPlayerEntity t = target(mc, self);
+        double dist = t == null ? 99.0 : Math.hypot(t.getX() - self.getX(), t.getZ() - self.getZ());
+        if (ticksInWorld >= nextWindAt && onGround && dist > 4.0) {
+            windPhase = 1;
+            windT = 0;
+            windPitch = 78.0 + rng.nextDouble() * 11.0;
+            windBackPitch = self.getPitch();
+            nextWindAt = ticksInWorld + 160 + rng.nextInt(140);
+            releaseAll(o);
+            return;
+        }
+        boolean falling = !onGround && self.getVelocity().y < -0.2;
+        if (falling && inv.selectedSlot != 2 && maceWantAt < 0) {
+            maceWantAt = ticksInWorld + 2 + rng.nextInt(5);
+        }
+        if (maceWantAt >= 0 && ticksInWorld >= maceWantAt) {
+            maceWantAt = -1;
+            if (!onGround) {
+                inv.selectedSlot = 2;       // hotbar key 3: the mace
+                maceBackAt = -1;
+            }
+        }
+        if (onGround && inv.selectedSlot == 2 && maceBackAt < 0 && maceGroundTicks >= 2) {
+            maceBackAt = ticksInWorld + 3 + rng.nextInt(8);
+        }
+        KeyBindingAccessor attack = (KeyBindingAccessor) o.attackKey;
+        int before = attack.augur$getTimesPressed();
+        fightTick(mc, self, true, true);
+        boolean clicked = attack.augur$getTimesPressed() > before;
+        if (clicked && onGround && inv.selectedSlot == 0 && rng.nextDouble() < 0.2) {
+            // Manual attribute swap: the mace key in the click's tick (hotbar keys apply first).
+            inv.selectedSlot = 2;
+            maceBackAt = ticksInWorld + (rng.nextDouble() < 0.13 ? 1 : 2 + rng.nextInt(5));
+        } else if (maceBackAt >= 0 && ticksInWorld >= maceBackAt && inv.selectedSlot != 0) {
+            inv.selectedSlot = 0;
+            maceBackAt = -1;
+        }
+    }
+
+    private void windTick(MinecraftClient mc, ClientPlayerEntity self) {
+        GameOptions o = mc.options;
+        var inv = self.getInventory();
+        releaseAll(o);
+        windT++;
+        switch (windPhase) {
+            case 1 -> {
+                double err = windPitch - self.getPitch();
+                moveMouse(rng.nextGaussian() * 0.3, Math.signum(err) * Math.min(Math.abs(err), 12.0 + rng.nextDouble() * 10.0), 0.2);
+                if (Math.abs(err) < 2.0) {
+                    windPhase = 2;
+                    windKeyAt = windT + 1 + rng.nextInt(3);
+                }
+            }
+            case 2 -> {
+                if (windT >= windKeyAt) {
+                    inv.selectedSlot = 3;   // hotbar key 4: wind charges
+                    windPhase = 3;
+                    windThrowAt = windT + 2 + rng.nextInt(3);
+                }
+            }
+            case 3 -> {
+                if (windT >= windThrowAt) {
+                    o.jumpKey.setPressed(true);
+                    click(o.useKey, 1);
+                    log("wind charge jump");
+                    windPhase = 4;
+                    windWeaponAt = windT + 3 + rng.nextInt(5);
+                }
+            }
+            default -> {
+                double err = windBackPitch - self.getPitch();
+                moveMouse(rng.nextGaussian() * 0.4, Math.signum(err) * Math.min(Math.abs(err), 8.0 + rng.nextDouble() * 8.0), 0.2);
+                if (windT >= windWeaponAt && inv.selectedSlot == 3) {
+                    inv.selectedSlot = 0;
+                }
+                if (Math.abs(err) < 3.0 || windT > 60) {
+                    if (inv.selectedSlot == 3) {
+                        inv.selectedSlot = 0;
+                    }
+                    windPhase = 0;
+                }
+            }
+        }
+        if (windT > 120) {
+            windPhase = 0;
         }
     }
 

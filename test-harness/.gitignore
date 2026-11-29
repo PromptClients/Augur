@@ -7,6 +7,7 @@ results/*
 !results/scorecard-seed1337.json
 !results/scorecard-seed9001.txt
 !results/scorecard-seed9001.json
+!results/scorecard-confirm-guard-9001.txt
 
 # Real-player recordings are downloaded on demand (see human-data/README.md), never committed.
 human-data/raw/
@@ -29,6 +30,7 @@ human-data/hal-zip/
 human-data/recordings/
 human-data/replaycenter/
 human-data/replay-journals/
+human-data/markov/
 human-data/*.log
 human-data/*.csv
 

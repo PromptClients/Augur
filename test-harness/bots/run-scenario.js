@@ -76,7 +76,17 @@ const ITEMS = {
   shield: ['weapon.offhand with minecraft:shield'],
   elytra: ['armor.chest with minecraft:elytra'],
   mine: ['hotbar.1 with minecraft:diamond_pickaxe[minecraft:enchantments={levels:{"minecraft:efficiency":5}}]'],
-  sword: ['hotbar.0 with minecraft:iron_sword']
+  sword: ['hotbar.0 with minecraft:iron_sword'],
+  // Mace PvP (0.9.0): see lib/mace.js for the hotbar layout. Consumables first (refilled).
+  mace: [
+    'hotbar.3 with minecraft:wind_charge 64',
+    'hotbar.4 with minecraft:snowball 16',
+    'hotbar.0 with minecraft:iron_sword',
+    'hotbar.1 with minecraft:iron_axe',
+    'hotbar.2 with minecraft:mace[minecraft:enchantments={levels:{"minecraft:wind_burst":1}}]',
+    'hotbar.5 with minecraft:elytra',
+    'armor.chest with minecraft:iron_chestplate'
+  ]
 }
 
 const CHEST_ITEMS = ['diamond', 'iron_ingot', 'gold_ingot', 'emerald', 'apple', 'bread', 'arrow', 'coal']
@@ -289,6 +299,17 @@ async function main () {
         }
       }
     }
+    if (s % 5 === 1) {
+      // Mace bots: put the subject 7-10 blocks above its opponent, so the fall ends in a smash.
+      for (const p of pairs) {
+        if (!p.profile.maceDrop) continue
+        const o = p.opponent.bot && p.opponent.bot.entity
+        if (!o) continue
+        const up = 7 + (s % 4)
+        const dx = ((s * 7) % 5 - 2) * 0.3
+        await rcon.command(`tp ${p.subject.name} ${(o.position.x + dx).toFixed(2)} ${(o.position.y + up).toFixed(2)} ${(o.position.z - 0.6).toFixed(2)}`)
+      }
+    }
     for (const p of pairs) {
       if (p.profile.tpEvery && s % p.profile.tpEvery === 3) {
         // A plugin-style teleport to where the player already is (relative to the player).
@@ -305,6 +326,9 @@ async function main () {
         }
         if (p.profile.items === 'build' || p.profile.items === 'crystal') {
           await rcon.command(`item replace entity ${p.subject.name} ${ITEMS[p.profile.items][0]}`)
+        }
+        if (p.profile.items === 'mace') {
+          for (const item of ITEMS.mace.slice(0, 2)) await rcon.command(`item replace entity ${p.subject.name} ${item}`)
         }
         if (p.info && p.info.chest) {
           await checked(rcon, chestRefill(p.info.chest.x, p.info.chest.y, p.info.chest.z), log)

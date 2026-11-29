@@ -69,7 +69,10 @@ DEFAULT_PROFILES = ["legit", "legit_timed", "reach", "aimassist", "aimassist_str
                     # teleport-confirm cancel, cobweb breaking NoWeb
                     "keepsprint_swap", "legit_tp", "tpskip", "legit_webbreak", "noweb_break",
                     # crystal and totem automation (0.8.0)
-                    "crystalaura_exact", "crystalaura_norot", "autototem_delay", "autodoublehand"]
+                    "crystalaura_exact", "crystalaura_norot", "autototem_delay", "autodoublehand",
+                    # mace PvP automation (0.9.0)
+                    "legit_mace", "mace_spoof", "stunslam", "stunslam_post", "breachswap_silent",
+                    "pearlcatch", "windcharge_macro", "elytraswap"]
 # Probe sessions: the randomized probes collect evidence over minutes, not seconds. Run them on
 # their own with a longer duration (--profiles legit,aimlock,aimassist_strong,legit_miner,xray
 # --duration 240); not part of the 60 s pass/fail gate.
@@ -454,7 +457,12 @@ def score(manifests: list[Path], max_ttf: float) -> dict:
         m = json.loads(mpath.read_text(encoding="utf-8"))
         start, end = m["combatStart"], m["combatEnd"]
         for bot in m["bots"]:
-            mine = [e for e in events if e.get("player") == bot["name"]]
+            everything = [e for e in events if e.get("player") == bot["name"]]
+            mine = [e for e in everything if e.get("event", "violation") == "violation"]
+            guards: dict[str, int] = {}
+            for e in everything:
+                if e.get("event") == "guard":
+                    guards[e.get("guard", "?")] = guards.get(e.get("guard", "?"), 0) + 1
             alerts = [e for e in mine if e.get("alert")]
             first_alert: dict[str, float] = {}
             for e in alerts:
@@ -473,6 +481,7 @@ def score(manifests: list[Path], max_ttf: float) -> dict:
                 "alerts": len(alerts),
                 "firstAlert": {k: round(v, 2) for k, v in sorted(first_alert.items())},
                 "violationsByCheck": {},
+                "guards": guards,
                 "stats": bot["stats"],
                 "telemetry": telemetry_summary(telemetry, bot["name"]),
             }
@@ -480,7 +489,8 @@ def score(manifests: list[Path], max_ttf: float) -> dict:
                 key = check_key(e)
                 run["violationsByCheck"][key] = run["violationsByCheck"].get(key, 0) + 1
             if bot["legit"]:
-                run["falsePositive"] = len(alerts) > 0
+                # A guard refusing a legit packet (0.9.0) is a false positive of its own kind.
+                run["falsePositive"] = len(alerts) > 0 or sum(guards.values()) > 0
                 run["passed"] = not run["falsePositive"]
             else:
                 hits = {k: v for k, v in first_alert.items() if k in bot["expected"] and v >= 0}
@@ -508,6 +518,8 @@ def score(manifests: list[Path], max_ttf: float) -> dict:
         "falsePositiveRate": round(sum(1 for r in legit if r["falsePositive"]) / max(1, len(legit)), 4),
         "legitAlertsPerMinute": round(sum(r["alerts"] for r in legit) / max(1e-9, legit_minutes), 3),
         "legitViolations": sum(r["violations"] for r in legit),
+        "legitGuarded": sum(1 for r in legit if r["guards"]),
+        "cheatGuarded": sum(1 for r in cheat if r["guards"]),
         "maxTtfTarget": max_ttf,
     }
     summary["passed"] = (summary["detectedWithinMaxTtf"] == summary["cheatRuns"]
@@ -548,6 +560,8 @@ def print_scorecard(result: dict) -> str:
     lines.append(f"False positives: {s['falsePositiveSessions']}/{s['legitSessions']} legit sessions "
                  f"({s['falsePositiveRate'] * 100:.1f}%), {s['legitAlertsPerMinute']:.2f} alerts/min, "
                  f"{s['legitViolations']} sub-threshold violations")
+    lines.append(f"Guards         : {s.get('cheatGuarded', 0)}/{s['cheatRuns']} cheat sessions had packets refused, "
+                 f"{s.get('legitGuarded', 0)}/{s['legitSessions']} legit sessions")
     lines.append(f"OVERALL        : {'PASS' if s['passed'] else 'FAIL'}")
     text = "\n".join(lines)
     print("\n" + text + "\n", flush=True)

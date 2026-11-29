@@ -481,6 +481,47 @@ const PROFILES = {
     code: 'nwbreak', legit: false, arena: 'web', items: 'sword', jumpChance: 0.04, cheat: { noWebBreak: true },
     expected: ['NoWeb/Stuck', 'Simulation/Offset']
   }),
+  // ---- round 9: mace PvP (lib/mace.js; open-source mace mods, 2026) ----
+  legit_mace: Object.assign({}, legitBase, {
+    // Dropped above the opponent every 5 s: mace smashes (Wind Burst), human-paced attribute swaps,
+    // wind-charge jumps with the camera turned down by hand.
+    code: 'lmace', arena: 'flat', items: 'mace', maceDrop: true, expected: []
+  }),
+  mace_spoof: Object.assign({}, legitBase, {
+    // Wurst MaceDMG / LiquidBounce MaceKill: fake fall height (4 unchanged positions, +22.4, back).
+    code: 'mspoof', legit: false, arena: 'flat', items: 'mace', maceDrop: true, cheat: { maceSpoof: true },
+    expected: ['Simulation/Offset', 'BadPackets/Position']
+  }),
+  stunslam: Object.assign({}, legitBase, {
+    // "0-tick" auto stun slam: axe hit, swap, mace hit inside one tick.
+    code: 'sslam', legit: false, arena: 'flat', items: 'mace', maceDrop: true, cheat: { stunSlamInstant: true },
+    expected: ['ActionOrder/Tick']
+  }),
+  stunslam_post: Object.assign({}, legitBase, {
+    // BetterMaceSwap auto stun slam: the mace swap and hit from END_CLIENT_TICK.
+    code: 'sslamp', legit: false, arena: 'flat', items: 'mace', maceDrop: true, cheat: { stunSlamPost: true },
+    expected: ['PacketOrder/Post', 'ActionOrder/Tick']
+  }),
+  breachswap_silent: Object.assign({}, legitBase, {
+    // Silent breach swap: mace in, hit, sword back, one tick.
+    code: 'bswap', legit: false, arena: 'flat', items: 'mace', maceDrop: true, cheat: { breachSilent: true },
+    expected: ['ActionOrder/Tick', 'AttributeSwap/RoundTrip']
+  }),
+  pearlcatch: Object.assign({}, legitBase, {
+    // Instant pearl catch macro: pearl (snowball), wind charge, swap back, one tick.
+    code: 'pcatch', legit: false, arena: 'flat', items: 'mace', maceDrop: true, cheat: { pearlCatch: true },
+    expected: ['ActionOrder/Tick', 'HotbarMacro/Interact']
+  }),
+  windcharge_macro: Object.assign({}, legitBase, {
+    // Wind-charge macro: silent pitch 90 on the use, slot round trip in one tick.
+    code: 'wmacro', legit: false, arena: 'flat', items: 'mace', maceDrop: true, cheat: { windMacro: true },
+    expected: ['UseRotation/Mismatch', 'ActionOrder/Tick', 'HotbarMacro/Interact']
+  }),
+  elytraswap: Object.assign({}, legitBase, {
+    // Elytra / chestplate swapper: equip by right-click and swap back in one tick near the target.
+    code: 'eswap', legit: false, arena: 'flat', items: 'mace', maceDrop: true, cheat: { elytraSwap: true },
+    expected: ['ActionOrder/Tick', 'HotbarMacro/Interact']
+  }),
   criticals_packet: Object.assign({}, legitBase, {
     // Packet criticals ("rewound" style): +0.003 / +0.001 hops with onGround=false while standing.
     code: 'crit', legit: false, cheat: { critRewound: true },

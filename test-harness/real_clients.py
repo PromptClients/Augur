@@ -295,6 +295,22 @@ def crystal_loadout(n: str) -> list[str]:
     return cmds
 
 
+def mace_loadout(n: str) -> list[str]:
+    """Mace PvP inventory (0.9.0): sword, axe, a Wind Burst mace, wind charges, an elytra, an iron
+    chestplate worn."""
+    return [f"clear {n}",
+            f"item replace entity {n} hotbar.0 with minecraft:iron_sword",
+            f"item replace entity {n} hotbar.1 with minecraft:iron_axe",
+            f"item replace entity {n} hotbar.2 with minecraft:mace[minecraft:enchantments={{levels:{{\"minecraft:wind_burst\":1}}}}]",
+            f"item replace entity {n} hotbar.3 with minecraft:wind_charge 64",
+            f"item replace entity {n} hotbar.4 with minecraft:snowball 16",
+            f"item replace entity {n} hotbar.5 with minecraft:elytra",
+            f"item replace entity {n} armor.chest with minecraft:iron_chestplate"]
+
+
+MACE_RESUPPLY = ["item replace entity {n} hotbar.3 with minecraft:wind_charge 64"]
+
+
 CRYSTAL_RESUPPLY = ["item replace entity {n} hotbar.0 with minecraft:end_crystal 64",
                     "item replace entity {n} hotbar.1 with minecraft:obsidian 64",
                     "give {n} minecraft:totem_of_undying 2"]
@@ -331,7 +347,12 @@ def summarize(alerts_path: Path, clients: dict[str, dict]) -> dict:
         ttf = None
         if alerts and on is not None:
             ttf = round(alerts[0]["time"] / 1000.0 - on, 1)
+        guards: dict[str, int] = {}
+        for r in rows:
+            if r.get("player") == name and r.get("event") == "guard":
+                guards[r.get("guard", "?")] = guards.get(r.get("guard", "?"), 0) + 1
         out[name] = {"legit": meta["legit"], "scenario": meta["scenario"], "violations": counts,
+                     "guards": guards,
                      "alerted": bool(alerts), "first_alert": alerts[0] if alerts else None,
                      "first_alert_check": f"{alerts[0].get('check')}/{alerts[0].get('type')}" if alerts else None,
                      "seconds_to_alert": ttf}
@@ -342,7 +363,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--accept-eula", action="store_true")
     p.add_argument("--scenario", default="duel,wander,crowd,replay",
-                   help="comma list: duel, wander, crowd, replay, swim, crystal")
+                   help="comma list: duel, wander, crowd, replay, swim, crystal, mace")
     p.add_argument("--duration", type=int, default=120, help="seconds every client plays")
     p.add_argument("--replays", type=int, default=4, help="clients replaying recorded players")
     p.add_argument("--seed", type=int, default=1)
@@ -439,6 +460,13 @@ def main() -> int:
                           [], {"legit": True, "scenario": "crystal", "arena": arena, "kind": "crystal",
                                "loadout": "crystal", "pops": True}))
         arena += 1
+    if "mace" in scenarios:
+        # Legit mace PvP (0.9.0): dropped above each other in turn every 6 s (smashes, Wind Burst),
+        # manual attribute swaps at recorded players' timing, wind-charge jumps by mouse.
+        for side in ("a", "b"):
+            specs.append((f"mace_{side}", {"augur.driver.mode": "mace", "augur.driver.seed": str(rng.randrange(1 << 30))},
+                          [], {"legit": True, "scenario": "mace", "arena": arena, "kind": "mace", "loadout": "mace"}))
+        arena += 1
     if "swim" in scenarios:
         # Swimmers in and around a pool: plain, Depth Strider III, Dolphin's Grace, and plain again.
         extras = [[], ["item replace entity {n} armor.feet with minecraft:diamond_boots"
@@ -476,11 +504,13 @@ def main() -> int:
                                                    "loadout": t.get("loadout"), "pops": bool(t.get("pops", False))}))
             if t.get("opponent", True):
                 crystal_opp = t.get("arena") == "crystal"
-                specs.append((f"opp_{t['name']}"[:16], {"augur.driver.mode": "crystal" if crystal_opp else "fight",
+                mace_opp = t.get("arena") == "mace"
+                specs.append((f"opp_{t['name']}"[:16], {"augur.driver.mode": "crystal" if crystal_opp else "mace" if mace_opp else "fight",
                                                          "augur.driver.seed": str(rng.randrange(1 << 30))},
                               [], {"legit": True, "scenario": "opponent", "arena": arena,
-                                   "kind": "crystal" if crystal_opp else "flat",
-                                   "loadout": "crystal" if crystal_opp else None, "pops": crystal_opp}))
+                                   "kind": "crystal" if crystal_opp else "mace" if mace_opp else "flat",
+                                   "loadout": "crystal" if crystal_opp else "mace" if mace_opp else None,
+                                   "pops": crystal_opp}))
             arena += 1
 
     cc_modules = {}
@@ -532,6 +562,9 @@ def main() -> int:
                     server.command(f"effect give {n} minecraft:regeneration infinite 2 true")
                     for cmd in crystal_loadout(n):
                         server.command(cmd)
+                elif meta[n].get("loadout") == "mace":
+                    for cmd in mace_loadout(n):
+                        server.command(cmd)
                 else:
                     server.command(f"item replace entity {n} hotbar.0 with minecraft:iron_sword")
                     for slot in range(1, 9):
@@ -544,8 +577,23 @@ def main() -> int:
         kind = 0
         next_pop = time.time() + 15
         next_supply = time.time() + 20
+        next_drop = time.time() + 8
+        drop_turn = 0
+        mace_arenas = {}
+        for name, m in meta.items():
+            if m.get("kind") == "mace":
+                mace_arenas.setdefault(m["arena"], []).append(name)
         while time.time() < end:
             time.sleep(1)
+            if mace_arenas and time.time() >= next_drop:
+                # Mace arenas: one player is put 7-10 blocks above the other (alternating), so the
+                # fall ends in a smash.
+                for a, names in mace_arenas.items():
+                    if len(names) >= 2:
+                        faller, target = names[drop_turn % 2], names[(drop_turn + 1) % 2]
+                        server.command(f"execute at {target} run tp {faller} ~{rng.uniform(-0.6, 0.6):.2f} ~{rng.randint(7, 10)} ~-0.6")
+                drop_turn += 1
+                next_drop = time.time() + 6
             if time.time() >= next_pop:
                 # Lethal damage through 80% resistance: the offhand totem pops (EntityStatus 35).
                 for name, m in meta.items():
@@ -556,6 +604,9 @@ def main() -> int:
                 for name, m in meta.items():
                     if m.get("loadout") == "crystal":
                         for cmd in CRYSTAL_RESUPPLY:
+                            server.command(cmd.replace("{n}", name))
+                    elif m.get("loadout") == "mace":
+                        for cmd in MACE_RESUPPLY:
                             server.command(cmd.replace("{n}", name))
                 next_supply = time.time() + 20
             if time.time() >= next_tp:

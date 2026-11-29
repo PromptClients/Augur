@@ -10,6 +10,7 @@ const { TargetView } = require('./target-view')
 const { HumanAim, BezierAimAssist } = require('./aim')
 const { HumanClicker, RandomizedClicker, LogNormalClicker } = require('./clicker')
 const { Tasks } = require('./tasks')
+const { Mace } = require('./mace')
 
 const EYE = 1.62
 /** Fist attack speed 4.0 -> strength delay 5 ticks; a hit is "charged" when (ticks + 0.5) / 5 > 0.9. */
@@ -173,6 +174,7 @@ class CombatBot {
     this._installTickDriver()
     this.Item = require('prismarine-item')(bot.registry)
     if (this.profile.task) this.tasks = new Tasks(this)
+    if (this.profile.items === 'mace') this.mace = new Mace(this)
     bot._client.on('entity_status', (packet) => {
       if (bot.entity && packet.entityId === bot.entity.id && packet.entityStatus === 35) {
         this.stats.totemPops = (this.stats.totemPops || 0) + 1
@@ -196,6 +198,13 @@ class CombatBot {
       const s = packet.slot
       const slot = s <= 8 ? s + 36 : s === 40 ? 45 : (s >= 36 && s <= 39 ? 44 - s : s)
       bot.inventory.updateSlot(slot, this.Item.fromNotch(packet.item))
+    })
+    // Vanilla removes an explosion's blocks only for the destroying types: wind charges and Wind
+    // Burst (TRIGGER_BLOCK = 3) and KEEP (0) leave them (AbstractBlock.onExploded); Mineflayer
+    // cleared them all, so bots fell through ground that still existed on the server.
+    bot._client.prependListener('explosion', (packet) => {
+      const type = packet.block_interaction_type
+      if ((type === 0 || type === 3) && packet.affectedBlockOffsets) packet.affectedBlockOffsets = []
     })
     bot.on('physicsTick', () => this._afterPhysics())
   }
@@ -604,6 +613,11 @@ class CombatBot {
       dYaw = geo.wrapDegrees(lockYaw - cur.yaw) * 0.9 + this.rng.gaussian(0, 0.12)
       dPitch = (lockPitch - cur.pitch) * 0.9 + this.rng.gaussian(0, 0.08)
     }
+    const maceAim = this.mace ? this.mace.aim(state, cur) : null
+    if (maceAim) {
+      dYaw = maceAim.dYaw
+      dPitch = maceAim.dPitch
+    }
     if (!crystalAim) this.mouse.move(dYaw, dPitch, this.rng.int(3, 7), this.rng)
     let sendYaw = this.mouse.yaw
     let sendPitch = this.mouse.pitch
@@ -648,6 +662,7 @@ class CombatBot {
       const d = this._rayDistance(sendYaw, sendPitch)
       clicks = d >= 0 && d <= this.profile.reach && this.ticksSinceReset >= 2 ? 1 : 0
     }
+    if (this.mace) this.mace.preClicks(state, opp, clicks)
     let silentThisTick = false
     if (this.pendingSilent) {
       // Last tick's movement packet carried the spoofed rotation: attack now; this tick's packet
@@ -684,6 +699,7 @@ class CombatBot {
     }
     this._applyRotation(state, sendYaw, sendPitch)
     if (this.tasks) this.tasks.flushUse(sendYaw, sendPitch)
+    if (this.mace) this.mace.uses(state, sendYaw, sendPitch, opp)
     if (!silentThisTick) this._move(pos, state)
     if (this.cheat.moveFix) this._correctMovement(sendYaw)
     if (this.trace) {
@@ -1073,7 +1089,9 @@ class CombatBot {
     if (this.cheat.post) {
       this.postQueue.push(doAttack)
     } else {
+      if (this.mace) this.mace.beforeAttack(state)
       doAttack()
+      if (this.mace) this.mace.afterAttack(state, opp)
     }
     this.ticksSinceReset = 0
     if (this.sprinting && charged) {

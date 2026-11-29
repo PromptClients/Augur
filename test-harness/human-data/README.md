@@ -81,6 +81,18 @@ cd ../../anticheat
 `--select hack` picks uploads titled or tagged as cheating evidence; in those the recording player
 is usually the reporter, so they are not cheat data.
 
+## markov-ai gaming dataset: hotbar-key and click timing in PvP (0.9.0)
+
+Raw OS input events (keys, mouse buttons, scroll) from Lunar Client 1.21.11 PvP practice sessions,
+[markov-ai/gaming-500-hours](https://huggingface.co/datasets/markov-ai/gaming-500-hours)
+(CC BY-NC 4.0; videos are not downloaded). The timing behind AttributeSwap's rate test
+([docs/research/mace-pvp.md](../../docs/research/mace-pvp.md)):
+
+```bash
+python -I fetch_markov.py                       # -> markov/<id>.events.json (~420 MB, git-ignored)
+python -I markov_timing.py markov --json markov/timing.json
+```
+
 ## Your own players
 
 Augur's opt-in recorder collects full-precision PvP with target positions on your server, from
