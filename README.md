@@ -10,15 +10,19 @@ reproducible test harness: one command starts a Paper server, makes scripted leg
 mine and glide under simulated latency, and scores detection rate, time to flag and false
 positives.
 
-> **Latest: v0.6.0, beyond simulation.** A prediction engine only proves that *some* legal input
-> explains a movement, so cheats ride its tolerance, cheat with legal inputs, or cheat with
-> information. Augur now also *probes*: it shifts a suspect's opponent by a random ±1.2° in that
-> player's packets and tests whether the aim follows the coin faster than a hand can (Probe/Aim),
-> and it hides placebo-controlled decoy ores that only X-ray can see (Probe/Ore). Both tests carry
-> a false-positive bound of 10⁻⁶ that comes from the randomization itself, with no human
-> calibration data. Real Baritone `#mine` and real Meteor KillAura were caught by them.
-> Simulation/Drift closes the last tolerance envelope. [Why and how](docs/research/beyond-simulation.md)
-> · [Changelog](CHANGELOG.md) · [devlog](docs/devlog.md)
+> **Latest: v0.7.0, the 2026 bypass reports.** The Grim bypasses reported in 2026 and the new
+> anticheat-specific client modes were tested against Augur: a KeepSprint slot-swap disabler beat
+> 0.6.0 and is fixed, a cancelled teleport confirm is now a deterministic flag, ridden mobs get
+> Vehicle/Speed and Vehicle/Fly (built against real vanilla riders, catching Meteor's EntitySpeed),
+> and BoatFly, which had never actually run, now catches Meteor's and Wurst's BoatFly. Real PvP *with
+> target positions* exists after all: 52.7 hours of ReplayMod Replay Center replays recalibrated
+> Aim/Smooth. ThunderHack Recode ran for the first time, source-audited and behind a network jail.
+> [Bypass reports](docs/research/bypass-reports-2026.md) · [Changelog](CHANGELOG.md) ·
+> [devlog](docs/devlog.md)
+>
+> v0.6.0 added randomized probes: a suspect's opponent shifted by a random ±1.2° in that player's
+> packets (Probe/Aim) and placebo-controlled decoy ores (Probe/Ore), each with a false-positive
+> bound of 10⁻⁶ that comes from the randomization itself. [Why and how](docs/research/beyond-simulation.md)
 
 ## Results
 
@@ -29,24 +33,27 @@ fails on *any* alert.
 
 | version | seed | cheat sessions caught | within 30 s | legit sessions flagged |
 |---|---|---|---|---|
-| **0.6.0** | 1337 | **132/132** | 128/132 (mean 7.3 s, max 44.4 s) | **0/216** |
-| **0.6.0** | 9001 | **132/132** | 128/132 (mean 7.2 s, max 50.5 s) | 3/216 |
+| **0.7.0** | 1337 | **141/141** | 138/141 (mean 7.2 s, max 40.8 s) | **0/237** |
+| **0.7.0** | 9001 | 140/141 | 137/141 (mean 7.0 s, max 57.7 s) | **0/237** |
+| 0.6.0 | 1337 / 9001 | 132/132 · 132/132 | 128/132 · 128/132 | 0/216 · 3/216 |
 | 0.5.0 | 1337 / 9001 | 118/120 · 120/120 | 112/120 · 115/120 | 0/204 · 1/204 |
 | 0.4.0 | 1337 / 9001 | 113/114 · 113/114 | 108/114 · 110/114 | 0/192 · 0/192 |
 | 0.3.0 | 1337 / 9001 | 114/114 · 114/114 | 114/114 · 114/114 | 1/192 · 0/192 |
 | 0.2.0 | 1337 / 9001 | 81/81 · 81/81 | 81/81 · 79/81 | 0/147 · 0/147 |
 | 0.1.0 | 1337 / 9001 | 45/45 · 45/45 | 44/45 · 45/45 | 0/63 · 0/63 |
 
-Every cheat session was caught on both seeds. Tolerance-riding speed and glide (below the
-engine's threshold) are caught in 2–11 s, an aim lock and a movement-correction aura in 17–18 s.
-Seed 9001 flagged three legit opponents, none of them probed: a bot that walked through a block
-face of the server's world (the 0.3.0 class), one pushed around by the collide-speed cheater, and
-one Aim/Smooth verdict that Probe/Aim then refused to confirm. The detection gate still fails on
-time ([details](docs/results.md)): the `aimassist` bot takes 37–51 s, because AutoClicker waits for
-400 clicks of stationary tempo so that it never flags real players' steady clicking, and
-`tickbase` took 31–34 s in one session per seed.
+No legit session alerted on either seed (0.7.0 plays each phase in two batches, since 126 bots at
+once overloaded the test machine). The five new profiles are caught in 0.4-14.6 s: the KeepSprint
+slot-swap disabler that beat 0.6.0, a cancelled teleport confirm, and cobweb breaking. One
+`tickbase` session at 200 ms ended its 60 s at Timer/Balance VL 2.4 of 3.0. The detection gate still
+fails on time ([details](docs/results.md)): the `aimassist` bot takes 39-58 s, because AutoClicker
+waits for 400 clicks of stationary tempo so that it never flags real players' steady clicking.
 
 **Real players** (offline replay of recorded human input, [details](docs/research/human-data.md)):
+- **real PvP with targets** (new): 205 ReplayMod Replay Center replays, 52.7 h and 14,753 hits,
+  mostly Hypixel 1.8.9: no alert from any check that works at the replays' precision. Real
+  players couple their aim to the target in the same tick much more than the harness bots, and
+  one replay reached Aim/Smooth's old verdict, so its significance cutoff went from t 3 to t 4;
 - 14.7 h over 240 episodes in five tasks (survival, diamonds, house building), every tick judged as
   combat: **0 episodes would alert**, and the sensitivity grid recovered each player's real setting
   in **99.2%** of evaluations;
@@ -69,6 +76,12 @@ time ([details](docs/results.md)): the `aimassist` bot takes 37–51 s, because 
 - every legit real client went through about 1,000–1,500 probes without an alert.
 
 **Real clients** ([details](docs/research/real-clients.md)):
+- **mounts** (new): vanilla clients riding horses, donkeys, camels, pigs and boats never exceed
+  Vehicle/Speed's and Vehicle/Fly's bounds; Meteor's EntitySpeed and Meteor's and Wurst's BoatFly
+  are caught;
+- **ThunderHack Recode** (new, source-audited, built without its native libraries, behind a network
+  jail): Aura with Grim rotations, Velocity GrimNew, Criticals Grim and collide Speed caught in
+  1.4-13.6 s; its AimAssist is not;
 - 18 legit real vanilla clients in the final runs (duels, a crowd, replays of recorded players,
   wanderers, swimmers in still and flowing water and lava with Depth Strider and Dolphin's Grace):
   **0 alerted**. Every one of the 554 water cells the swimmers touched got the same surface
@@ -113,19 +126,19 @@ Per-profile times to flag and earlier scorecards are in [docs/results.md](docs/r
 
 ## What it catches
 
-74 checks (two experimental, off by default). The full list with the vanilla behaviour behind each one is in
+76 checks (two experimental, off by default). The full list with the vanilla behaviour behind each one is in
 [docs/checks.md](docs/checks.md), and the module-by-module coverage table is in
 [docs/coverage.md](docs/coverage.md).
 
 | area | examples |
 |---|---|
-| Movement | speed, fly, step, strafe, NoFall (incl. status-packet landings), Jesus (solid and bob), water and lava speed, swim fly, NoWeb, KeepSprint, NoSlow (incl. re-use and slot-switch modes), velocity (incl. "dig" modes and in water), collide speed, elytra fly, boat fly, tolerance riding below the engine's threshold |
+| Movement | speed, fly, step, strafe, NoFall (incl. status-packet landings), Jesus (solid and bob), water and lava speed, swim fly, NoWeb (incl. breaking webs), KeepSprint (incl. slot-swap disablers), NoSlow (incl. re-use and slot-switch modes), velocity (incl. "dig" modes and in water), collide speed, elytra fly, boat fly, mount speed and fly (horses, camels, pigs), tolerance riding below the engine's threshold |
 | Information (probes) | X-ray and Baritone-style mining toward hidden ores, aim that follows the client's own world state (kill aura, aimbot, aim lock) |
 | Combat | reach, hitbox, killaura and multi-aura, silent aim, aim assist, triggerbot, autoclicker, backtrack, criticals, autoblock, sprint-reset packets, attribute swap |
-| Packets & timing | timer, tick banking (TickBase), ping spoof and transaction disablers, crystal ID prediction, bad and flooding packets |
+| Packets & timing | timer, tick banking (TickBase), ping spoof and transaction disablers, cancelled teleport confirms, crystal ID prediction, bad and flooding packets |
 | World & inventory | scaffold, surround/auto-trap, fast place, fast break, instant re-break, nuker, ghost hand, inventory move (incl. close-swap), auto-armor, chest stealer, auto-totem, auto-fish |
 
-Not covered: horse and strider speed, bubble columns, HitSelect, Blink as such, "human"
+Not covered: riptide (exempt), striders on lava, bubble columns, HitSelect, Blink as such, "human"
 log-normal autoclickers (real PvP clicks as irregularly), low-gain mouse-level aim assists
 (Wurst's AimAssist; the experimental Aim/Reaction separates it so far), and movement correction
 judged by its keys alone when the camera follows the same target (experimental Input/MoveFix). Older clients through
@@ -145,7 +158,7 @@ A full run takes about 35 minutes (3 phases × 51 profiles × 2 bots). `--accept
 [docs/harness.md](docs/harness.md).
 
 To build only the plugin: `cd anticheat && ./gradlew test shadowJar`, which produces
-`build/libs/Augur-0.6.0.jar`. Put it in a Paper 1.21.1 server's `plugins/` folder; PacketEvents is
+`build/libs/Augur-0.7.0.jar`. Put it in a Paper 1.21.1 server's `plugins/` folder; PacketEvents is
 shaded in, so nothing else is needed. Configuration is in `plugins/Augur/config.yml`. Alerts go to the
 console, to staff with `augur.alerts`, and to `alerts.jsonl`. Punishments are off by default.
 

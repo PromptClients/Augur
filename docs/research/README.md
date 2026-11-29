@@ -7,8 +7,9 @@ How Augur's detections were found, and against what.
 | [beyond-simulation.md](beyond-simulation.md) | Why prediction engines can be bypassed (tolerance riding, chosen uncertainty, legal-input cheats, information cheats), and what Augur adds on top: randomized probes with a proven false-positive bound (Probe/Aim, Probe/Ore), input forensics (Input/MoveFix, experimental) and residual drift (Simulation/Drift). |
 | [open-source-clients.md](open-source-clients.md) | Every anticheat-bypass mode in LiquidBounce, Meteor, ThunderHack and FDPClient that targets Grim, tested against Augur: what it sends, whether it beat Augur 0.2.0, what catches it now. |
 | [vape.md](vape.md) | Static analysis of Vape V4 (launcher only, client downloaded after login) and Vape Lite (Themida-packed). Why neither yields server-side signatures. |
-| [human-data.md](human-data.md) | Recorded real players: 14.7 hours of VPT play in five tasks replayed through the rotation, placement and inventory checks, 13 hours of real Minecraft click timing (40 players) that changed AutoClicker, and real 1.8 PvP with labelled 2016 cheat clients (HALData). |
-| [real-clients.md](real-clients.md) | Real vanilla 1.21.1 clients in the harness (headless, driven like a keyboard and mouse): seven false-positive classes the bots could not show, the water and lava model validated against swimming clients, and real Wurst and Meteor modules against Augur. |
+| [human-data.md](human-data.md) | Recorded real players: 14.7 hours of VPT play in five tasks replayed through the rotation, placement and inventory checks, 13 hours of real Minecraft click timing (40 players) that changed AutoClicker, real 1.8 PvP with labelled 2016 cheat clients (HALData), and 52.7 hours of real PvP *with target positions* from ReplayMod's Replay Center, which recalibrated Aim/Smooth (round 7). |
+| [real-clients.md](real-clients.md) | Real vanilla 1.21.1 clients in the harness (headless, driven like a keyboard and mouse): seven false-positive classes the bots could not show, the water and lava model validated against swimming clients, the vehicle checks built against real riders, and real Wurst, Meteor, Baritone and (source-audited, behind a network jail) ThunderHack modules against Augur. |
+| [bypass-reports-2026.md](bypass-reports-2026.md) | The bypasses reported against Grim in 2026 and the new anticheat-specific client modes, each tested against Augur (round 7): a KeepSprint slot-swap disabler and boat fly that beat 0.6.0, the teleport-confirm cancel, cobweb breaking, mount speed and fly, and what the forums said. |
 
 ## Ground rules
 
@@ -65,3 +66,7 @@ How Augur's detections were found, and against what.
   unshifted one.
 - **Direction of sub-threshold residuals** (Simulation/Drift) instead of a larger per-tick
   tolerance.
+- **Vehicle bounds from the mount's own attributes**, with vanilla's onGround reconstructed from
+  positions (Y-first collision, swept step-ups) and ambiguous ticks judged by the larger reading.
+- **Real PvP replays as calibration** for latency-based aim checks: clientbound recordings give the
+  client's own receive order, so "processed before this tick" is known without the server's pings.

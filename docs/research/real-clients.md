@@ -227,6 +227,92 @@ the two duel clients of the mining runs went through 920-1,560 probes each, the 
 above through 1,040-1,340, all with negative log-wealth, and no legit real client alerted on any
 check (0 of 6 across both runs).
 
+## Round 7: mounts, and a new client behind a network jail
+
+**Mounts.** The vehicle checks (Vehicle/Speed, Vehicle/Fly, and BoatFly/Gravity, which had never
+run on a live server before 0.7.0) were built against real vanilla clients riding with real keys
+(`thirdparty/ride-legit.json`, `--animals`, the driver's `ride` mode). The first model was wrong in
+four ways that only real clients showed, each confirmed in the decompiled 1.21.1 code:
+
+- the client multiplies a mob it controls by 0.98 before every `travel`
+  (`LivingEntity.tickMovement`: `canMoveVoluntarily()` is false on the client), so airborne
+  mounts fall by `(dy - 0.08) * 0.98 * 0.98`, not `* 0.98`;
+- Y is resolved before X and Z, so the first tick walking off an edge keeps `dy = 0` and vanilla
+  still counts it as on the ground (the downward move was stopped by the block under the start
+  position), and a mount landing beside a fence post collides with the post and slides off it in
+  the same tick: supports count under the start and the end footprint;
+- 1.21's step-up lifts the box to a collision top found anywhere in the swept box and does not drop
+  it again, so a mount can end a step level with a fence post's top over air;
+- the slipperiness comes from the supporting block (`getVelocityAffectingPos`), which at a slab
+  or ledge edge is not the block under the mount's centre.
+
+Plus two packet details: a START_RIDING_JUMP with power 0 (a tapped key) or below still jumps at
+strength 0.4, and the jump runs in the mount's next tick that starts on the ground, because the
+client sets the jump strength while ticking the rider, after the mount.
+
+| client (seconds riding) | result |
+|---|---|
+| vanilla horse, donkey, camel, pig, boat (180 s each, final build) | **clean, no vehicle violation at all**: 3,400 judged moves each on the horse, donkey and camel, 2,000 on the pig; the largest excess over the bound was 0.0 on every mount (the bound is reached exactly, never passed) |
+| Meteor 0.5.8 EntitySpeed on a horse | **caught** (Vehicle/Speed, 24.6 s after activation: its 10 m/s is below a fast horse's ground speed, so it shows in the air) |
+| Meteor 0.5.8 EntitySpeed on a pig | **caught** (Vehicle/Speed, 13.2 s) |
+| Meteor 0.5.8 BoatFly | **caught** (BoatFly/Gravity, 3.3 s) |
+| Wurst 7.51.2 BoatFly | **caught** (BoatFly/Gravity, 4.8 s) |
+
+Two harness problems turned up on the way: the server ran with `spawn-animals=false`, which makes
+vanilla discard every animal each tick (the first "clean" legit riders were never mounted), and
+Wurst keeps its switched-on hacks between runs (`wurst/enabled-hacks.json`), so a later `.t`
+command switched BoatFly *off*. The runner now starts every client with its modules off.
+
+**A new client: ThunderHack Recode.** Round 3 read ThunderHack's Grim modes from source; this round
+ran them. Checks before anything was built or launched:
+
+1. **Pinned source**: commit `49c76bc` of github.com/Pan4ur/ThunderHack-Recode (main, 2024-11-06,
+   mod version 1.7, Minecraft `~1.21`, so it loads on 1.21.1).
+2. **Build scripts**: Fabric Loom, Orbit from Meteor's Maven, Netty's proxy codecs from Maven
+   Central (bundled), Baritone compile-only; nothing else runs at build time. The repo's
+   `gradle-wrapper.jar` matches the checksum Gradle publishes for its 8.1.1 wrapper; the Gradle 8.8
+   distribution it fetches is pinned to Gradle's published SHA-256 before the first run.
+3. **Binaries in the repo**: prebuilt `discord-rpc` native libraries (Windows, Linux, macOS) loaded
+   through JNA for Discord Rich Presence. They cannot be checked against source, so they are
+   deleted before the build; the built jar has no native code and no nested jars.
+4. **Source audit** (every outbound URL, process launch, class loading, native loading, session
+   and file access): a telemetry POST of the *username* to `api.thunderhack.net` every 90 s (on by
+   default), GETs of capes, configs, a version file and a team list from raw.githubusercontent.com,
+   GitHub API calls for its credits screen, a Google Translate chat translator, `catfact.ninja`;
+   process launches only for desktop notifications on macOS (`osascript`) and Linux (`notify-send`);
+   the updater only opens a browser link. No access to session tokens, launcher account files,
+   browser or Discord stores, no encoded payloads, no runtime class definition.
+5. **Network jail** (`--netjail`): every client JVM's Java networking goes to a local listener that
+   logs and refuses each attempt; the game's own netty connection to the localhost server is
+   unaffected. It is a logging barrier for the audit's findings, not a sandbox.
+
+The first launch showed why removing a binary is not enough: ThunderHack loads `discord-rpc`
+eagerly in a static initializer and did not start without it. Its JNA loader is now replaced by a
+no-op proxy at build time (the only source change), so no native library is looked up at all.
+
+What the jail recorded per ThunderHack client in 3 minutes: `api.thunderhack.net` x9 (the
+username telemetry), `raw.githubusercontent.com` x8 (capes, configs, version), `api.github.com` x2,
+plus what the vanilla clients next to them also tried (`sessionserver.mojang.com` and Microsoft's
+endpoints by address). Nothing else, which matches the audit.
+
+Each module ran at default settings apart from the mode, switched on by chat 20 s after joining,
+against a legit vanilla opponent (`fight` mode), 180 s:
+
+| ThunderHack module | first alert after activation | checks |
+|---|---|---|
+| Aura, RotationMode `Grim` | 1.4 s | Simulation/Offset, Reach/A (3.07-3.15 blocks), Backtrack/Stale, Hitbox/Aim, Aim/Snap, Timer/Balance, Timer/Clock, BadPackets/DuplicateRotation |
+| Velocity `GrimNew` | 2.9 s | Simulation/Offset, Dig/Sequence (its STOP at the feet), Timer/Balance, Timer/Clock, BadPackets/DuplicateRotation |
+| Criticals `Grim` | 3.9 s | Simulation/Offset, Backtrack/Stale, Reach/A, Timer/Balance, Timer/Clock, BadPackets/DuplicateRotation |
+| Speed `GrimEntity2` (collide speed) | 13.6 s | Simulation/Offset |
+| AimBot `AimAssist` (driver clicks, the module aims) | not separated | Aim/Smooth's lag-0 response 0.03 over 455 samples, like its legit opponent's 0.07; as with Wurst's AimAssist, a slow mouse-side assist does not respond within a tick |
+| none (ThunderHack loaded, nothing switched on) | clean | control: the Timer and duplicate-rotation alerts above come from the modules, not from the client being loaded |
+
+All four legit opponents and the control stayed clean.
+
+**Legit regression.** The final build against twelve legit vanilla clients (two duels, a crowd of
+four teleported onto one spot, two wanderers on the obstacle course, four replays of recorded real
+players; 180 s, 66 test teleports): 0 of 12 alerted.
+
 ## Limits
 
 - The legit real clients are driven by a model (the `fight` and `wander` modes) or by recorded

@@ -4,6 +4,56 @@ All notable changes to Augur. Format: [Keep a Changelog](https://keepachangelog.
 Each release lists the harness results it was validated with. The full scorecards are in
 [docs/results.md](docs/results.md), and the story of each round is in [docs/devlog.md](docs/devlog.md).
 
+## [0.7.0] - 2026-11-28: 2026 bypass reports, mounts, real PvP with targets
+
+Validated: bot harness (phases played in two batches, `--batches 2`) 141/141 cheat sessions caught on seed 1337 and 140/141 on seed 9001 (one `tickbase` session at 200 ms reached Timer/Balance VL 2.4 of 3.0), 138 and 137 within 30 s (the rest is `aimassist`, by design), **0/237 legit sessions flagged on both seeds**. Real PvP with targets (205 Replay Center replays, 52.7 h, 14,753 hits): no alert from any check that works at the replays' precision, after Aim/Smooth's significance cutoff was raised from 3 to 4 (with 3, one replay alerted). Real vanilla clients riding horses, donkeys, camels, pigs and boats: clean; Meteor EntitySpeed (horse, pig) and Meteor/Wurst BoatFly caught. New client ThunderHack Recode 1.7, source-audited, built without its native libraries and run behind a network jail: Aura (Grim rotations), Velocity GrimNew and Criticals Grim caught in 1.4-3.9 s. See docs/results.md, docs/research/bypass-reports-2026.md and docs/research/real-clients.md.
+
+### Added
+- **Vehicle/Speed** and **Vehicle/Fly**: ridden mobs (horses, donkeys, mules, skeleton and zombie
+  horses, camels, pigs, striders) held to vanilla's `travel` bounds from the mount's own
+  attributes: horizontal friction and acceleration, gravity with both drags, jumps only after
+  START_RIDING_JUMP within the jump strength, steps within the step height, one VEHICLE_MOVE per
+  tick. Built and validated against real vanilla riders (the model was wrong four ways until real
+  clients showed it: the client's extra 0.98 for a mob it controls, Y-first collision at edges,
+  1.21's swept step-up, the supporting block's slipperiness).
+- **BadPackets/Teleport (unconfirmed)**: a ping answered after a server teleport the client never
+  confirmed. Vanilla confirms inside `handleMovePlayer`; cancelling it freezes the player on the
+  server while the client walks and hits (Grim #2991).
+- `ReplayCenterTest`, `test-harness/human-data/fetch_replaycenter.py` and `mcpr_to_augrec.py`: real
+  players' PvP from ReplayMod's Replay Center (Internet Archive) converted into recorder journals
+  and run through the checks; `-Daugur.replayQuantize=true` cuts full-precision recordings to the
+  replays' grids for comparison.
+- Harness: profiles `keepsprint_swap`, `legit_tp`, `tpskip`, `legit_webbreak`, `noweb_break` in the
+  gate; `AUGUR_RECORD=1`; real clients `--animals`, `--vehicle-trace`, `--netjail`
+  (`client/netjail.py`), the driver's `ride` mode, `ride` and `boat` arenas,
+  `thirdparty/ride-legit.json`, `ride-cheats.json`, `thunderhack-a.json`, `thunderhack-b.json`;
+  ThunderHack Recode in `client/build_thirdparty.py` (pinned commit, wrapper and distribution
+  checksums, native libraries removed).
+- Unit tests: `VehicleTest`, teleport-confirm tests in `ClientBypassTest`.
+
+### Fixed
+- **KeepSprint bypass**: a slot switch away and back before every hit (LiquidBounce's
+  `GrimKeepSprint` disabler, Grim #2849) made Augur treat every sprint-hit as uncertain, so
+  KeepSprint passed (A/B: no alert in 60 s). The held item now counts by the slot at each tick's
+  end, as vanilla compares it; a changed tick-end slot restarts the attack strength ticker.
+- **BoatFly/Gravity never ran**: riding set the player's general exemption, and the check
+  returned on it. Vehicle checks have their own exemption rule.
+- **Duplicate rotations while riding**: a riding client sends its rotation every tick, changed or
+  not; BadPackets/DuplicateRotation alerted on a boat rider who held the mouse still.
+- **Velocity in water**: the knockback fallback fit models land physics only and now leaves fluid
+  ticks to the engine, which simulates them (a rare legit vertical-knockback alert in the lake
+  arena; `velocity_lake` is still caught by Simulation/Offset in 5-9 s).
+- Harness: the real-client server discarded every animal (`spawn-animals=false`); Wurst and Meteor
+  kept switched-on modules between runs; the bots' cobweb ray test sampled every 0.05 blocks and
+  could hit through a web's corner; the new web-breaking bot breaks at vanilla's speed (a fifth
+  off the ground) and removes the web locally at STOP, as vanilla does.
+
+### Changed
+- **Aim/Smooth** needs t >= 4 (was 3) for its lag-0 and early verdicts: real PvP players reach
+  far higher same-tick responses than the harness's bots, and the one real replay that reached the
+  0.6.0 verdict had t 3.11; every cheat-bot verdict had t >= 4.2.
+- Mount sizes in the entity-size fallback table.
+
 ## [0.6.0] - 2026-11-28: beyond simulation (randomized probes)
 
 Validated: bot harness 132/132 cheat sessions caught on both seeds (128 within 30 s), 0/216 legit sessions flagged on seed 1337 and 3/216 on seed 9001 (three opponents, none probed: a bot-side world desync, a push from the collide-speed cheater, and an Aim/Smooth verdict Probe/Aim then refused to confirm); the gate still fails on time (`aimassist` 37-51 s, `tickbase` 31-34 s once per seed). Probe sessions (4 minutes, every fight probed): Probe/Aim caught the `aimlock` and `movefix` bots at 224 s and 230 s, and no legit bot or opponent; a 4-minute A/B run with probes on and off gave the same reach distribution over 2,600+ legit hits each. Real clients: Baritone 1.11.3 `#mine` caught by Probe/Ore after 2.8 minutes of mining (`legitMine` control clean); Meteor KillAura caught by Probe/Aim after 169 probes; Wurst's low-gain AimAssist not separated; 0 of 6 legit real clients alerted, each through roughly 1,000-1,500 probes. See docs/results.md and docs/research/beyond-simulation.md.

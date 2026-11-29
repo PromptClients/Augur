@@ -1,6 +1,6 @@
 # Coverage of common cheat modules
 
-Status: **H** = caught by a harness cheat bot (with a matching legit bot kept clean), **R** = also caught as a real Wurst module on a real client, **M** = caught as a real Meteor module on a real client ([research/real-clients.md](research/real-clients.md)), **D** = caught in recorded 2016 cheat-client data (HALData, [research/human-data.md](research/human-data.md)), **U** = covered by unit tests or by a check whose mechanism the harness exercises in another form, **–** = not detected (see [limitations](limitations.md)). The per-technique view of the open-source clients' bypass modes is in [research/open-source-clients.md](research/open-source-clients.md).
+Status: **H** = caught by a harness cheat bot (with a matching legit bot kept clean), **R** = also caught as a real Wurst module on a real client, **M** = caught as a real Meteor module on a real client ([research/real-clients.md](research/real-clients.md)), **D** = caught in recorded 2016 cheat-client data (HALData, [research/human-data.md](research/human-data.md)), **T** = caught as a real ThunderHack Recode module on a real client (0.7.0), **U** = covered by unit tests or by a check whose mechanism the harness exercises in another form, **–** = not detected (see [limitations](limitations.md)). The per-technique view of the open-source clients' bypass modes is in [research/open-source-clients.md](research/open-source-clients.md).
 
 | category | module | how Augur sees it | status |
 |---|---|---|---|
@@ -8,13 +8,13 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | Silent aim, AimBot | Aim/Snap, Aim/Sensitivity, Hitbox/Aim | H |
 | | Aim lock / rotation-smoothed aura (aims from the client's world state) | Aim/Smooth (lock verdict since 0.6.0), Probe/Aim (confirms, minutes) | H (`aimlock`: Aim/Smooth 16.7-17.9 s; Probe/Aim 224 s with every fight probed), M (Meteor KillAura: Probe/Aim after 169 probes) |
 | | Silent rotations with movement correction ("MoveFix") | Aim/Smooth, Probe/Aim on the rotations; Input/MoveFix (experimental, off) on the keys | H (`movefix`: Aim/Smooth 16.6-18.1 s, Probe/Aim 230 s with every fight probed) |
-| | AimAssist | Aim/Smooth (reaction latency), AutoClicker; experimental Aim/Reaction | H (bot assists); – for Wurst's low-gain mouse assist |
+| | AimAssist | Aim/Smooth (reaction latency), AutoClicker; experimental Aim/Reaction | H (bot assists); – for Wurst's and ThunderHack's low-gain assists |
 | | TriggerBot | TriggerBot/Latency | H, R (27.9 s) |
 | | Reach, Hitbox expansion | Reach/A, Hitbox/Aim | H, R (0.4 s) |
 | | AutoClicker | AutoClicker/Distribution, PacketOrder/Post (clicks sent after the movement packet) | H (uniform-random clickers), M (12.2 s) |
 | | "Human" log-normal click timing (i.i.d. intervals, σ 0.45) | – (not separated reliably; see limitations) | – |
 | | Criticals | Simulation/Offset (`criticals`), GroundSpoof/NoGround | H (criticals_packet), R (10.3 s), M (12.7 s) |
-| | KeepSprint | KeepSprint/Slowdown | H |
+| | KeepSprint (incl. the slot-swap disabler, 0.7.0) | KeepSprint/Slowdown | H (`keepsprint_swap` 6.6 s) |
 | | SprintReset / W-Tap / SuperKnockback (packet) | SprintReset/Order | H |
 | | Backtrack / fake lag | Backtrack/Stale, Reach/A | H |
 | | AutoBlock | AutoBlock/Shield, AutoBlock/Release | H |
@@ -51,9 +51,9 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | NoWeb "dig" mode (START+ABORT+STOP on the web) | Dig/Sequence, NoWeb/Stuck | H (noweb_dig) |
 | | ElytraFly, ElytraBoost | Simulation/Offset (`elytra`) | H (elytrafly) / U (boost) |
 | | Fall-flying spam without an elytra | BadPackets/FallFlying, Simulation/Offset | H (elytra_spam) |
-| | BoatFly | BoatFly/Gravity | U |
+| | BoatFly | BoatFly/Gravity (live since 0.7.0) | R (4.8 s), M (3.3 s) |
 | | Phase, VClip, HClip | Simulation/Offset, BadPackets/Position | U |
-| | EntitySpeed (horses, striders) | – | – |
+| | EntitySpeed, mount fly, horse high jump | Vehicle/Speed, Vehicle/Fly (0.7.0; striders on lava are exempt) | M (horse 24.6 s, pig 13.2 s), U |
 | Packets | Timer | Timer/Clock | H, R (5.8 s) |
 | | TickBase / TimerRange / timer shift (banked ticks) | Timer/Balance | H (tickbase) |
 | | PingSpoof, transaction disablers | Disabler/Transaction, BadPackets/Transaction | H |
@@ -70,3 +70,12 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 **Tolerance riding (0.6.0).** Speed and glide modes that stay below the engine's per-tick
 threshold ("inside the prediction's envelope"): Simulation/Drift, H (`tolerance_speed` 2.2-2.6 s,
 `tolerance_glide` 7.6-11.4 s).
+
+**Round 7 additions** (0.7.0):
+
+| category | module | how Augur sees it | status |
+|---|---|---|---|
+| Exploit | Teleport-confirm cancel (frozen on the server, moving on the client) | BadPackets/Teleport (unconfirmed) | H (`tpskip` 4.2 s) |
+| Movement | NoWeb by breaking webs | NoWeb/Stuck | H (`noweb_break` 1-7 s) |
+| Combat | ThunderHack Aura (Grim rotations), Criticals Grim | Simulation/Offset, Reach/A, Hitbox/Aim, Aim/Snap, Backtrack/Stale, Timer | T (1.4 s, 3.9 s) |
+| Movement | ThunderHack Velocity GrimNew, Speed GrimEntity2 | Simulation/Offset, Dig/Sequence | T (2.9 s, 13.6 s) |

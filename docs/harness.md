@@ -64,12 +64,29 @@ Flags: `--duration 60`, `--latencies 50,120,200`, `--profiles legit,speed,...`, 
 
 ## Profiles
 
-58 profiles run in the default gate: 38 from rounds 1-2, 13 of the 14 added in round 3, 3 added
-in round 5 and 4 in round 6. `clicker_lognormal` and `jumpreset` only run on request
+63 profiles run in the default gate: 38 from rounds 1-2, 13 of the 14 added in round 3, 3 added
+in round 5, 4 in round 6 and 5 in round 7. `clicker_lognormal` and `jumpreset` only run on request
 (`--profiles`): Augur does not separate them reliably. `legit_miner` and `xray` are *probe
 sessions*: the randomized probes collect evidence over minutes, so they run on their own with a
 longer duration (`--profiles legit,aimlock,aimassist_strong,movefix,legit_miner,xray --duration
 240`). `AUGUR_NO_PROBES=1` runs any scenario with the probes off, for A/B comparisons.
+
+| round-7 profile | technique (source) | expected detection |
+|---|---|---|
+| `keepsprint_swap` | KeepSprint, with a slot switch away and back before every hit (LiquidBounce `GrimKeepSprint` disabler, Grim #2849) | KeepSprint/Slowdown |
+| `legit_tp` | legit, teleported in place every 6 s | none |
+| `tpskip` | holds every teleport confirm for 3 s while moving and fighting (Grim #2991) | BadPackets/Teleport |
+| `legit_webbreak` | legit, fights in the cobweb arena with a sword and breaks the webs it walks into | none |
+| `noweb_break` | the same correctly timed web digs, but ignores the web from the first dig packet (Grim #3039) | NoWeb/Stuck |
+
+`--batches 2` (0.7.0) plays each phase's profiles in two sequential groups, same 60 s and same
+opponents, so half as many bots run next to the server: with all 63 profiles at once (126 bots) a
+full run took about 75 minutes on the 16-thread test machine and bot-side desyncs crossed the alert
+line in a few sessions; the 0.7.0 reference results are batched.
+
+`AUGUR_RECORD=1` turns on Augur's recorder for every bot (full-precision `.augrec.gz` journals in
+the server's `plugins/Augur/recordings`), for offline replays such as the quantization test in
+[research/human-data.md](research/human-data.md).
 
 | round-6 profile | technique | expected detection |
 |---|---|---|
@@ -113,6 +130,12 @@ CSVs: OpenAI VPT (rotations, keys, placements, inventory use) for `HumanReplayTe
 Minecraft Mouse Dynamics dataset (click timing) for `HumanClickReplayTest`. See
 [research/human-data.md](research/human-data.md).
 
+Real PvP with targets (0.7.0): `fetch_replaycenter.py` downloads selected replays from the Internet
+Archive copy of ReplayMod's Replay Center, `mcpr_to_augrec.py` converts them into recorder
+journals, and `ReplayCenterTest` (`-Daugur.replayCenter=<dir>`, optionally
+`-Daugur.replayQuantize=true` to cut full-precision recordings to the replay grids) runs them
+through the build.
+
 The legit bots' clicker follows the recorded players since 0.4.0: 6–16% spread inside a burst and
 a tempo that shifts by 3–9% between combos (0.3.0 used 16–24% with no shift).
 
@@ -145,6 +168,23 @@ fluid state each tick (touching water, fluid heights, submerged, swimming, and e
 the box with its height and flow) next to Augur's per-cell flows, so the two can be compared cell
 by cell. `--record` turns on Augur's gameplay recorder ([recorder.md](recorder.md)) for every
 client and copies the recordings to `results/real-clients/recordings`.
+
+Mounts (0.7.0): `--animals` lets the server keep animals (the default `spawn-animals=false` makes
+vanilla discard them every tick, summoned mounts included; natural spawning stays off), and the
+driver's `ride` mode drives a mount with real keys (no sneaking, jumps held 2-14 ticks to charge a
+horse's jump bar, stick boosts). `thirdparty/ride-legit.json` mounts vanilla clients on a horse, a
+donkey, a camel, a pig and a boat in `ride` and `boat` arenas (a step row, slabs, a fence line, ice,
+packed and blue ice, soul sand, slime, a pit; an ice field with a raised deck and a water channel);
+`thirdparty/ride-cheats.json` runs Meteor's EntitySpeed and BoatFly and Wurst's BoatFly there.
+`--vehicle-trace` logs every VEHICLE_MOVE the vehicle checks see.
+
+`--netjail` (0.7.0) routes every client JVM's Java networking (`http(s).proxyHost`,
+`socksProxyHost`) into a local jail (`client/netjail.py`) that logs and refuses each outbound
+connection attempt, per client, to `results/real-clients/netjail.jsonl`. The game's own netty
+connection to the localhost server is unaffected. It is a logging barrier, not a sandbox: code with
+its own sockets would bypass it, which is why third-party clients are also source-audited.
+Clients start every run with their modules off (Wurst's `enabled-hacks.json` and Meteor's settings
+are removed first), so a chat toggle switches a module on.
 
 The driver also carries a compatibility shim for Meteor Client only: Meteor's font scan reads
 font names through STB, which the headless launcher stubs out, so it is skipped and Meteor falls

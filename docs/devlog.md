@@ -3,6 +3,56 @@
 How Augur got built, round by round: what was tried, what broke, and what the numbers said. The
 [changelog](../CHANGELOG.md) lists the changes; this file explains them.
 
+## Round 7: 2026-11-28, the 2026 bypass reports, mounts and real PvP (v0.7.0)
+
+**Goal.** Use the new research tools (the `forum-research` server: GitHub issues of anticheats and
+clients, MPGH, elitepvpers; UnknownCheats) to find what gets past Augur now, try new clients after
+verifying them, mine the ReplayMod replay archives the user found on the Internet Archive for real
+player data, and keep improving.
+
+**What the reports found.** Grim's 2026 `bypass` issues and LiquidBounce's new mode table, each
+reproduced against Augur ([research/bypass-reports-2026.md](research/bypass-reports-2026.md)):
+- *KeepSprint with a slot-swap disabler* beat Augur 0.6.0 outright: two slot packets before every
+  hit made each sprint-hit "uncertain". Vanilla compares the held item once per tick, so Augur now
+  does too (A/B against 0.6.0: no alert before, 6.6 s after).
+- *Cancelling the teleport confirm* freezes the player on the server while the client moves and
+  hits. Vanilla confirms before it handles any later packet, so a ping answered first is proof:
+  BadPackets/Teleport, deterministic.
+- *Cobweb breaking* (NoWeb by digging the webs) was already caught.
+- *Mount speed and mount fly* were not checked at all, and **BoatFly/Gravity had never run**:
+  riding set Augur's general exemption and the check returned on it.
+
+**Mounts.** Vehicle/Speed and Vehicle/Fly bound a ridden mob by vanilla's `travel` using the mount's
+own attributes. The first version flagged every vanilla rider; real clients riding horses, donkeys,
+camels and pigs showed the four places it was wrong (the client's extra 0.98 for a mob it
+controls, Y-first collision at edges, 1.21's swept step-up, the supporting block's slipperiness),
+and the final version holds real riders to the bound exactly (largest excess 0.0) while Meteor's
+EntitySpeed and both BoatFly modules are caught. The same runs found a duplicate-rotation false
+positive for riders, and that the harness server had been discarding every animal.
+
+**Real PvP with targets, at last.** Every earlier round reported that no public data pairs real
+players' rotations with their targets. ReplayMod's Replay Center does: 15,083 uploaded replays on
+the Internet Archive, packed in yearly tars that archive.org serves member by member. A converter
+turns a replay into an Augur recording (attacks inferred from swings and hurt statuses, the
+client's receive order standing in for pings), and a quantization test on full-precision harness
+recordings showed the replays' 1.4-degree rotations neither create nor hide what Aim/Smooth
+measures. Over 205 replays (52.7 h) real players couple their aim to the target in the same tick
+far more than the bots' modelled hands; one replay reached Aim/Smooth's verdict at t 3.11, so the
+cutoff moved to t >= 4, which every cheat bot clears.
+
+**A new client, verified first.** ThunderHack Recode was source-audited (telemetry of the username,
+remote capes and configs, no credential access), built from a pinned commit with Gradle's wrapper
+checksum verified and its prebuilt native library removed, and run behind a new network jail that
+logs and refuses every outbound Java connection. Its Grim modes were caught in 1.4-13.6 s; its
+AimAssist, like Wurst's, was not separated.
+
+**Numbers.** With five new profiles a phase runs 126 bots, and the single-batch runs got slower and
+let three bot-side desync classes cross the alert line (4/237 and 3/237 legit). Playing each phase
+in two batches (`--batches 2`) removed all of it: 141/141 and 140/141 cheat sessions caught (one
+`tickbase` session at 200 ms ended at VL 2.4 of 3.0), 0/237 legit on both seeds, only `aimassist`
+over 30 s. Real clients: 0 of 12 legit vanilla clients, 0 of 5 riders, 0 of 4 ThunderHack opponents
+and the ThunderHack control alerted.
+
 ## Round 6: 2026-11-28, "better than simulation" (v0.6.0)
 
 **Goal.** Some clients already get past Grim's simulation and others like it: find a method that

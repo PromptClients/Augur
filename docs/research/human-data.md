@@ -237,14 +237,87 @@ open-source ML anticheats (LumoAiDetector, MKAC, MX, AIAClient, mc-behavioral-ch
 which publish models or collection tools but no player data. The randomized probes were built
 because of this gap: their false-positive bound needs no human data at all.
 
+## Round 7: real PvP with targets, from ReplayMod's Replay Center (Augur 0.7.0)
+
+Every earlier round said no public dataset pairs real players' rotations with their targets'
+positions. One does: **ReplayMod's Replay Center**, where players uploaded `.mcpr` replays between
+2015 and 2021, is preserved on the Internet Archive
+([replay_center_archive](https://archive.org/details/replay_center_archive): 15,083 replays in
+yearly tars, 87 GB, with a metadata zip of each replay's title, tags, server and version).
+
+**What a replay holds.** A `.mcpr` is every packet the recording client *received*, with its
+arrival time, plus the recording player as an entity: ReplayMod writes one movement packet per
+client tick for it (two in 2.x: tick start and tick end, merged here) and its arm swings. So a
+replay has, at the client's own timing, the recording player's tick-by-tick position and rotation
+and every other player's position as the client received it.
+
+**What it loses.** Rotations are bytes (1.40625 degrees), 1.8 positions 1/32 of a block, attacks
+and pings are not recorded. `test-harness/human-data/mcpr_to_augrec.py` converts a replay into an
+Augur recorder journal: an attack is inferred from an own swing followed within 600 ms by a hurt
+status of a player in front within 4.5 blocks; a synthetic ping before each own tick marks every
+packet received before that tick as processed (the earliest moment it could have been rendered,
+the conservative choice for a latency test). `ReplayCenterTest` runs the journals through the
+current build with Aim/Reaction switched on, and leaves out the checks that need full precision
+(the rotation grid, exact view rays, click timing, movement).
+
+**Does the format matter?** Twelve full-precision harness recordings (`AUGUR_RECORD=1`: legit
+bots and the aim-assist, strong-assist, aim-lock and movement-correction bots, 3 minutes each)
+were replayed exact and cut to the replay grids:
+
+| bots | Aim/Smooth max R0, exact | cut to 1.40625° and 1/32 block |
+|---|---|---|
+| 8 legit players and opponents | 0.234 | 0.250 |
+| `aimassist_strong` | 0.654 (t 8.6) | 0.688 (t 9.2) |
+| `aimlock` | 0.964 | 0.962 |
+| `movefix` | 1.081 | 1.109 |
+| `aimassist` (low gain) | 0.200 | 0.185 |
+
+The grids neither create nor hide a same-tick response, so replays measure what Aim/Smooth sees.
+
+**Real PvP.** 305 replays were downloaded (titles and tags matching PvP game modes, uploads titled
+or tagged as cheating evidence excluded), 205 converted with at least 10 inferred hits: **52.7
+hours, 14,753 hits**, mostly Hypixel 1.8.9 (Bed Wars, SkyWars, duels, UHC), plus practice servers.
+
+| | real PvP players (205 replays) | legit harness bots |
+|---|---|---|
+| Aim/Smooth evaluated | 109 replays | every session |
+| max R0 per replay, p50 / p90 / p99 / max | 0.246 / 0.512 / 0.752 / 0.795 | at most 0.25 |
+| R0 with t >= 3 (7 replays) | 0.24-0.71 | none |
+| Aim/Smooth alerts, 0.6.0 cutoffs | **1 replay** (2 alerts) and 1 more with one flag | none |
+| Aim/Reaction (enabled for the test), replays with 30+ events | 16, mean early response at most 0.47, no flag | - |
+| any other kept check | nothing | - |
+
+Real players couple their rotation to the target's motion in the same tick far more than the
+bots' modelled hands do: one replay in ten reaches an R0 above 0.5 at some point, against a
+cutoff of 0.45. The alerting replay is a 5-minute 1.8.9 practice-server clip titled "Satisfying
+combos" (283 hits, R0 0.714 with t 3.11); whether its player used an assist cannot be known. Every
+cheat-bot verdict in the 0.6.0 runs had t >= 4.2, so 0.7.0 raised Aim/Smooth's `min-t` from 3 to 4:
+the 205 replays then reach no verdict at all. Excluding the targets' knockback (`exclude-knockback`)
+changed nothing on the alerting replay, so it is not one's own hits moving the target along the
+aim.
+
+Uploads tagged or titled as cheating evidence (86 converted) were replayed too, but in those the
+recording player is mostly the reporter, not the cheater, so they are not cheat data: they only
+add 18.9 hours of mostly legit play (no alert).
+
+The replays are third-party data without a stated license: `fetch_replaycenter.py` downloads single
+replays out of the tars on request into `human-data/replaycenter/` (git-ignored), and nothing that
+identifies a player is committed.
+
+**Other sources checked this round.** The Hugging Face set
+[`minecraftrankeddataset/ranked-minecraft-pvp-review-sample`](https://huggingface.co/datasets/minecraftrankeddataset/ranked-minecraft-pvp-review-sample)
+(6,000 ranked 1v1 UHC matches, CC-BY-4.0) holds match totals (hits, combos, crits, damage), not
+inputs. NetVision and KaelusAI's Shard publish code only (Shard sends data to its own cloud);
+LumoAiDetector's releases are plugin jars.
+
 ## What is still uncalibrated
 
 These checks have only seen bots and need real PvP players (enable `telemetry.enabled: true`):
 
-- **Aim/Smooth** and **Aim/Reaction**: no public dataset pairs human rotations with target
-  positions (HALData has the rotations but not the targets). 0.5.0's recorder
-  ([recorder.md](../recorder.md)) lets a server collect exactly that from consenting players. Real vanilla clients now play in the harness ([real-clients.md](real-clients.md)), but
-  driven by a model hand.
+- **Aim/Smooth** and **Aim/Reaction** now have real PvP with targets (Replay Center, above), but at
+  1.4° rotations, from 1.8-era players, with attacks inferred from swings. 0.5.0's recorder
+  ([recorder.md](../recorder.md)) lets a server collect full-precision data from consenting
+  players.
 - **TriggerBot**, **AutoCrystal/Timing**, **JumpReset**, **AutoFish**: human reaction times in
   combat. AutoClicker now rests on real click timing, but at survival tempo (see above);
   ChestStealer/Reaction and Inventory/ClickSpeed on real inventory use, but frame-quantised.

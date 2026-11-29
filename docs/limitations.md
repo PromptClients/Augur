@@ -8,23 +8,25 @@
 - **Real-client tests are narrow.** The real clients ran on the server's machine without the
   latency proxy, with model or replayed input, and the third-party modules at default settings.
   Meteor 0.5.8 does not start headless (its fonts need STB), so only Wurst was tested.
-- **Aim/Smooth has the thinnest margin and no real-player validation.** With obstacles in every
-  arena, the worst legit window reached a lag-0 response of 0.57 with low significance (a legit
-  opponent; knockback from one's own hits moves the target along one's aim). The lag-0 cutoff is
-  0.45 with t ≥ 3. The 0.3.0 early-response verdict (lag 0 + 1 ≥ 0.75 *and* lag 0 ≥ 0.3) adds
-  margin for assists under latency. A legit falling bot reached 0.71 on lag 0 + 1, but with lag 0
-  near 0.2. No public dataset pairs human rotations with target positions, so these cutoffs are
-  bot-calibrated.
+- **Aim/Smooth has the thinnest margin.** Real players couple their rotation to the target's
+  motion in the same tick much more than the harness's modelled hands: over 205 real PvP replays
+  (52.7 h, Replay Center, 0.7.0) one replay in ten reached a lag-0 response above 0.5 at some
+  point, against the 0.45 cutoff, and one reached the 0.6.0 verdict (R0 0.71, t 3.11). 0.7.0
+  requires t >= 4 (every cheat-bot verdict had t >= 4.2), and the replays then reach no verdict.
+  The replays have 1.4-degree rotations and inferred attacks, and come from 1.8-era players; the
+  margin is real but small. Treat Aim/Smooth alerts as leads: in the default `mode: suspects` they
+  make Probe/Aim test the player, with a bound of its own.
 - **AutoClicker's `max-cps` (20) is close to real PvP.** The fastest 50-click window of a legit
   1.8 PvP player in HALData was 20.8 CPS. Two windows above the limit make an alert; raise it on
   servers where butterfly or drag clicking is allowed.
 - **Real-player calibration is partial.** Aim/Sensitivity, Aim/Linear and the rotation
   invariants were replayed on 14.7 h of recorded real players, placement and inventory timing on
   the same data, and AutoClicker on 13 h of real click timing (see
-  [research/human-data.md](research/human-data.md)). All of it is survival play, the rotations at
-  one sensitivity, the clicks at survival tempo. Aim/Smooth, Aim/Reaction, TriggerBot,
-  AutoCrystal, JumpReset, AutoFish and Timer/Balance (on real networks) are still validated
-  against bots and model-driven real clients only. Enable `telemetry.enabled: true` and calibrate
+  [research/human-data.md](research/human-data.md)). That is survival play, the rotations at
+  one sensitivity, the clicks at survival tempo. Aim/Smooth and Aim/Reaction were replayed on
+  52.7 h of real PvP with targets (Replay Center, 0.7.0), but at 1.4-degree rotations with inferred
+  attacks. TriggerBot, AutoCrystal, JumpReset, AutoFish and Timer/Balance (on real networks) are
+  still validated against bots and model-driven real clients only. Enable `telemetry.enabled: true` and calibrate
   on your players before acting on them.
 - **AutoClicker can still hit an unusually steady hand.** Real players click about as regularly as
   a uniform random clicker (5–16% spread). 0.4.0 also requires a stationary tempo over 400 clicks,
@@ -83,7 +85,9 @@
   rules as a legitimate alternative (older clients via ViaVersion use them, and so does
   prismarine), so collision-order differences never flag.
 - **Not modelled by the engine** (those ticks are exempted and re-anchored, not flagged): powder
-  snow, scaffolding, bubble columns, riptide, vehicles (boats get the separate gravity check),
+  snow, scaffolding, bubble columns, riptide (a trident-fly technique for 2b2t's Grim was posted on
+  UnknownCheats in November 2026; riptide is the next movement item), vehicles (ridden mobs get
+  the Vehicle/Speed and Vehicle/Fly bounds since 0.7.0, boats the separate gravity check),
   creative flight, entity scale ≠ 1, crawling through one-block gaps on land, trapdoor ladders,
   context-dependent block shapes, and the 0.05/tick push from overlapping mobs (players' pushes
   are modelled exactly since 0.3.0; in a crowd of two or more the summed push is bounded rather
@@ -100,7 +104,18 @@
   is lenient by design (the server spawns the rocket at its older view of a fast player).
 - **Untested in the harness** (unit-tested or reasoned only): NoSlow with food, AutoCrystal/Timing
   (the crystal aura is caught first by BadPackets/Entity), HotbarMacro, UseRotation,
-  AttributeSwap, AutoFish, BoatFly, FastUse and most BadPackets types against real cheats.
+  AttributeSwap, AutoFish, FastUse and most BadPackets types against real cheats.
+- **Vehicles are bounded, not simulated.** Vehicle/Speed and Vehicle/Fly hold a ridden mob to the
+  parts of vanilla's `travel` that bound it whatever the rider pressed (friction, acceleration from
+  the mount's own speed attribute, gravity, jump strength, step height). Inside that bound a mount
+  can still steer freely, so a speed cheat that stays below the mount's real top speed (Meteor's
+  EntitySpeed default of 10 m/s is slower than a fast horse on the ground) is only caught in the
+  air, where vanilla slows it. Ticks in fluids, near climbable or sticky blocks, after a velocity
+  the server sent to the mount, on slime and beds, and the ticks of a camel's dash are left out.
+  Striders on lava are therefore unchecked. Validated against real vanilla clients riding horses,
+  donkeys, camels, pigs and boats, not mules, llamas (not steerable) or skeleton and zombie horses.
+- **Shulker boxes** are dynamic blocks without a modelled shape; a player pushed by an opening lid
+  is exempt for those ticks (a "shulker high jump" was reported against Grim, issue #2636).
 - **JumpReset is a supporting signal.** Skilled players jump-reset predictable trades at high
   rates, so only perfect 16/16 windows count and two are needed. The `jumpreset` profile is
   excluded from the default pass/fail set.

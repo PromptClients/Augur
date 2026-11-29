@@ -6,7 +6,64 @@ legit fighter, or a passive player in the building, looting and elytra arenas. A
 counts as caught when one of the profile's expected checks alerts. A legit session (legit
 subjects plus every opponent) fails on *any* alert. In 0.3.0 and 0.4.0 that gives 114 cheat
 sessions and 192 legit sessions per run (38 cheat and 13 legit profiles); 0.5.0 adds three water
-profiles (120 and 204), 0.6.0 four more (132 and 216).
+profiles (120 and 204), 0.6.0 four more (132 and 216), 0.7.0 five more (141 and 237).
+
+## 0.7.0 (2026-11-28)
+
+### Bot harness
+
+63 gated profiles (five new: `keepsprint_swap`, `legit_tp`, `tpskip`, `legit_webbreak`,
+`noweb_break`), so 141 cheat sessions and 237 legit sessions per run. Default configuration.
+
+| seed | phase batches | cheat sessions caught | within 30 s | time to flag | legit sessions flagged |
+|---|---|---|---|---|---|
+| 1337 | 2 | **141/141** | 138/141 | mean 7.2 s, max 40.8 s | **0/237** (51 sub-threshold violations) |
+| 9001 | 2 | 140/141 | 137/141 | mean 7.0 s, max 57.7 s | **0/237** (47 sub-threshold violations) |
+| 1337 | 1 | 141/141 | 131/141 | mean 10.1 s, max 99.0 s | 4/237 (282 sub-threshold violations) |
+| 9001 | 1 | 141/141 | 135/141 | mean 8.8 s, max 66.6 s | 3/237 (138 sub-threshold violations) |
+
+- **Load.** With five more profiles a phase runs 126 bots next to the server, and the single-batch
+  runs took about 75 minutes instead of 50. Detections got slower in scattered sessions
+  (fastplace 77 s, autototem 36 s, tickbase 99 s, each at one latency only), and three
+  bot-side classes that the 0.6.0 runs also showed as sub-threshold violations crossed the alert
+  line: Velocity/Horizontal in the cobweb arena, Simulation/Offset for the builder (a bot walking
+  into a block it has not seen removed, the 0.3.0 desync class), and one Velocity alert in the lake
+  arena. `--batches 2` plays each phase's profiles in two sequential groups (same 60 s, same
+  opponents) and removes all of it: the batched runs are the reference for 0.7.0.
+- **The gate still fails on time, mostly by design**: `aimassist` takes 39-58 s because AutoClicker
+  waits for 400 clicks of stationary tempo so that it never flags real players' steady clicking.
+  `tickbase` was caught within 26 s in five of six sessions; at 200 ms on seed 9001 its
+  Timer/Balance VL reached 2.4 of the 3.0 alert line in 60 s (a miss; Timer/Balance's tolerance
+  grows with the round trip's spread).
+- **New profiles**: `keepsprint_swap` 5.7-14.6 s (KeepSprint/Slowdown; with the 0.6.0 rule: no
+  alert), `tpskip` 4.1-4.2 s (BadPackets/Teleport), `noweb_break` 0.4-4.1 s (NoWeb/Stuck);
+  `legit_tp` and `legit_webbreak` clean.
+- **Aim/Smooth at t >= 4**: `aimassist_strong` 17.1-19.3 s, `aimlock` 16.6-17.7 s, `movefix`
+  17.3-17.6 s, as in 0.6.0.
+- Fixed in the bots on the way: the legit web breaker first broke webs at full speed in the air and
+  did not remove them locally at STOP (both unlike vanilla, both flagged by Augur), and every bot
+  decided whether a cobweb blocked its hit by sampling the ray every 0.05 blocks, which stepped
+  over web corners (WallHit/Blocks then flagged hits vanilla could not make).
+
+### Real clients
+
+| run | result |
+|---|---|
+| 12 legit vanilla clients (duels, a crowd, wanderers, replays of recorded players; 66 test teleports) | 0 alerted |
+| vanilla riders: horse, donkey, camel, pig, boat | 0 alerted; no vehicle violation; largest excess over the vehicle bound 0.0 |
+| Meteor 0.5.8 EntitySpeed (horse, pig), BoatFly; Wurst 7.51.2 BoatFly | all caught: Vehicle/Speed 24.6 s and 13.2 s, BoatFly/Gravity 3.3 s and 4.8 s |
+| ThunderHack Recode 1.7 Aura (Grim), Velocity GrimNew, Criticals Grim, Speed GrimEntity2 | all caught: 1.4 s, 2.9 s, 3.9 s, 13.6 s |
+| ThunderHack AimBot AimAssist | not separated (lag-0 response 0.03) |
+| ThunderHack loaded, nothing on (control), and every ThunderHack opponent | 0 alerted |
+
+Details: [research/real-clients.md](research/real-clients.md).
+
+### Real PvP replays
+
+205 Replay Center replays (52.7 h, 14,753 inferred hits) through every check that works at the
+replays' precision: no alert, no Aim/Smooth verdict, no Aim/Reaction flag. With the 0.6.0
+Aim/Smooth cutoff (t >= 3) one replay alerted. Details:
+[research/human-data.md](research/human-data.md).
 
 ## 0.6.0 (2026-11-28)
 
