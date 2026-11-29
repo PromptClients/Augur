@@ -273,7 +273,142 @@ public final class PlayerData {
         this.aimProbeCombatTicks = config.check("probe-aim").getInt("combat-ticks", 60);
         this.aimProbeSuspectTicks = config.check("probe-aim").getInt("suspect-ticks", 6000);
         this.oreProbe = new dev.augur.probe.OreProbe(config.check("probe-ore"));
+        this.totemProbe = new dev.augur.probe.TotemProbe(config.check("probe-totem"));
+        this.totemSuspectNanos = (long) (config.check("probe-totem").getDouble("suspect-seconds", 600.0) * 1.0E9);
         this.checks = CheckRegistry.create(this, config);
+    }
+
+    // =====================================================================================
+    // Totems: inventory state sampled on the main thread, and the totem probe
+    // =====================================================================================
+
+    /** Fake-empty-offhand rounds (see {@link dev.augur.probe.TotemProbe}). */
+    public final dev.augur.probe.TotemProbe totemProbe;
+    /** Totem-probe rounds started without a client (unit tests): ping id, 1 = stimulus / 0 = placebo. */
+    public final java.util.ArrayList<int[]> testTotemRounds = new java.util.ArrayList<>();
+    private final long totemSuspectNanos;
+    private volatile long totemSuspectUntilNanos = Long.MIN_VALUE / 2;
+    private volatile int hotbarTotemMask;
+    private volatile boolean offhandTotem;
+    private volatile int storageTotems;
+    private volatile boolean ownInventoryOnly;
+
+    /** Main thread, every tick: where the player's totems are (server state). */
+    public void setTotemState(int hotbarMask, boolean offhand, int storage, boolean ownInventory) {
+        this.hotbarTotemMask = hotbarMask;
+        this.offhandTotem = offhand;
+        this.storageTotems = storage;
+        this.ownInventoryOnly = ownInventory;
+    }
+
+    private volatile int hotbarBlockMask;
+    private volatile boolean offhandBlock;
+    private volatile boolean blocksSampled;
+
+    /** Main thread, every tick: which hotbar slots (and the offhand) hold block items. */
+    public void setBlockItems(int hotbarMask, boolean offhand) {
+        this.hotbarBlockMask = hotbarMask;
+        this.offhandBlock = offhand;
+        this.blocksSampled = true;
+    }
+
+    /**
+     * Whether a placement with this hand can put a block into the world on the client. Using an end
+     * crystal, a bucket or any other item on a block predicts no block; before the first sample
+     * (unit tests) every placement counts.
+     */
+    private boolean blockInHand(boolean mainHand) {
+        if (!blocksSampled) {
+            return true;
+        }
+        return mainHand ? heldSlot >= 0 && heldSlot < 9 && (hotbarBlockMask & (1 << heldSlot)) != 0 : offhandBlock;
+    }
+
+    /** The hotbar slot (0-8) held a totem of undying at the last main-thread sample. */
+    public boolean hotbarTotem(int slot) {
+        return slot >= 0 && slot < 9 && (hotbarTotemMask & (1 << slot)) != 0;
+    }
+
+    public boolean mainHandTotem() {
+        return hotbarTotem(heldSlot) || tick - claimedMainTotemTick <= 1;
+    }
+
+    private long claimedMainTotemTick = Long.MIN_VALUE / 2;
+
+    /** The client's own click put a totem into its held hotbar slot (netty thread). */
+    public void claimMainHandTotem() {
+        claimedMainTotemTick = tick;
+    }
+
+    /**
+     * Probe/Totem in its default mode only probes players an automation check has alerted on (or
+     * AutoTotem/Reaction has any violation for): inventory, totem, crystal and combat automation
+     * usually come together in one client.
+     */
+    public boolean totemSuspect() {
+        return System.nanoTime() < totemSuspectUntilNanos;
+    }
+
+    private void refreshTotemSuspect() {
+        for (Check check : checks) {
+            String n = check.name();
+            if (!check.enabled()) {
+                continue;
+            }
+            boolean automation = n.equals("AutoTotem") || n.equals("Inventory") || n.equals("ChestStealer")
+                    || n.equals("AutoCrystal") || n.equals("Place") || n.equals("Aim") || n.equals("AutoClicker")
+                    || n.equals("TriggerBot") || n.equals("MultiAura") || n.equals("Input") || n.equals("HotbarMacro")
+                    || n.equals("AttributeSwap");
+            if (automation && (check.vl() >= check.alertVl() || (n.equals("AutoTotem") && check.vl() > 0.0))) {
+                totemSuspectUntilNanos = System.nanoTime() + totemSuspectNanos;
+                return;
+            }
+        }
+    }
+
+    /**
+     * Main thread, every tick: runs the totem probe's rounds. Returns true if the client's inventory
+     * must be re-sent now (the caller does it with Bukkit's {@code updateInventory}).
+     */
+    public boolean tickTotemProbe(long serverTick, boolean survival) {
+        if (totemProbe.takeResync()) {
+            return true;
+        }
+        if (!totemProbe.enabled()) {
+            return false;
+        }
+        boolean eligible = (user == null || user.getEncoderState() == ConnectionState.PLAY) && !exempt && survival
+                && hasPosition && offhandTotem && storageTotems >= 1 && ownInventoryOnly
+                && (totemProbe.always() || totemSuspect());
+        int decision = totemProbe.poll(serverTick, eligible);
+        if (decision < 0) {
+            return false;
+        }
+        int id = transactions.nextProbeId();
+        if (id == 0) {
+            return false;
+        }
+        totemProbe.begin(decision == 1, id, serverTick);
+        if (user == null) {
+            testTotemRounds.add(new int[] {id, decision});  // unit tests: no client to send to
+            return false;
+        }
+        if (decision == 1) {
+            // Inventory slot 40 (the offhand) of the client's own inventory, outside any menu: the
+            // container state id is not touched, so later clicks stay in sync.
+            user.sendPacket(new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetSlot(
+                    -2, 0, 40, com.github.retrooper.packetevents.protocol.item.ItemStack.EMPTY));
+        }
+        user.sendPacket(new WrapperPlayServerPing(id));
+        return false;
+    }
+
+    private void dispatchTotemRound(dev.augur.probe.TotemProbe.Round r) {
+        for (Check check : checks) {
+            if (check.enabled()) {
+                check.onTotemProbeRound(r);
+            }
+        }
     }
 
     // =====================================================================================
@@ -588,6 +723,15 @@ public final class PlayerData {
         world.expirePredictions(tick);
         flushDeferredBlocks();
         refreshAimSuspect();
+        if (totemProbe.enabled()) {
+            if ((tick & 15) == 0) {
+                refreshTotemSuspect();
+            }
+            dev.augur.probe.TotemProbe.Round round = totemProbe.onMove();
+            if (round != null) {
+                dispatchTotemRound(round);
+            }
+        }
         if (oreProbe.enabled() && hasPosition) {
             int mode = clientState.latest().gameMode();
             oreProbe.refresh(world, BlockTable.get(), tick, x, y, z, mode == 0 || mode == 2, blockSender);
@@ -1071,6 +1215,10 @@ public final class PlayerData {
         int before = transactions.outOfOrderCount();
         boolean matched = transactions.onPong(id, now);
         if (ours) {
+            dev.augur.probe.TotemProbe.Round totemRound = totemProbe.onPong(id, now);
+            if (totemRound != null) {
+                dispatchTotemRound(totemRound);
+            }
             long acked = transactions.ackedSeq();
             clientState.acknowledge(acked);
             world.acknowledge(acked);
@@ -1290,7 +1438,8 @@ public final class PlayerData {
         p.clickedId = world.id(bx, by, bz);
         // The client predicts its own placement immediately: treat the neighbouring cell as
         // possibly solid until the server's answer (or a timeout).
-        if (face >= 0 && face < 6 && (BlockTable.get().flags(p.clickedId) & BlockTable.REPLACEABLE) == 0) {
+        if (face >= 0 && face < 6 && (BlockTable.get().flags(p.clickedId) & BlockTable.REPLACEABLE) == 0
+                && blockInHand(mainHand)) {
             int nx = bx + FACE_X[face];
             int ny = by + FACE_Y[face];
             int nz = bz + FACE_Z[face];
@@ -1318,6 +1467,9 @@ public final class PlayerData {
         }
         if (action == Actions.DIG_SWAP_OFFHAND || action == Actions.DIG_DROP || action == Actions.DIG_DROP_ALL) {
             lastInventoryActivityTick = tick;
+        }
+        if (action == Actions.DIG_SWAP_OFFHAND && mainHandTotem()) {
+            totemProbe.onResponse("swap");
         }
         if (action == Actions.DIG_START) {
             miningActive = true;
@@ -1480,6 +1632,9 @@ public final class PlayerData {
         c.totemToOffhand = totemToOffhand;
         c.changedSlots = changed;
         lastClickTick = tick;
+        if (windowId == 0 && totemToOffhand) {
+            totemProbe.onResponse("click");
+        }
         if (windowId == 0) {
             inventoryOpenGuess = true;
         }
@@ -1594,6 +1749,7 @@ public final class PlayerData {
                     (relX ? 1 : 0) | (relY ? 2 : 0) | (relZ ? 4 : 0);
         }
         pendingServerTeleports++;
+        totemProbe.abort();
         resetChecks();
     }
 
@@ -1619,6 +1775,7 @@ public final class PlayerData {
         clientState.reset();
         aimProbe.clear();
         oreProbe.clear();
+        totemProbe.clear();
         deferredBlocks.clear();
         resetChecks();
     }
@@ -1647,6 +1804,7 @@ public final class PlayerData {
     }
 
     public void onTotemPop() {
+        totemProbe.abort();
         long seq = transactions.sentSeq();
         for (Check check : checks) {
             if (check.enabled()) {
@@ -1656,6 +1814,7 @@ public final class PlayerData {
     }
 
     public void onOpenWindow(int windowId) {
+        totemProbe.abort();
         previousWindowId = openWindowId;
         openWindowId = windowId;
         containerOpenSeq = transactions.sentSeq();

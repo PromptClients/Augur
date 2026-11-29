@@ -166,13 +166,19 @@ class PacketChecksTest {
         Sink sink = new Sink();
         PlayerData d = player(sink);
         tick(d, 0F, 0F);
-        // pop sent after the ping of the next tick, client refills before its next movement packet
-        int id = TransactionTracker.TAG | (++pingId);
-        d.onTransactionSent(id, nanos);
-        d.onTotemPop();
-        d.handlePong(id, nanos + 1);
-        d.handleClick(0, 45, 40, 2, true, 2, nanos + 2);
-        assertEquals(1, sink.count("AutoTotem/Reaction"));
+        // pop sent after the ping of the next tick, client refills before its next movement packet;
+        // a pattern is needed (4 of the last 6 reactions fast)
+        for (int pop = 0; pop < 4; pop++) {
+            int id = TransactionTracker.TAG | (++pingId);
+            d.onTransactionSent(id, nanos);
+            d.onTotemPop();
+            d.handlePong(id, nanos + 1);
+            d.handleClick(0, 45, 40, 2, true, 2, nanos + 2);
+            assertEquals(pop < 3 ? 0 : 1, sink.count("AutoTotem/Reaction"));
+            for (int i = 0; i < 5; i++) {
+                tick(d, 0F, 0F);
+            }
+        }
 
         // a human: several ticks later
         Sink human = new Sink();

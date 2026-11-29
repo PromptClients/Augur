@@ -347,6 +347,13 @@ checks:
     alert-vl: 2.0
     decay-per-second: 0.02
 
+  autocrystal-exact:        # crystal attacks whose rotation points exactly at the crystal's base, centre or top
+    enabled: true           # (a crystal never moves, so the point is known to float precision)
+    alert-vl: 1.0
+    decay-per-second: 0.005
+    exact-degrees: 0.02     # angular distance that counts as exact
+    exact-needed: 3         # exact attacks among the last 20 crystal attacks
+
   attribute-swap:           # hotbar swap into the attack tick and back within max-back-ticks
     enabled: true
     alert-vl: 3.0
@@ -364,6 +371,11 @@ checks:
     decay-per-second: 0.05
     range: 4.5
     tolerance: 0.0005
+
+  place-exact:              # cursor exactly at the clicked face's centre (crystal auras, Surround, AutoTrap,
+    enabled: true           # scaffolds build the click from the block); axis-aligned rays through the centre are skipped
+    alert-vl: 2.5           # three exact clicks within ~25 s
+    decay-per-second: 0.02
 
   place-multi:              # two different clicked blocks/faces in one (engine-proven single) tick
     enabled: true
@@ -420,9 +432,13 @@ checks:
 
   autototem:                # ticks between the earliest moment a totem pop was visible and the refill
     enabled: true           # (an upper bound on reaction time; humans need 3+ ticks even hover-totem)
-    alert-vl: 2.0
+    alert-vl: 1.0
     decay-per-second: 0.002
     max-ticks: 2
+    slot-max-ticks: 1       # hotbar switch to a totem after the pop (AutoDoubleHand): one key press
+    window: 6               # a fast reaction counts only if `needed` of the last `window` reactions were fast
+    needed: 4
+    max-pings: 3            # ... and the client answered at most this many pings since the pop (an idle client sends no movement packets)
 
   # ---------------------------------------------------------------------------------------------
   # Randomized probes. The server runs small experiments whose outcome a legitimate client cannot
@@ -464,3 +480,17 @@ checks:
     min-player-distance: 3.0
     alt-rate: 0.7           # sent fraction among reached decoys assumed for an X-ray user
     alpha: 1.0e-6           # a legitimate miner reaches on average 1/alpha decoys before a false alarm
+
+  probe-totem:              # Probe/Totem: show this client alone an empty offhand (nothing changes on the
+    enabled: true           # server); an AutoTotem refills it on its next tick, a hand cannot in ~150 ms
+    mode: suspects          # suspects: only players an automation check alerted on (for suspect-seconds); always: anyone eligible
+    suspect-seconds: 600
+    alert-vl: 1.0
+    decay-per-second: 0.005
+    stimulus-probability: 0.25  # rounds that show the empty offhand; the rest are placebo rounds (a ping only)
+    spacing-min-ticks: 30   # server ticks between rounds (one stimulus every ~9 s on average)
+    spacing-max-ticks: 60
+    window-moves: 3         # movement packets after the round's ping answer in which a refill counts
+    window-pings: 3         # ... or further ping answers, whichever comes first (a still client sends no movement packets)
+    pong-timeout-ticks: 100
+    alpha: 1.0e-6           # anytime-valid false-positive bound of the whole session

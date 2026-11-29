@@ -233,6 +233,9 @@ public final class PacketHandler extends PacketListenerAbstract {
                 Vector3i p = w.getBlockPosition();
                 int face = w.getBlockFaceId();
                 data.handleDig(action, p.getX(), p.getY(), p.getZ(), face >= 0 && face < 6 ? face : -1, w.getSequence());
+                if (action == Actions.DIG_SWAP_OFFHAND && data.totemProbe.cancelInventoryActions()) {
+                    event.setCancelled(true);
+                }
             }
         } else if (type == PacketType.Play.Client.USE_ITEM) {
             WrapperPlayClientUseItem w = new WrapperPlayClientUseItem(event);
@@ -259,6 +262,13 @@ public final class PacketHandler extends PacketListenerAbstract {
                 ItemStack offhand = map.get(45);
                 totem = w.getWindowId() == 0 && offhand != null && !offhand.isEmpty()
                         && offhand.getType() == ItemTypes.TOTEM_OF_UNDYING;
+                // A totem moved into the held hotbar slot (the first half of a click + hand-swap
+                // refill): the client holds it in the main hand before the server's next sample.
+                ItemStack selected = map.get(36 + data.heldSlot());
+                if (w.getWindowId() == 0 && selected != null && !selected.isEmpty()
+                        && selected.getType() == ItemTypes.TOTEM_OF_UNDYING) {
+                    data.claimMainHandTotem();
+                }
                 if (changed <= 128) {
                     changedSlots = new int[changed];
                     changedTypes = new int[changed];
@@ -273,6 +283,11 @@ public final class PacketHandler extends PacketListenerAbstract {
             int mode = w.getWindowClickType() == null ? -1 : w.getWindowClickType().ordinal();
             data.handleClick(w.getWindowId(), w.getSlot(), w.getButton(), mode, totem, changed,
                     changedSlots, changedTypes, now);
+            if (w.getWindowId() == 0 && data.totemProbe.cancelInventoryActions()) {
+                // The client was shown a fake empty offhand (Probe/Totem); the server's offhand
+                // still holds the totem. The real inventory is re-sent right after the round.
+                event.setCancelled(true);
+            }
         } else if (type == PacketType.Play.Client.CLOSE_WINDOW) {
             data.handleCloseWindow(new WrapperPlayClientCloseWindow(event).getWindowId());
         } else if (type == PacketType.Play.Client.PLAYER_ABILITIES) {

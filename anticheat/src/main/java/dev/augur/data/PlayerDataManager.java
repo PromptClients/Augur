@@ -113,7 +113,11 @@ public final class PlayerDataManager {
             refreshVehicle(p, data);
             data.setElytraInHand(hand.getType() == Material.ELYTRA
                     || p.getInventory().getItemInOffHand().getType() == Material.ELYTRA);
+            refreshTotems(p, data);
             data.sendTransaction();
+            if (data.tickTotemProbe(Bukkit.getCurrentTick(), mode == GameMode.SURVIVAL || mode == GameMode.ADVENTURE)) {
+                p.updateInventory();
+            }
             if (p.hasCooldown(Material.SHIELD)) {
                 data.shieldCooldownTick = Bukkit.getCurrentTick();
             }
@@ -168,6 +172,38 @@ public final class PlayerDataManager {
         boolean gravity = !le.hasGravity() || le.hasPotionEffect(PotionEffectType.SLOW_FALLING)
                 || le.hasPotionEffect(PotionEffectType.LEVITATION);
         data.setVehicleState(le.getEntityId(), speed, jump, jb != null ? jb.getAmplifier() + 1 : 0, stepHeight, gravity);
+    }
+
+    /**
+     * Where the player's totems are: hotbar slots (bit mask), offhand, and how many storage slots
+     * (hotbar and main inventory) hold one (AutoTotem/Reaction and Probe/Totem), and which hotbar
+     * slots hold block items (the placement prediction: an end crystal used on obsidian places no
+     * block).
+     */
+    private static void refreshTotems(Player p, PlayerData data) {
+        org.bukkit.inventory.PlayerInventory inv = p.getInventory();
+        int mask = 0;
+        int blocks = 0;
+        int storage = 0;
+        for (int i = 0; i < 36; i++) {
+            ItemStack it = inv.getItem(i);
+            if (it == null) {
+                continue;
+            }
+            if (it.getType() == Material.TOTEM_OF_UNDYING) {
+                storage++;
+                if (i < 9) {
+                    mask |= 1 << i;
+                }
+            } else if (i < 9 && it.getType().isBlock() && !it.getType().isAir()) {
+                blocks |= 1 << i;
+            }
+        }
+        ItemStack off = inv.getItemInOffHand();
+        boolean offhand = off.getType() == Material.TOTEM_OF_UNDYING;
+        data.setBlockItems(blocks, off.getType().isBlock() && !off.getType().isAir());
+        boolean own = p.getOpenInventory().getType() == org.bukkit.event.inventory.InventoryType.CRAFTING;
+        data.setTotemState(mask, offhand, storage, own);
     }
 
     private static boolean holds(Player p, Material m) {

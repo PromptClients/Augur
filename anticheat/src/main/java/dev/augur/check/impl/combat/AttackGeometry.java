@@ -7,6 +7,7 @@ import dev.augur.data.FlyingContext;
 import dev.augur.data.PlayerData;
 import dev.augur.data.TickHistory;
 import dev.augur.util.AABB;
+import dev.augur.util.MathUtil;
 import dev.augur.util.Vec3;
 import dev.augur.world.BlockTable;
 import dev.augur.world.RayCaster;
@@ -108,7 +109,10 @@ public final class AttackGeometry {
 
         @Override
         public void onAttackResolved(AttackRecord a, FlyingContext c) {
-            if (data.isExempt() || !a.targetKnown || !a.targetIsPlayer || c.teleport) {
+            // Players, and end crystals (since 0.8.0): a crystal never moves after it spawns, so its
+            // hitbox is exact; crystal auras that do not rotate (or rotate after the attack) miss it.
+            if (data.isExempt() || !a.targetKnown || c.teleport
+                    || !(a.targetIsPlayer || "end_crystal".equals(a.targetType))) {
                 return;
             }
             // Only judge when the attack tick's movement packet really carried a fresh rotation, or
@@ -199,6 +203,104 @@ public final class AttackGeometry {
     }
 
     /**
+     * AutoCrystal/Exact: the rotation of a crystal attack points exactly at one of the crystal's
+     * centre-line points (its base, centre or top), as a crystal aura computes it.
+     *
+     * <p>An end crystal never moves after it spawns and the client gets its position as doubles, so
+     * the server knows the point a crystal aura aims at to float precision. Auras compute the
+     * rotation from the eye straight to a fixed point of the target (Meteor: the yaw to the crystal's
+     * position and the pitch to its feet), so the view ray passes through that point within the
+     * float rounding of the sent rotation. A hand puts the crosshair somewhere on a 2 x 2 x 2 block
+     * box: within 0.02 degrees of one given point with a probability of roughly
+     * {@code pi * 0.02^2 / 1400 ~ 1e-6} per point at 3 blocks. The test tries 3 points, 3 eye
+     * positions (the aura may compute before or after the tick's move), 2 eye heights and both
+     * rotations around the attack (the tick's packet, or the one before when the attack follows the
+     * movement packet): about 4e-5 per attack. Three exact attacks among a player's last 20 crystal
+     * attacks are then ~7e-11 for a human. Auras that round their rotation to the mouse grid
+     * ("GCD fix") miss by up to half a grid step and are left to the other checks.</p>
+     */
+    public static final class AutoCrystalExact extends Check {
+        private static final int WINDOW = 20;
+        private static final double[] EYES = {1.62F, 1.27F};
+        private final boolean[] exact = new boolean[WINDOW];
+        private int next;
+        private int count;
+        private final double maxDegrees;
+        private final int needed;
+        private final Vec3 look = new Vec3();
+
+        public AutoCrystalExact(PlayerData data, CheckConfig config) {
+            super(data, "AutoCrystal", "Exact", config, 1.0, 0.005);
+            this.maxDegrees = config.getDouble("exact-degrees", 0.02);
+            this.needed = Math.max(2, config.getInt("exact-needed", 3));
+        }
+
+        @Override
+        public void onAttackResolved(AttackRecord a, FlyingContext c) {
+            if (data.isExempt() || !a.targetKnown || c.teleport || !"end_crystal".equals(a.targetType)) {
+                return;
+            }
+            double cx = a.candidateBox.centerX();
+            double cz = a.candidateBox.centerZ();
+            double base = a.candidateBox.minY;
+            double best = Double.MAX_VALUE;
+            int bestPoint = -1;
+            double[][] eyes = {{a.px, a.py, a.pz}, {a.x, a.y, a.z}, {c.x, c.y, c.z}};
+            double[][] rots = {{c.yaw, c.pitch}, {a.preYaw, a.prePitch}};
+            for (double[] r : rots) {
+                if (Math.abs(r[1]) >= 89.9) {
+                    continue; // straight up or down: an axis-aligned ray, not a computed one
+                }
+                MathUtil.lookVector(r[0], r[1], look);
+                for (double[] e : eyes) {
+                    for (double h : EYES) {
+                        for (int point = 0; point < 3; point++) {
+                            double ang = angle(look, cx - e[0], base + point - (e[1] + h), cz - e[2]);
+                            if (ang < best) {
+                                best = ang;
+                                bestPoint = point;
+                            }
+                        }
+                    }
+                }
+            }
+            // The sent float rotation rounds the aura's double angle by one ulp of the yaw.
+            double limit = Math.max(maxDegrees, 4.0 * Math.ulp((float) Math.abs(c.yaw)));
+            boolean hit = best <= limit;
+            exact[next] = hit;
+            next = (next + 1) % WINDOW;
+            if (count < WINDOW) {
+                count++;
+            }
+            int n = 0;
+            for (int i = 0; i < count; i++) {
+                if (exact[i]) {
+                    n++;
+                }
+            }
+            if (telemetryEnabled()) {
+                telemetry(json.begin().put("degrees", best, 5).put("point", bestPoint).put("exact", n).put("of", count).end());
+            }
+            if (hit && n >= needed) {
+                flag(1.0, json.begin().put("degrees", best, 5).put("point", bestPoint == 0 ? "base" : bestPoint == 1 ? "centre" : "top")
+                        .put("exact", n).put("of", count).end());
+                java.util.Arrays.fill(exact, false);
+                count = 0;
+            }
+        }
+
+        /** Angle (degrees) between a unit vector and a direction, robust for tiny angles. */
+        private static double angle(Vec3 l, double dx, double dy, double dz) {
+            double cxp = l.y * dz - l.z * dy;
+            double cyp = l.z * dx - l.x * dz;
+            double czp = l.x * dy - l.y * dx;
+            double cross = Math.sqrt(cxp * cxp + cyp * cyp + czp * czp);
+            double dot = l.x * dx + l.y * dy + l.z * dz;
+            return Math.toDegrees(Math.atan2(cross, dot));
+        }
+    }
+
+    /**
      * AutoCrystal: end crystals broken on (almost) the first tick they could be visible, with no
      * miss-clicks around them. Spam-clicking humans also break crystals fast, but swing at air
      * constantly; crystal auras send exactly one attack per crystal.
@@ -228,7 +330,10 @@ public final class AttackGeometry {
             if (visibleTick == Long.MIN_VALUE) {
                 return;
             }
-            delays[next] = a.tick - visibleTick;
+            // Client ticks are counted by movement packets; a client standing still sends none, so a
+            // slow break could look instant. Pings are answered every server tick regardless.
+            long pings = a.ackedSeq - a.targetSpawnSeq;
+            delays[next] = pings <= 3 ? a.tick - visibleTick : Long.MAX_VALUE / 4;
             next = (next + 1) % WINDOW;
             if (count < WINDOW) {
                 count++;

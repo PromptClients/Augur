@@ -58,17 +58,23 @@ public final class Reach extends Check {
 
         double bestRay = Double.MAX_VALUE;
         double bestClosest = Double.MAX_VALUE;
+        // Vanilla picks from getEyePosition(partialTick): somewhere on the segment between the last
+        // two tick positions. Walking, that is a few centimetres; a crystal explosion can push the
+        // attacker more than a block in one tick (real crystal PvP clients, 0.8.0).
         for (double eye : EYE_HEIGHTS) {
-            double ex = a.x;
-            double ey = a.y + eye;
-            double ez = a.z;
-            bestClosest = Math.min(bestClosest, RayTrace.distanceToBox(ex, ey, ez, box));
-            for (int i = 0; i < LOOK_SAMPLES; i++) {
-                double f = i / (double) (LOOK_SAMPLES - 1);
-                MathUtil.lookVector(a.preYaw + yawSpan * f, a.prePitch + pitchSpan * f, look);
-                double d = RayTrace.intersect(ex, ey, ez, look.x, look.y, look.z, box);
-                if (d >= 0.0 && d < bestRay) {
-                    bestRay = d;
+            for (int s = 0; s <= 2; s++) {
+                double g = s / 2.0;
+                double ex = a.px + (a.x - a.px) * g;
+                double ey = a.py + (a.y - a.py) * g + eye;
+                double ez = a.pz + (a.z - a.pz) * g;
+                bestClosest = Math.min(bestClosest, RayTrace.distanceToBox(ex, ey, ez, box));
+                for (int i = 0; i < LOOK_SAMPLES; i++) {
+                    double f = i / (double) (LOOK_SAMPLES - 1);
+                    MathUtil.lookVector(a.preYaw + yawSpan * f, a.prePitch + pitchSpan * f, look);
+                    double d = RayTrace.intersect(ex, ey, ez, look.x, look.y, look.z, box);
+                    if (d >= 0.0 && d < bestRay) {
+                        bestRay = d;
+                    }
                 }
             }
         }
@@ -87,6 +93,7 @@ public final class Reach extends Check {
                     .put("ackLag", ackLag)
                     .put("idle", a.idleRecently)
                     .put("ping", data.transactionPingMillis(), 1)
+                    .put("target", a.targetType == null ? "?" : a.targetType)
                     .end());
         }
 
@@ -99,6 +106,7 @@ public final class Reach extends Check {
                     .put("rayHit", rayHit)
                     .put("closest", bestClosest, 4)
                     .put("ackLag", ackLag)
+                    .put("target", a.targetType == null ? "?" : a.targetType)
                     .end());
         }
     }

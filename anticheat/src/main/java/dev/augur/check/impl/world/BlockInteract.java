@@ -120,6 +120,89 @@ public final class BlockInteract {
         }
     }
 
+    /**
+     * Place/Exact: the reported cursor is exactly the centre of the clicked face.
+     *
+     * <p>Vanilla sends where the view ray hits the face, as floats relative to the block. Modules
+     * that place without a crosshair (crystal auras, Surround, AutoTrap, scaffolds) build their
+     * click from the block itself: the face centre ({@code pos + 0.5 + normal * 0.5}), often with a
+     * rotation computed toward it. A hand-aimed ray lands within 1e-4 blocks of a given point of a
+     * unit face with a probability of about {@code (2e-4)^2 = 4e-8} per placement. The only ray that
+     * reaches a face centre exactly without being computed is an axis-aligned one through it (looking
+     * straight down from exactly above the centre after a teleport, for example); such placements are
+     * explained and skipped. Each unexplained exact click adds 1; three alert.</p>
+     */
+    public static final class PlaceExact extends Base {
+        private static final double EPS = 1.0E-4;
+
+        public PlaceExact(PlayerData data, CheckConfig config) {
+            super(data, "Place", "Exact", config, 2.5);
+        }
+
+        @Override
+        public void onPlaceResolved(Actions.Place p, FlyingContext c) {
+            if (data.isExempt() || p.face < 0 || c.teleport) {
+                return;
+            }
+            // In-plane cursor coordinates of the clicked face.
+            double u;
+            double v;
+            switch (p.face) {
+                case 0, 1 -> {
+                    u = p.cursorX;
+                    v = p.cursorZ;
+                }
+                case 2, 3 -> {
+                    u = p.cursorX;
+                    v = p.cursorY;
+                }
+                default -> {
+                    u = p.cursorY;
+                    v = p.cursorZ;
+                }
+            }
+            if (Math.abs(u - 0.5) > EPS || Math.abs(v - 0.5) > EPS) {
+                return;
+            }
+            if (axisAligned(p, c.yaw, c.pitch) || axisAligned(p, p.preYaw, p.prePitch)) {
+                return;
+            }
+            flag(1.0, json.begin().put("face", p.face).put("cursorX", p.cursorX, 5).put("cursorY", p.cursorY, 5)
+                    .put("cursorZ", p.cursorZ, 5).end());
+        }
+
+        /**
+         * True if a ray along this rotation from a possible eye position is parallel to the face
+         * along both in-plane axes and starts on the centre's lines (the only uncomputed exact hit).
+         */
+        private boolean axisAligned(Actions.Place p, double yaw, double pitch) {
+            dev.augur.util.MathUtil.lookVector(yaw, pitch, look);
+            double cx = p.x + 0.5;
+            double cy = p.y + 0.5;
+            double cz = p.z + 0.5;
+            double[][] feet = {{p.px, p.py, p.pz}, {p.ppx, p.ppy, p.ppz}};
+            for (double[] f : feet) {
+                for (double h : EYE_HEIGHTS) {
+                    double ex = f[0];
+                    double ey = f[1] + h;
+                    double ez = f[2];
+                    boolean ok = switch (p.face) {
+                        case 0, 1 -> Math.abs(look.x) < 1.0E-6 && Math.abs(look.z) < 1.0E-6
+                                && Math.abs(ex - cx) < EPS && Math.abs(ez - cz) < EPS;
+                        case 2, 3 -> Math.abs(look.x) < 1.0E-6 && Math.abs(look.y) < 1.0E-6
+                                && Math.abs(ex - cx) < EPS && Math.abs(ey - cy) < EPS;
+                        default -> Math.abs(look.y) < 1.0E-6 && Math.abs(look.z) < 1.0E-6
+                                && Math.abs(ey - cy) < EPS && Math.abs(ez - cz) < EPS;
+                    };
+                    if (ok) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+    }
+
     public static final class PlaceReach extends Base {
         public PlaceReach(PlayerData data, CheckConfig config) {
             super(data, "Place", "Reach", config, 3.0);

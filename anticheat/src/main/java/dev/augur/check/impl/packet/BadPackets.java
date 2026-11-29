@@ -224,6 +224,32 @@ public final class BadPackets {
         }
     }
 
+    /**
+     * The fixed fields of the item actions of PLAYER_ACTION. Vanilla builds RELEASE_USE_ITEM
+     * ({@code LocalPlayer.releaseUsingItem}), DROP_ITEM / DROP_ALL_ITEMS ({@code LocalPlayer.drop})
+     * and SWAP_ITEM_WITH_OFFHAND ({@code handleKeybinds}) with {@code BlockPos.ZERO},
+     * {@code Direction.DOWN} and sequence 0: none of them is a block action. A release with another
+     * face or position is a hand-built packet (NoSlow modes that mark their own releases, an idea
+     * from Intave's protocol scanner); no threshold.
+     */
+    public static final class Action extends Check {
+        public Action(PlayerData data, CheckConfig config) {
+            super(data, "BadPackets", "Action", config, 1.0, 0.01);
+        }
+
+        @Override
+        public void onDig(Actions.Dig d) {
+            if (d.action != Actions.DIG_RELEASE_USE && d.action != Actions.DIG_DROP
+                    && d.action != Actions.DIG_DROP_ALL && d.action != Actions.DIG_SWAP_OFFHAND) {
+                return;
+            }
+            if (d.x != 0 || d.y != 0 || d.z != 0 || d.face != 0 || d.sequence != 0) {
+                flag(1.0, json.begin().put("action", d.action).put("x", d.x).put("y", d.y).put("z", d.z)
+                        .put("face", d.face).put("sequence", d.sequence).end());
+            }
+        }
+    }
+
     /** Attacking one's own entity id. */
     public static final class SelfHit extends Check {
         public SelfHit(PlayerData data, CheckConfig config) {

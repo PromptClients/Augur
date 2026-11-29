@@ -196,23 +196,97 @@ public final class Inventory {
      * and the refill click (or offhand swap) is therefore an <em>upper bound</em> on the client's
      * reaction time. A human needs ~150-250 ms (3-5 ticks) even with the inventory already open and a
      * totem hovered; automation refills in 0-1 ticks.</p>
+     *
+     * <p>Since 0.8.0 it also times a switch of the held hotbar slot to a slot holding a totem after
+     * the pop (AutoDoubleHand: keep a second totem in the main hand the moment the offhand one is
+     * used). That is a single key press, so it is allowed one tick less ({@code slot-max-ticks}).</p>
+     *
+     * <p>A single fast reaction proves nothing: a hand whose refill was already under way, or
+     * that swaps totems out of habit, is fast right after some pop by coincidence. Since 0.8.0 a
+     * fast reaction only counts when {@code needed} (4) of the last {@code window} (6) judged
+     * reactions of its kind (offhand refills, hotbar switches) were fast.</p>
      */
     public static final class AutoTotem extends Check {
         private final int maxTicks;
+        private final int slotMaxTicks;
         private long popSeq = -1;
         private boolean popVisible;
         private long visibleTick;
         private long visibleNanos;
+        private boolean slotJudged;
+        private boolean refillJudged;
+        /**
+         * Fast (true) or not, for the last {@code window} judged reactions, separately for offhand
+         * refills [0] and hotbar switches [1] (an AutoDoubleHand user may still refill by hand).
+         */
+        private final boolean[][] recent;
+        private final int[] recentNext = new int[2];
+        private final int[] recentCount = new int[2];
+        private final int needed;
+        /**
+         * Pings the client may have answered between the pop and a fast reaction. Client ticks are
+         * counted by movement packets, and a vanilla client that stands still (an open inventory)
+         * sends none for up to 20 ticks, so a slow refill could look like one tick. The client
+         * answers a ping every server tick whatever it does, so both counts must be small.
+         */
+        private final int maxPings;
 
         public AutoTotem(PlayerData data, CheckConfig config) {
-            super(data, "AutoTotem", "Reaction", config, 2.0, 0.002);
+            super(data, "AutoTotem", "Reaction", config, 1.0, 0.002);
             this.maxTicks = config.getInt("max-ticks", 2);
+            this.slotMaxTicks = config.getInt("slot-max-ticks", 1);
+            this.maxPings = config.getInt("max-pings", 3);
+            int window = Math.max(2, config.getInt("window", 6));
+            this.recent = new boolean[2][window];
+            this.needed = Math.max(1, Math.min(window, config.getInt("needed", 4)));
+        }
+
+        /**
+         * Records one judged reaction; true if it is fast and at least {@code needed} of the last
+         * {@code window} reactions were. An automation is fast every time; a hand that happens to
+         * act just after a pop (a refill already on its way, a habit of swapping totems) is fast
+         * by coincidence, a few percent of the time at most.
+         */
+        private boolean pattern(int kind, boolean fast) {
+            boolean[] r = recent[kind];
+            r[recentNext[kind]] = fast;
+            recentNext[kind] = (recentNext[kind] + 1) % r.length;
+            if (recentCount[kind] < r.length) {
+                recentCount[kind]++;
+            }
+            int n = 0;
+            for (int i = 0; i < recentCount[kind]; i++) {
+                if (r[i]) {
+                    n++;
+                }
+            }
+            return fast && n >= needed;
         }
 
         @Override
         public void onTotemPop(long seq) {
             popSeq = seq;
             popVisible = false;
+            slotJudged = false;
+            refillJudged = false;
+        }
+
+        @Override
+        public void onHeldSlot(int slot, int previous, boolean serverEcho) {
+            if (!popVisible || slotJudged || serverEcho || slot == previous || !data.hotbarTotem(slot)) {
+                return;
+            }
+            slotJudged = true;
+            long ticks = data.tick() - visibleTick;
+            double ms = (System.nanoTime() - visibleNanos) / 1.0E6;
+            if (telemetryEnabled()) {
+                telemetry(json.begin().put("ticks", ticks).put("pings", data.transactions.ackedSeq() - popSeq)
+                        .put("ms", ms, 1).put("how", "slot").end());
+            }
+            long pings = data.transactions.ackedSeq() - popSeq;
+            if (pattern(1, ticks <= slotMaxTicks && pings <= maxPings)) {
+                flag(1.0, json.begin().put("ticks", ticks).put("pings", pings).put("ms", ms, 1).put("how", "slot").end());
+            }
         }
 
         @Override
@@ -226,14 +300,14 @@ public final class Inventory {
 
         @Override
         public void onClick(Actions.Click c) {
-            if (popVisible && c.totemToOffhand) {
+            if (popVisible && !refillJudged && c.totemToOffhand) {
                 judge(c.tick, c.nanos, "click");
             }
         }
 
         @Override
         public void onDig(Actions.Dig d) {
-            if (popVisible && d.action == Actions.DIG_SWAP_OFFHAND) {
+            if (popVisible && !refillJudged && d.action == Actions.DIG_SWAP_OFFHAND) {
                 judge(d.tick, System.nanoTime(), "swap");
             }
         }
@@ -248,15 +322,15 @@ public final class Inventory {
 
         private void judge(long tick, long nanos, String how) {
             long ticks = tick - visibleTick;
+            long pings = data.transactions.ackedSeq() - popSeq;
             double ms = (nanos - visibleNanos) / 1.0E6;
             if (telemetryEnabled()) {
-                telemetry(json.begin().put("ticks", ticks).put("ms", ms, 1).put("how", how).end());
+                telemetry(json.begin().put("ticks", ticks).put("pings", pings).put("ms", ms, 1).put("how", how).end());
             }
-            if (ticks <= maxTicks) {
-                flag(how.equals("click") ? 1.0 : 0.5, json.begin().put("ticks", ticks).put("ms", ms, 1).put("how", how).end());
+            if (pattern(0, ticks <= maxTicks && pings <= maxPings)) {
+                flag(1.0, json.begin().put("ticks", ticks).put("pings", pings).put("ms", ms, 1).put("how", how).end());
             }
-            popSeq = -1;
-            popVisible = false;
+            refillJudged = true;
         }
     }
 

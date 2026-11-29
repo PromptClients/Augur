@@ -54,6 +54,7 @@ public final class CheckRegistry {
             new AttackGeometry.Backtrack(data, config.check("backtrack")),
             new TriggerBot(data, config.check("triggerbot")),
             new AttackGeometry.AutoCrystal(data, config.check("autocrystal")),
+            new AttackGeometry.AutoCrystalExact(data, config.check("autocrystal-exact")),
             new AttributeSwap(data, config.check("attribute-swap")),
             AttributeSwap.macro(data, config.check("hotbar-macro")),
             UseRotation.mismatch(data, config.check("use-rotation")),
@@ -92,6 +93,7 @@ public final class CheckRegistry {
             new BadPackets.UseWhileUsing(data, config.check("badpackets")),
             new BadPackets.SlotBurst(data, config.check("badpackets")),
             new BadPackets.FallFlying(data, config.check("badpackets")),
+            new BadPackets.Action(data, config.check("badpackets")),
             new EntityVisibility(data, config.check("badpackets")),
             new WithheldTransactions(data, config.check("disabler")),
             new SprintOrder(data, config.check("sprint-reset")),
@@ -103,6 +105,7 @@ public final class CheckRegistry {
             new BlockInteract.PlaceReach(data, config.check("place")),
             new BlockInteract.PlaceRay(data, config.check("place")),
             new BlockInteract.PlaceAir(data, config.check("place")),
+            new BlockInteract.PlaceExact(data, config.check("place-exact")),
             new BlockInteract.DigGeometry(data, config.check("dig")),
             new PlaceMulti(data, config.check("place-multi")),
             FastInteract.place(data, config.check("fastplace")),
@@ -123,6 +126,7 @@ public final class CheckRegistry {
             // randomized probes (dev.augur.probe)
             new dev.augur.check.impl.probe.ProbeAim(data, config.check("probe-aim")),
             new dev.augur.check.impl.probe.ProbeOre(data, config.check("probe-ore")),
+            new dev.augur.check.impl.probe.ProbeTotem(data, config.check("probe-totem")),
         };
     }
 }

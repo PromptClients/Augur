@@ -148,6 +148,10 @@ public abstract class Check {
     public void onTeleportSkipped(int pending) {
     }
 
+    /** A totem-probe round finished (see {@link dev.augur.probe.TotemProbe}). */
+    public void onTotemProbeRound(dev.augur.probe.TotemProbe.Round round) {
+    }
+
     /** The server popped one of this player's totems (EntityStatus 35), tagged with transaction sequence. */
     public void onTotemPop(long seq) {
     }
