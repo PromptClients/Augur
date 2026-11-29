@@ -243,6 +243,26 @@ public final class PlayerData {
     private volatile int foodLevel = 20;
     private volatile int testEntityId = -1;
 
+    private final dev.augur.util.Json guardJson = new dev.augur.util.Json();
+
+    private dev.augur.util.Json json() {
+        return guardJson;
+    }
+
+    /** Mitigation verdicts for the packet being handled (netty thread). */
+    public final dev.augur.guard.Guard guard;
+    /** Tick of the last movement the engine could not explain by at least the guard's offset. */
+    private long unexplainedMoveTick = Long.MIN_VALUE / 2;
+    private double unexplainedMoveOffset;
+
+    /** Simulation flagged this tick's movement; attacks from it are refused (Guard "move"). */
+    public void markUnexplainedMove(double offset) {
+        if (offset >= guard.moveOffset) {
+            unexplainedMoveTick = tick;
+            unexplainedMoveOffset = offset;
+        }
+    }
+
     public PlayerData(UUID uuid, String name, User user, AugurConfig config, AlertSink sink) {
         this.uuid = uuid;
         this.name = name;
@@ -274,6 +294,7 @@ public final class PlayerData {
         this.aimProbeSuspectTicks = config.check("probe-aim").getInt("suspect-ticks", 6000);
         this.oreProbe = new dev.augur.probe.OreProbe(config.check("probe-ore"));
         this.totemProbe = new dev.augur.probe.TotemProbe(config.check("probe-totem"));
+        this.guard = new dev.augur.guard.Guard(config.check("guard"));
         this.totemSuspectNanos = (long) (config.check("probe-totem").getDouble("suspect-seconds", 600.0) * 1.0E9);
         this.checks = CheckRegistry.create(this, config);
     }
@@ -769,6 +790,11 @@ public final class PlayerData {
      * before 1.13, other contact boxes before 1.13, no depth-strider attribute before 1.21), so their
      * fluid ticks stay exempt.
      */
+    /** A 1.21 client speaking its own protocol (not behind a protocol translator). */
+    public boolean nativeProtocol() {
+        return nativeFluidPhysics();
+    }
+
     private boolean nativeFluidPhysics() {
         if (nativeFluids < 0) {
             boolean modern = true;
@@ -1118,7 +1144,12 @@ public final class PlayerData {
     }
 
     public void handleAttack(int targetId, long now) {
-        combatTargetId = targetId;
+        TrackedEntity attacked = entities.get(targetId);
+        boolean projectile = attacked != null && dev.augur.world.EntitySizes.clientSimulated(attacked.type);
+        if (!projectile) {
+            // A deflected wind charge or fireball is not an opponent for the aim checks.
+            combatTargetId = targetId;
+        }
         lastAttackTick = tick;
         attacksSinceFlying++;
         actionThisTick = true;
@@ -1163,8 +1194,9 @@ public final class PlayerData {
         boolean idleRecently = tick - lastIdleTick <= TrackedEntity.LERP_STEPS
                 || (lastFlyingNanos != 0L && now - lastFlyingNanos > IDLE_GAP_NANOS);
         r.idleRecently = idleRecently;
-        r.targetKnown = target != null && target.buildCandidateBox(idleRecently, r.candidateBox);
-        if (target != null && target.hasView()) {
+        r.targetKnown = target != null && !dev.augur.world.EntitySizes.clientSimulated(target.type)
+                && target.buildCandidateBox(idleRecently, r.candidateBox);
+        if (target != null && target.hasView() && !projectile) {
             r.targetViewX = target.viewX();
             r.targetViewY = target.viewY() + target.height * 0.5;
             r.targetViewZ = target.viewZ();
@@ -1179,7 +1211,26 @@ public final class PlayerData {
                 check.onAttack(r);
             }
         }
+        if (!r.self && !exempt) {
+            // An attack from the position of an unexplained movement (this tick or the one before):
+            // fake fall height for mace smashes, packet criticals, fly and speed hits.
+            if (tick - unexplainedMoveTick <= 1L) {
+                guard.request(dev.augur.guard.Guard.MOVE, json().begin()
+                        .put("target", targetId)
+                        .put("offset", unexplainedMoveOffset, 4)
+                        .put("ticksAgo", tick - unexplainedMoveTick)
+                        .end());
+            }
+            if (guard.enabled(dev.augur.guard.Guard.CLICKS) && guard.overClickCap(now)) {
+                guard.request(dev.augur.guard.Guard.CLICKS, json().begin()
+                        .put("target", targetId)
+                        .put("max", guard.maxAttacksPerSecond)
+                        .end());
+            }
+        }
     }
+
+    private final dev.augur.util.AABB interactBox = new dev.augur.util.AABB();
 
     public void handleInteract(int targetId) {
         actionThisTick = true;
@@ -1188,6 +1239,44 @@ public final class PlayerData {
                 check.onPacketOrder(PacketKind.INTERACT);
                 check.onInteract(targetId);
             }
+        }
+        guardInteraction(targetId);
+    }
+
+    /**
+     * Guard "reach" for entity interactions (0.9.0): a right-click on an entity whose closest
+     * possible point is beyond the interaction range plus the margin from every eye position the
+     * client could have used (entity auras, auto-mount, trading through walls of distance).
+     */
+    private void guardInteraction(int targetId) {
+        if (exempt || targetId == selfEntityId() || !guard.enabled(dev.augur.guard.Guard.REACH)) {
+            return;
+        }
+        TrackedEntity target = entities.get(targetId);
+        if (target == null || dev.augur.world.EntitySizes.clientSimulated(target.type)) {
+            return;
+        }
+        boolean idleRecently = tick - lastIdleTick <= TrackedEntity.LERP_STEPS
+                || (lastFlyingNanos != 0L && System.nanoTime() - lastFlyingNanos > IDLE_GAP_NANOS);
+        if (!target.buildCandidateBox(idleRecently, interactBox)) {
+            return;
+        }
+        double closest = Double.MAX_VALUE;
+        for (double eye : new double[] {1.62, 1.27, 0.4}) {
+            for (int s = 0; s <= 4; s++) {
+                double g = s / 4.0;
+                closest = Math.min(closest, dev.augur.util.RayTrace.distanceToBox(prevX + (x - prevX) * g,
+                        prevY + (y - prevY) * g + eye, prevZ + (z - prevZ) * g, interactBox));
+            }
+        }
+        double limit = Math.max(3.0, entityReach) + guard.reachMargin;
+        if (closest > limit) {
+            guard.request(dev.augur.guard.Guard.REACH, json().begin()
+                    .put("action", "interact")
+                    .put("closest", closest, 4)
+                    .put("limit", limit, 3)
+                    .put("target", target.type == null ? "?" : target.type)
+                    .end());
         }
     }
 

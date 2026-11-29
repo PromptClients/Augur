@@ -15,6 +15,11 @@ import dev.augur.sim.PredictionResult;
  * frame, never in the middle of a tick. A candidate found in a segment is therefore only flagged
  * when the segment provably holds a single tick: the player moved before it and the closing
  * movement packet is explained by exactly one simulated tick (no skipped-tick hypothesis).</p>
+ *
+ * <p>Moving means 0.05 blocks per tick horizontally or, since 0.9.0, vertically: a falling or
+ * rising player changes height by at least 0.07 blocks per tick away from the apex, far above the
+ * 2e-4 block threshold below which vanilla skips the movement packet, so a mace player dropping
+ * straight onto a target gets the same proof as one running at it.</p>
  */
 public abstract class SameTickCheck extends Check {
     private static final double MOVING = 0.05;
@@ -42,9 +47,19 @@ public abstract class SameTickCheck extends Check {
     protected void observe(int kind) {
     }
 
+    /** The segment's closing movement packet arrived: last chance to report a candidate. */
+    protected void closeSegment() {
+    }
+
+    /** Horizontal or vertical motion that rules out an idle (packet-less) tick next to it. */
+    protected static boolean moving(FlyingContext c) {
+        return c.validDelta && (Math.hypot(c.dx, c.dz) >= MOVING || Math.abs(c.dy) >= MOVING);
+    }
+
     @Override
     public final void onPacketOrder(int kind) {
         if (kind == PacketKind.FLYING) {
+            closeSegment();
             closing = candidate;
             candidate = null;
             resetSegment();
@@ -63,7 +78,7 @@ public abstract class SameTickCheck extends Check {
         }
         String details = closing;
         closing = null;
-        boolean moving = c.validDelta && Math.hypot(c.dx, c.dz) >= MOVING;
+        boolean moving = moving(c);
         boolean singleTick = r.predicted && r.offset <= r.threshold && !r.usedSkippedTick;
         if (movingBefore && moving && singleTick && !data.isExempt()) {
             flag(1.0, details);
@@ -72,7 +87,7 @@ public abstract class SameTickCheck extends Check {
 
     @Override
     public void onFlying(FlyingContext c) {
-        movingBefore = c.validDelta && Math.hypot(c.dx, c.dz) >= MOVING;
+        movingBefore = moving(c);
         closing = null;
     }
 

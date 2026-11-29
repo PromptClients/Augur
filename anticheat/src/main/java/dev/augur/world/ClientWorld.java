@@ -29,6 +29,23 @@ public final class ClientWorld {
     private static final int MAX_PREDICTED = 32;
 
     private final Long2ObjectOpenHashMap<Column> columns = new Long2ObjectOpenHashMap<>();
+    /** One-entry cache in front of {@link #columns}: collision gathering reads neighbouring blocks. */
+    private long cachedKey = Long.MIN_VALUE;
+    private Column cachedColumn;
+
+    private Column column(int cx, int cz) {
+        long key = chunkKey(cx, cz);
+        if (key != cachedKey) {
+            cachedColumn = columns.get(key);
+            cachedKey = key;
+        }
+        return cachedColumn;
+    }
+
+    private void invalidateColumnCache() {
+        cachedKey = Long.MIN_VALUE;
+        cachedColumn = null;
+    }
     private int minY = -64;
     private int height = 384;
 
@@ -94,6 +111,7 @@ public final class ClientWorld {
 
     public void clear() {
         columns.clear();
+        invalidateColumnCache();
         pendingCount = 0;
         predictedCount = 0;
         revision++;
@@ -101,11 +119,13 @@ public final class ClientWorld {
 
     public void loadColumn(int cx, int cz, BaseChunk[] sections) {
         columns.put(chunkKey(cx, cz), new Column(sections));
+        invalidateColumnCache();
         revision++;
     }
 
     public void unloadColumn(int cx, int cz) {
         columns.remove(chunkKey(cx, cz));
+        invalidateColumnCache();
         revision++;
     }
 
@@ -128,7 +148,7 @@ public final class ClientWorld {
 
     /** A server block change passed through the encoder; {@code seq} is the last ping sent before it. */
     public void setBlock(int x, int y, int z, int id, long seq) {
-        Column c = columns.get(chunkKey(x >> 4, z >> 4));
+        Column c = column(x >> 4, z >> 4);
         if (c == null || y < minY || y >= minY + height) {
             return;
         }
@@ -293,7 +313,7 @@ public final class ClientWorld {
         if (y < minY || y >= minY + height) {
             return 0;
         }
-        Column c = columns.get(chunkKey(x >> 4, z >> 4));
+        Column c = column(x >> 4, z >> 4);
         if (c == null) {
             return UNLOADED;
         }

@@ -20,6 +20,22 @@ public final class EntitySizes {
         return sizes.get(type);
     }
 
+    private static final java.util.Set<String> CLIENT_SIMULATED = java.util.Set.of(
+            "wind_charge", "breeze_wind_charge", "fireball", "small_fireball", "dragon_fireball", "wither_skull",
+            "shulker_bullet", "arrow", "spectral_arrow", "trident", "snowball", "egg", "ender_pearl", "potion",
+            "experience_bottle", "llama_spit", "firework_rocket", "fishing_bobber");
+
+    /**
+     * Projectiles the vanilla client moves itself every tick from their velocity (dead reckoning),
+     * instead of interpolating toward the server's positions like living entities and crystals.
+     * Wind charges and fireballs can be hit (to deflect them), but where the client drew one is
+     * not the interpolated server position, so attack geometry is not judged on them (0.9.0: a
+     * real client punching a wind charge read as a 3.26-block "reach").
+     */
+    public static boolean clientSimulated(String type) {
+        return type != null && CLIENT_SIMULATED.contains(type);
+    }
+
     public static void load(Logger logger) {
         try {
             Class<?> registries = Class.forName("net.minecraft.core.registries.BuiltInRegistries");

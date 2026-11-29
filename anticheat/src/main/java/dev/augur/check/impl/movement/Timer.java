@@ -96,12 +96,22 @@ public final class Timer extends Check {
         long maxRtt = rttAt[newest];
         long minRtt = rttAt[newest];
         int w = 0;
+        boolean telemetry = telemetryEnabled();
+        // Walk back from the newest answer (index arithmetic without a modulo per step; this loop
+        // covers up to 45 s of answers on every pong).
+        long need = (long) (windows[0] * 1.0E9);
+        int i = newest;
         for (int age = 1; age < size && w < windows.length; age++) {
-            int i = (head + size - 1 - age) % RING;
-            maxRtt = Math.max(maxRtt, rttAt[i]);
-            minRtt = Math.min(minRtt, rttAt[i]);
+            i = i == 0 ? RING - 1 : i - 1;
+            long r = rttAt[i];
+            if (r > maxRtt) {
+                maxRtt = r;
+            }
+            if (r < minRtt) {
+                minRtt = r;
+            }
             double elapsed = sk - sentAt[i];
-            if (elapsed < windows[w] * 1.0E9) {
+            if (sk - sentAt[i] < need) {
                 continue;
             }
             double elapsedTicks = elapsed / TICK_NANOS;
@@ -110,7 +120,7 @@ public final class Timer extends Check {
             double tolerance = catchUp + jitterTicks + elapsedTicks * drift;
             double excess = packets - elapsedTicks;
             double score = (excess - tolerance) / tolerance;
-            if (telemetryEnabled() && w == windows.length - 1) {
+            if (telemetry && w == windows.length - 1) {
                 telemetry(json.begin()
                         .put("window", windows[w], 1)
                         .put("ratio", packets / elapsedTicks, 4)
@@ -126,6 +136,9 @@ public final class Timer extends Check {
                 worstWindow = windows[w];
             }
             w++;
+            if (w < windows.length) {
+                need = (long) (windows[w] * 1.0E9);
+            }
         }
         long now = System.nanoTime();
         if (worstScore > 0.0 && now - lastFlagNanos > 1_000_000_000L) {

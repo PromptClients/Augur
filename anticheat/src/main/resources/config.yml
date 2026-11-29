@@ -35,6 +35,21 @@ recorder:
   directory: recordings
   max-megabytes: 1024       # stop recording once this much text was written in this server run
 
+# Mitigation (0.9.0). Checks only score evidence; a guard refuses single packets that no vanilla
+# client could have sent, before the server processes them (logged as "guard" events in the alert
+# file). Each guard can be turned off on its own.
+guard:
+  enabled: true
+  entity: true              # attacks / interactions on entities the client cannot know (ID-predict crystal auras)
+  reach: true               # attacks whose closest possible hitbox point is beyond reach + reach-margin
+  reach-margin: 0.3
+  move: true                # attacks in or right after a tick with an unexplained move of move-offset blocks or more
+  move-offset: 1.0          # (mace fall-distance spoofing needs a fake fall above 1.5; legit maxima 0.40-0.51)
+  break: true               # block breaks finished break-faster (10%) or more before vanilla could
+  break-faster: 0.1
+  clicks: true              # attacks beyond max-attacks-per-second in any one-second window
+  max-attacks-per-second: 30
+
 # Per-check diagnostic metrics (distances, correlation scores, click statistics...). Verbose;
 # meant for threshold tuning, not production.
 telemetry:
@@ -290,6 +305,11 @@ checks:
   autoblock:                # attack in the tick the shield is lowered, or while the server has the shield raised
     enabled: true
     alert-vl: 3.0
+    decay-per-second: 0.05
+
+  action-order:             # action orders handleInputEvents cannot produce in one tick (stun slam, pearl catch, break+place)
+    enabled: true
+    alert-vl: 2.0
     decay-per-second: 0.05
 
   packet-order:             # tick-bound action after the tick's movement packet

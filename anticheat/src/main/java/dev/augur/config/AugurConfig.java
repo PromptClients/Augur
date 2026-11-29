@@ -58,6 +58,15 @@ public final class AugurConfig {
                 checks.put(key, new CheckConfig(key, values));
             }
         }
+        // Mitigation settings live in their own top-level section; checks read them as "guard".
+        ConfigurationSection guard = cfg.getConfigurationSection("guard");
+        if (guard != null) {
+            Map<String, Object> values = new HashMap<>();
+            for (String k : guard.getKeys(false)) {
+                values.put(k, guard.get(k));
+            }
+            checks.put("guard", new CheckConfig("guard", values));
+        }
         return new AugurConfig(
                 cfg.getBoolean("alerts.console", true),
                 cfg.getBoolean("alerts.staff", true),

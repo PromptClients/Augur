@@ -121,6 +121,31 @@ public final class AlertManager implements AlertSink {
     }
 
     @Override
+    public void guard(PlayerData data, String guard, String detailsJson) {
+        StringBuilder sb = new StringBuilder(240);
+        sb.append("{\"time\":").append(System.currentTimeMillis());
+        sb.append(",\"event\":\"guard\",\"player\":");
+        Json.quote(sb, data.name);
+        sb.append(",\"uuid\":\"").append(data.uuid).append('"');
+        sb.append(",\"guard\":");
+        Json.quote(sb, guard);
+        sb.append(",\"ping\":");
+        Json.appendNumber(sb, data.transactionPingMillis(), 1);
+        sb.append(",\"details\":").append(detailsJson == null ? "{}" : detailsJson);
+        sb.append('}');
+        alertQueue.offer(sb.toString());
+        if (config.consoleAlerts) {
+            String key = data.uuid + "/guard/" + guard;
+            long now = System.nanoTime();
+            Long last = staffThrottle.get(key);
+            if (last == null || now - last > 10_000_000_000L) {
+                staffThrottle.put(key, now);
+                logger.info("[GUARD] refused a packet from " + data.name + " (" + guard + ") " + detailsJson);
+            }
+        }
+    }
+
+    @Override
     public void telemetry(PlayerData data, String source, String detailsJson) {
         if (!config.telemetry) {
             return;

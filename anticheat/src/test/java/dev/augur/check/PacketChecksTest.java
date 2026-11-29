@@ -216,7 +216,7 @@ class PacketChecksTest {
         tick(d, 0F, 0F);
         d.handleHeldSlot(0);
         tick(d, 0F, 0F);
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 10; i++) {
             d.handleHeldSlot(4);       // mace
             d.handleAttack(7, nanos);
             d.handleSwing(nanos);
@@ -225,7 +225,34 @@ class PacketChecksTest {
             tick(d, 0F, 0F);
             tick(d, 0F, 0F);
         }
-        assertEquals(3, sink.count("AttributeSwap/RoundTrip"));
+        // Rate test (0.9.0): flags once 7 of the last 10 swap-ins went straight back.
+        assertEquals(4, sink.count("AttributeSwap/RoundTrip"));
+    }
+
+    @Test
+    void occasionalFastRoundTripsOfAHumanSwapperPass() {
+        // Recorded players swap back within a tick after ~13% of same-tick swap-ins: two of every
+        // ten here, the rest three to six ticks later.
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        d.entities.spawnPlayer(7, 0.5, 64.0, 3.0);
+        tick(d, 0F, 0F);
+        d.handleHeldSlot(0);
+        tick(d, 0F, 0F);
+        for (int i = 0; i < 60; i++) {
+            d.handleHeldSlot(4);
+            d.handleAttack(7, nanos);
+            d.handleSwing(nanos);
+            tick(d, 0F, 0F);
+            int wait = i % 5 == 0 ? 0 : 2 + i % 4;
+            for (int w = 0; w < wait; w++) {
+                tick(d, 0F, 0F);
+            }
+            d.handleHeldSlot(0);
+            tick(d, 0F, 0F);
+            tick(d, 0F, 0F);
+        }
+        assertEquals(0, sink.count("AttributeSwap/RoundTrip"));
     }
 
     @Test

@@ -53,12 +53,17 @@ public final class EntityVisibility extends Check {
             case PlayerData.ENTITY_NOT_YET -> "not-yet";
             default -> "removed";
         };
-        flag(v == PlayerData.ENTITY_REMOVED ? 0.5 : 1.0, json.begin()
+        String details = json.begin()
                 .put("reason", reason)
                 .put("action", action)
                 .put("entity", id)
                 .put("acked", data.transactions.ackedSeq())
                 .put("sent", data.transactions.sentSeq())
-                .end());
+                .end();
+        flag(v == PlayerData.ENTITY_REMOVED ? 0.5 : 1.0, details);
+        if (v != PlayerData.ENTITY_REMOVED && !data.isExempt()) {
+            // Proofs: the client cannot have seen this entity. The server never acts on it.
+            data.guard.request(dev.augur.guard.Guard.ENTITY, details);
+        }
     }
 }

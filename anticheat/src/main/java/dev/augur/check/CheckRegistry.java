@@ -97,6 +97,7 @@ public final class CheckRegistry {
             new EntityVisibility(data, config.check("badpackets")),
             new WithheldTransactions(data, config.check("disabler")),
             new SprintOrder(data, config.check("sprint-reset")),
+            new dev.augur.check.impl.packet.ActionOrder(data, config.check("action-order")),
             new PacketOrder.Post(data, config.check("packet-order")),
             new PacketOrder.MultiAura(data, config.check("multiaura")),
             new PacketOrder.NoSwing(data, config.check("noswing")),

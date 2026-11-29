@@ -76,9 +76,12 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Single PacketEvents listener. Runs at MONITOR priority and never modifies or cancels packets.
- * Wrappers are constructed only for packet types we consume; everything else returns after a
- * reference comparison.
+ * Single PacketEvents listener. Runs at MONITOR priority and does not modify packets. It cancels
+ * a packet in two cases only: inventory actions while a Probe/Totem stimulus is shown, and packets
+ * a guard refuses ({@link dev.augur.guard.Guard}: attacks on unknown entities, out-of-reach hits,
+ * hits from unexplained positions, early block breaks, attacks over the click cap). Wrappers are
+ * constructed only for packet types we consume; everything else returns after a reference
+ * comparison.
  */
 public final class PacketHandler extends PacketListenerAbstract {
     private static final java.util.Set<String> DIG_EFFECTS = java.util.Set.of("haste", "mining_fatigue", "conduit_power");
@@ -137,6 +140,7 @@ public final class PacketHandler extends PacketListenerAbstract {
         }
         long now = System.nanoTime();
         data.countInbound(now);
+        data.guard.clear();
         boolean flying = WrapperPlayClientPlayerFlying.isFlying(type);
         if (!flying && !consumedInbound(type)) {
             return;
@@ -167,6 +171,7 @@ public final class PacketHandler extends PacketListenerAbstract {
                 }
                 data.handleInteract(w.getEntityId());
             }
+            applyGuard(event, data, -1);
         } else if (type == PacketType.Play.Client.ANIMATION) {
             if (data.journal != null) {
                 data.journal.swing(now);
@@ -236,6 +241,7 @@ public final class PacketHandler extends PacketListenerAbstract {
                 if (action == Actions.DIG_SWAP_OFFHAND && data.totemProbe.cancelInventoryActions()) {
                     event.setCancelled(true);
                 }
+                applyGuard(event, data, action == Actions.DIG_FINISH ? w.getSequence() : -1);
             }
         } else if (type == PacketType.Play.Client.USE_ITEM) {
             WrapperPlayClientUseItem w = new WrapperPlayClientUseItem(event);
@@ -298,6 +304,24 @@ public final class PacketHandler extends PacketListenerAbstract {
             Vector3d v = new WrapperPlayClientVehicleMove(event).getPosition();
             data.handleVehicleMove(v.getX(), v.getY(), v.getZ());
         }
+    }
+
+    /**
+     * Refuses the packet just handled if a guard asked to (see {@link dev.augur.guard.Guard}).
+     * A refused dig STOP is acknowledged to the client by its sequence, which makes the client
+     * drop its predicted break and show the server's block again.
+     */
+    private static void applyGuard(PacketReceiveEvent event, PlayerData data, int digSequence) {
+        int verdict = data.guard.take();
+        if (verdict < 0) {
+            return;
+        }
+        String details = data.guard.takenDetails();
+        event.setCancelled(true);
+        if (verdict == dev.augur.guard.Guard.BREAK && digSequence > 0) {
+            event.getUser().sendPacket(new WrapperPlayServerAcknowledgeBlockChanges(digSequence));
+        }
+        data.sink().guard(data, dev.augur.guard.Guard.name(verdict), details);
     }
 
     private static boolean consumedOutbound(PacketTypeCommon type) {

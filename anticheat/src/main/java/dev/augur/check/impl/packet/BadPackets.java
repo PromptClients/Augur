@@ -54,6 +54,7 @@ public final class BadPackets {
             if (c.validDelta && !c.teleport && !data.isExempt()) {
                 double d = Math.sqrt(c.dx * c.dx + c.dy * c.dy + c.dz * c.dz);
                 if (d > 10.0) {
+                    data.markUnexplainedMove(d);
                     flag(1.0, json.begin().put("distance", d, 3).put("dy", c.dy, 3).end());
                 }
             }

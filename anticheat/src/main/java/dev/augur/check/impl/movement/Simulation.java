@@ -53,6 +53,7 @@ public final class Simulation extends Check {
                 // A status / rotation packet in a tick where every legal hypothesis moves.
                 double weight = r.noPositionOffset >= strong ? 1.0 : (r.noPositionOffset >= 0.02 ? 0.5 : 0.25);
                 lastViolationTick = c.tick;
+                data.markUnexplainedMove(r.noPositionOffset);
                 flag(weight, json.begin()
                         .put("kind", "no-position")
                         .put("offset", r.noPositionOffset, 5)
@@ -83,6 +84,7 @@ public final class Simulation extends Check {
             weight = Math.min(weight, 0.25);
         }
         lastViolationTick = c.tick;
+        data.markUnexplainedMove(r.offset);
         flag(weight, details(r, c, kind).end());
     }
 

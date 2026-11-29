@@ -54,11 +54,35 @@ public final class Json {
         return sb.toString();
     }
 
+    private static final long[] POW10 = {1L, 10L, 100L, 1_000L, 10_000L, 100_000L, 1_000_000L, 10_000_000L,
+        100_000_000L, 1_000_000_000L};
+
+    /**
+     * Fixed-point decimal, like {@code String.format("%.nf")} (half-up), without building and
+     * parsing a format string per number: violations and telemetry carry dozens of numbers each.
+     */
     public static void appendNumber(StringBuilder sb, double value, int decimals) {
         if (Double.isNaN(value) || Double.isInfinite(value)) {
             sb.append("null");
-        } else {
-            sb.append(String.format(Locale.ROOT, "%." + decimals + "f", value));
+            return;
+        }
+        if (decimals < 0 || decimals >= POW10.length || Math.abs(value) >= 1.0E9) {
+            sb.append(String.format(Locale.ROOT, "%." + Math.max(0, decimals) + "f", value));
+            return;
+        }
+        long scale = POW10[decimals];
+        long units = (long) Math.floor(Math.abs(value) * scale + 0.5);
+        if (value < 0.0 && units != 0L) {
+            sb.append('-');
+        }
+        sb.append(units / scale);
+        if (decimals > 0) {
+            sb.append('.');
+            long frac = units % scale;
+            for (long p = scale / 10L; p > 1L && frac < p; p /= 10L) {
+                sb.append('0');
+            }
+            sb.append(frac);
         }
     }
 

@@ -39,6 +39,42 @@ public final class Reach extends Check {
         this.expansion = config.getDouble("hitbox-expansion", 0.0);
     }
 
+    /** Eye heights for the guard: standing, sneaking, and swimming / crawling. */
+    private static final double[] GUARD_EYE_HEIGHTS = {1.62, 1.27, 0.4};
+
+    /**
+     * Guard "reach" (0.9.0): decided when the attack arrives, before the server processes it. The
+     * closest point of the candidate box is a lower bound for any ray hit, taken over every eye
+     * position the client could have picked from, so a refused hit is one no view ray could make.
+     */
+    @Override
+    public void onAttack(AttackRecord a) {
+        if (a.self || !a.targetKnown || data.isExempt() || !data.guard.enabled(dev.augur.guard.Guard.REACH)) {
+            return;
+        }
+        box.set(a.candidateBox.minX, a.candidateBox.minY, a.candidateBox.minZ,
+                a.candidateBox.maxX, a.candidateBox.maxY, a.candidateBox.maxZ);
+        if (expansion > 0.0) {
+            box.expand(expansion);
+        }
+        double closest = Double.MAX_VALUE;
+        for (double eye : GUARD_EYE_HEIGHTS) {
+            for (int s = 0; s <= 4; s++) {
+                double g = s / 4.0;
+                closest = Math.min(closest, RayTrace.distanceToBox(a.px + (a.x - a.px) * g,
+                        a.py + (a.y - a.py) * g + eye, a.pz + (a.z - a.pz) * g, box));
+            }
+        }
+        double limit = Math.max(maxReach, data.entityReach()) + data.guard.reachMargin;
+        if (closest > limit) {
+            data.guard.request(dev.augur.guard.Guard.REACH, json.begin()
+                    .put("closest", closest, 4)
+                    .put("limit", limit, 3)
+                    .put("target", a.targetType == null ? "?" : a.targetType)
+                    .end());
+        }
+    }
+
     @Override
     public void onAttackResolved(AttackRecord a, FlyingContext c) {
         if (data.isExempt()) {

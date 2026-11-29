@@ -72,7 +72,7 @@ public final class FastBreak extends Check {
                 int i = current;
                 current = -1;
                 if (speedKnown[i]) {
-                    judge(i);
+                    judge(i, true);
                 }
             }
         }
@@ -96,7 +96,7 @@ public final class FastBreak extends Check {
                 speed[i] = s;
                 reliable[i] = ok;
                 if (finished[i]) {
-                    judge(i);
+                    judge(i, false);
                 }
                 return;
             }
@@ -120,7 +120,8 @@ public final class FastBreak extends Check {
         return n;
     }
 
-    private void judge(int i) {
+    /** @param atStop judged while the STOP itself is being handled (it can still be refused) */
+    private void judge(int i, boolean atStop) {
         active[i] = false;
         if (!reliable[i] || data.isExempt() || data.clientState.latest().gameMode() != 0
                 || data.digSpeedChangedTick() >= startTick[i] - 60L) {
@@ -136,12 +137,18 @@ public final class FastBreak extends Check {
         }
         if (got < needed) {
             double short_ = (needed - got) / (double) needed;
-            flag(short_ >= 0.1 ? 1.0 : 0.5, json.begin()
+            String details = json.begin()
                     .put("swings", got)
                     .put("needed", needed)
                     .put("speed", speed[i], 5)
                     .put("faster", short_, 3)
-                    .end());
+                    .end();
+            flag(short_ >= 0.1 ? 1.0 : 0.5, details);
+            if (atStop && short_ >= data.guard.breakFaster) {
+                // Guard "break": the server never sees this STOP; the client's predicted break
+                // is undone by acknowledging its sequence.
+                data.guard.request(dev.augur.guard.Guard.BREAK, details);
+            }
         }
     }
 

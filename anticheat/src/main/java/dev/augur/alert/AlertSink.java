@@ -17,6 +17,10 @@ public interface AlertSink {
 
     boolean telemetryEnabled();
 
+    /** A guard refused one packet (see {@code dev.augur.guard.Guard}). */
+    default void guard(PlayerData data, String guard, String detailsJson) {
+    }
+
     /** Discards everything. */
     AlertSink NOOP = new AlertSink() {
         @Override
