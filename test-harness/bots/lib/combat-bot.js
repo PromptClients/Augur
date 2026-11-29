@@ -179,6 +179,24 @@ class CombatBot {
         this.popPending = true
       }
     })
+    // Vanilla applies a slot update for window -2 straight to the player's inventory (vanilla
+    // Inventory index: 0-8 hotbar, 9-35 main, 36-39 armour, 40 offhand); Mineflayer ignores it.
+    if (process.env.AUGUR_BOT_DEBUG === '1') {
+      bot._client.on('set_slot', (p) => {
+        if (p.slot === 45 || p.slot === 40) this.log(`${this.name} set_slot w=${p.windowId} s=${p.slot} item=${JSON.stringify(p.item).slice(0, 60)} model45=${bot.inventory.slots[45] && bot.inventory.slots[45].name}`)
+      })
+      bot._client.on('window_items', (p) => this.log(`${this.name} window_items w=${p.windowId} n=${p.items.length}`))
+      bot._client.on('entity_status', (p) => {
+        if (bot.entity && p.entityId === bot.entity.id && p.entityStatus === 35) this.log(`${this.name} pop model45=${bot.inventory.slots[45] && bot.inventory.slots[45].name}`)
+      })
+    }
+    bot._client.on('set_slot', (packet) => {
+      // minecraft-data types the 1.21.1 container id as u8; vanilla reads a signed byte (-2).
+      if (packet.windowId !== -2 && packet.windowId !== 254) return
+      const s = packet.slot
+      const slot = s <= 8 ? s + 36 : s === 40 ? 45 : (s >= 36 && s <= 39 ? 44 - s : s)
+      bot.inventory.updateSlot(slot, this.Item.fromNotch(packet.item))
+    })
     bot.on('physicsTick', () => this._afterPhysics())
   }
 
@@ -387,6 +405,9 @@ class CombatBot {
     const client = this.bot._client
     const write = client.write.bind(client)
     client.write = (name, params) => {
+      if (process.env.AUGUR_BOT_DEBUG === '1' && (name === 'window_click' || name === 'close_window' || name === 'held_item_slot')) {
+        this.log(`${this.name} OUT ${name} ${JSON.stringify(params).slice(0, 120)}`)
+      }
       if (name === 'pong' && this.cheat.pingSpoof && this.active) {
         // Ping spoof / disabler: hold transaction answers back while keepalives flow normally.
         this.stats.cheatTicks++
@@ -586,6 +607,11 @@ class CombatBot {
     if (!crystalAim) this.mouse.move(dYaw, dPitch, this.rng.int(3, 7), this.rng)
     let sendYaw = this.mouse.yaw
     let sendPitch = this.mouse.pitch
+    if (crystalAim && crystalAim.override) {
+      // Crystal aura rotation: only this tick's packet carries it (the camera stays).
+      sendYaw = this.mouse.yaw + geo.wrapDegrees(crystalAim.yaw - this.mouse.yaw)
+      sendPitch = crystalAim.pitch
+    }
     if (this.cheat.moveFix) {
       // Silent kill aura: the server gets rotations at the target (randomised like the clients'
       // rotation noise, kept on the sensitivity grid by a second mouse), the camera stays lazy.
@@ -704,6 +730,38 @@ class CombatBot {
       }
       return false
     }
+    if (c.autoDoubleHand && this.popPending && p.totem) {
+      // AutoDoubleHand: the moment the offhand totem pops, hold a hotbar totem in the main hand too;
+      // back to the weapon a second later.
+      const slot = this._hotbarTotemSlot()
+      if (slot >= 0) {
+        this.bot.setQuickBarSlot(slot)
+        this.doubleHandBack = this.rng.int(15, 25)
+        this.stats.cheatTicks++
+      }
+    }
+    if (this.doubleHandBack > 0 && --this.doubleHandBack === 0) this.bot.setQuickBarSlot(0)
+    if ((c.autoTotemWatch || c.autoTotemStill) && p.totem) {
+      // Offhand watchers (Meteor AutoTotem, LiquidBounce Offhand): refill whenever the client's own
+      // inventory shows no totem in the offhand, after a pop only once their delay has passed.
+      if (this.popPending) {
+        this.popPending = false
+        const d = c.autoTotemDelay || [0, 0]
+        this.watchDelay = this.rng.int(d[0], d[1])
+      }
+      if (this.watchDelay > 0) {
+        this.watchDelay--
+      } else if (!this._offhandTotem() && this._spareTotem() >= 0 && !this.inv) {
+        if (c.autoTotemStill) {
+          // "Requires no movement / no rotation": pause like a player opening the inventory, refill
+          // on the next tick, close a few ticks later.
+          this.inv = { ticks: 0, refill: true, closeAt: 4 + this.rng.int(2, 4), refillAt: 2 }
+        } else {
+          this._refillTotem()
+          this.stats.cheatTicks++
+        }
+      }
+    }
     if (this.popPending && p.totem) {
       this.popPending = false
       if (c.autoTotem) {
@@ -712,8 +770,18 @@ class CombatBot {
         this.popWaitTicks = this.rng.int(6, 12)
       }
     }
-    if (this.popWaitTicks > 0 && --this.popWaitTicks === 0 && !this.inv) {
-      this.inv = { ticks: 0, refill: true, closeAt: 4 + this.rng.int(3, 6) }
+    if (p.totemSwapEvery && !this.inv && this.tickCount % p.totemSwapEvery === 0 && this.rng.uniform(0, 1) < 0.7) {
+      // A busy legit hand: inventory sessions that swap a totem into the offhand at random times.
+      this.inv = { ticks: 0, refill: true, closeAt: 4 + this.rng.int(3, 6), refillAt: 4 }
+    }
+    if (this.popWaitTicks > 0 && --this.popWaitTicks === 0) {
+      if (this.inv) {
+        // A refill due while another inventory session runs waits for it to end (it used to be
+        // dropped, and the bot died at the next lethal hit).
+        this.popWaitTicks = 1
+      } else {
+        this.inv = { ticks: 0, refill: true, closeAt: 4 + this.rng.int(3, 6) }
+      }
     }
     if (p.inventory && !this.inv && this.tickCount % p.inventory.every === 0) {
       this.inv = { ticks: 0, refill: false, closeAt: 4 + this.rng.int(3, 6) }
@@ -736,7 +804,7 @@ class CombatBot {
       this.bot.clearControlStates()
       this.sprinting = false
     }
-    if (inv.ticks === 4) {
+    if (inv.ticks === (inv.refillAt || 4)) {
       if (inv.refill) this._refillTotem()
       else this._clickEmpty()
     }
@@ -759,6 +827,29 @@ class CombatBot {
       cursorItem: this.Item.toNotch(null)
     })
     this.stats.clicksInv = (this.stats.clicksInv || 0) + 1
+  }
+
+  _offhandTotem () {
+    const s = this.bot.inventory.slots[45]
+    return !!(s && s.name === 'totem_of_undying')
+  }
+
+  /** Window slot of a totem outside the offhand, or -1. */
+  _spareTotem () {
+    const slots = this.bot.inventory.slots
+    for (let i = 9; i <= 44; i++) {
+      if (slots[i] && slots[i].name === 'totem_of_undying') return i
+    }
+    return -1
+  }
+
+  /** Hotbar index (0-8) of a totem, or -1. */
+  _hotbarTotemSlot () {
+    const slots = this.bot.inventory.slots
+    for (let i = 1; i <= 8; i++) {
+      if (slots[36 + i] && slots[36 + i].name === 'totem_of_undying') return i
+    }
+    return -1
   }
 
   /** SWAP (mode 2) with button 40: hovered inventory slot <-> offhand, as the F key in a screen does. */
@@ -785,6 +876,11 @@ class CombatBot {
       ],
       cursorItem: this.Item.toNotch(null)
     })
+    // The client predicts its own click (vanilla applies it locally): the totem and the old offhand
+    // item trade places in the model too.
+    const old = this.bot.inventory.slots[45]
+    this.bot.inventory.updateSlot(45, totem)
+    this.bot.inventory.updateSlot(from, old && old.name ? old : null)
     this.stats.refills = (this.stats.refills || 0) + 1
   }
 

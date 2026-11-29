@@ -28,6 +28,13 @@ source tags, into client/thirdparty/jars (git-ignored; nothing here is committed
 
   python client/build_thirdparty.py thunderhack
 
+- ClickCrystals 1.2.9 for 1.21/1.21.1, tag v1.2.9 (commit ed2d15a) of
+  github.com/clickcrystals-development/ClickCrystals (MIT), after a source audit: wrapper jar
+  checked, Gradle distribution pinned, the unrelated prebuilt utils jar deleted. Run it only
+  behind real_clients.py --netjail.
+
+  python client/build_thirdparty.py clickcrystals
+
 Requires git and JDK 21. Only run this for localhost testing of your own server's anticheat.
 """
 from __future__ import annotations
@@ -139,6 +146,46 @@ def thunderhack(java_home: str) -> None:
     shutil.copy2(dst / "build" / "libs" / "thunderhack-1.7.jar", JARS)
 
 
+CLICKCRYSTALS_TAG = "v1.2.9"
+CLICKCRYSTALS_COMMIT = "ed2d15ac710b9beef256b3f748872aa42ea5c4d1"
+
+
+def clickcrystals(java_home: str) -> None:
+    """ClickCrystals 1.2.9 for 1.21/1.21.1 (MIT, github.com/clickcrystals-development/ClickCrystals),
+    a crystal PvP "assist" mod (swap macros, crystal optimizer, AutoReplenish, GuiCursor), after a
+    source audit (docs/research/real-clients.md): it reads an info/ban JSON and a bulletin from
+    itzispyder.github.io at start (and configs/scripts only from GUI screens), reads the session's
+    username and UUID for a ban-list check, never the token; no native code, no process launches
+    besides GUI "open URL" buttons. The repo's wrapper jar is Gradle 8.1.1's official one; the
+    unrelated prebuilt ClickCrystalsUtils jar and its .bat are deleted before building and never
+    run. Run it only behind real_clients.py --netjail."""
+    dst = TP / "clickcrystals"
+    if not dst.exists():
+        run(["git", "clone", "--depth", "1", "--branch", CLICKCRYSTALS_TAG,
+             "https://github.com/clickcrystals-development/ClickCrystals.git", str(dst)], TP)
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=dst, capture_output=True, text=True).stdout.strip()
+    if head != CLICKCRYSTALS_COMMIT:
+        sys.exit(f"ClickCrystals checkout is {head}, expected {CLICKCRYSTALS_COMMIT}; not building")
+    if sha256(dst / "gradle" / "wrapper" / "gradle-wrapper.jar") != GRADLE_WRAPPER_8_1_1:
+        sys.exit("ClickCrystals' gradle-wrapper.jar is not Gradle's official wrapper; not building")
+    for f in dst.glob("ClickCrystalsUtils*.jar"):
+        f.unlink()
+    (dst / "UTILS.bat").unlink(missing_ok=True)
+    props = dst / "gradle" / "wrapper" / "gradle-wrapper.properties"
+    text = props.read_text(encoding="utf-8")
+    if "gradle-8.8-bin.zip" not in text:
+        sys.exit("ClickCrystals' wrapper no longer fetches Gradle 8.8; review before building")
+    if "distributionSha256Sum" not in text:
+        props.write_text(text.rstrip("\n") + f"\ndistributionSha256Sum={GRADLE_8_8_BIN}\n", encoding="utf-8")
+    # Its gradle.properties pins a Windows JDK path of the author's machine; use ours.
+    gp = dst / "gradle.properties"
+    gp.write_text("\n".join(l for l in gp.read_text(encoding="utf-8").splitlines()
+                            if not l.strip().startswith("org.gradle.java.home")) + "\n", encoding="utf-8")
+    gradle(dst, java_home)
+    jar = next(p for p in (dst / "build" / "libs").glob("ClickCrystals-*.jar") if "sources" not in p.name)
+    shutil.copy2(jar, JARS / "clickcrystals-1.2.9.jar")
+
+
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -150,6 +197,13 @@ def main() -> int:
         TP.mkdir(exist_ok=True)
         JARS.mkdir(exist_ok=True)
         thunderhack(str(rt.find_java21().parent.parent))
+        return 0
+    if len(sys.argv) > 1 and sys.argv[1] == "clickcrystals":
+        sys.path.insert(0, str(HERE.parent))
+        import run_tests as rt
+        TP.mkdir(exist_ok=True)
+        JARS.mkdir(exist_ok=True)
+        clickcrystals(str(rt.find_java21().parent.parent))
         return 0
     if len(sys.argv) > 1 and sys.argv[1] == "baritone":
         TP.mkdir(exist_ok=True)

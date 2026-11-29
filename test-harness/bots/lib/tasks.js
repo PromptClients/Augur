@@ -754,6 +754,7 @@ class Tasks {
 
   /** Crystal PvP in place of melee. Returns true when it handled the clicks of this tick. */
   crystalTick (state, opp) {
+    if (this.cheat.crystalExact || this.cheat.crystalNoRot) return this._crystalAuraTick(state, opp)
     const cb = this.cb
     const c = this.crystal
     if (c && c.phase === 'place') {
@@ -827,6 +828,68 @@ class Tasks {
       this.crystal = { phase: 'place', block: spot, point: spot.offset(0.5 + this.rng.uniform(-0.25, 0.25), 1.0, 0.5 + this.rng.uniform(-0.25, 0.25)), ticks: 0 }
     }
     return null
+  }
+
+  /**
+   * Crystal aura without ID prediction, in two styles of Meteor's CrystalAura (concepts from its
+   * source, no code): `crystalExact` rotates exactly at the point it targets (the face centre of the
+   * obsidian it places on, the crystal's feet when it breaks) and sends that face centre as the
+   * cursor; `crystalNoRot` does not rotate at all (rotate=false) and places with a random cursor.
+   * Both break any crystal near the opponent on the first tick it is in the world. The rotation of
+   * the exact style goes out in this tick's movement packet only (silent: the camera stays).
+   * Returns { override, yaw, pitch } for a silent rotation, or null.
+   */
+  _crystalAuraTick (state, opp) {
+    if (!opp) return null
+    const exact = !!this.cheat.crystalExact
+    const eye = this._eye(state)
+    this._select(0)
+    let best = null
+    let bestD = Infinity
+    for (const id of Object.keys(this.bot.entities)) {
+      const e = this.bot.entities[id]
+      if (e.name !== 'end_crystal') continue
+      const box = { minX: e.position.x - 1, minY: e.position.y, minZ: e.position.z - 1, maxX: e.position.x + 1, maxY: e.position.y + 2, maxZ: e.position.z + 1 }
+      const d = geo.distanceToBox(eye.x, eye.y, eye.z, box)
+      if (d > 2.9 || e.position.distanceTo(opp.position) > 4.5) continue
+      if (this.auraHit && this.auraHit[e.id] && this.auraHit[e.id] > 2) continue
+      if (d < bestD) {
+        bestD = d
+        best = e
+      }
+    }
+    if (best) {
+      this.auraHit = this.auraHit || {}
+      this.auraHit[best.id] = (this.auraHit[best.id] || 0) + 1
+      this._attackId(best.id)
+      this.stats.crystals++
+      this.stats.cheatTicks++
+      if (!exact) return null
+      const p = best.position
+      return { override: true, yaw: geo.yawTo(p.x - eye.x, p.z - eye.z), pitch: geo.pitchTo(p.x - eye.x, p.y - eye.y, p.z - eye.z) }
+    }
+    if (--this.cooldown > 0) return null
+    this.cooldown = this.rng.int(3, 5)
+    const spot = this._crystalSpot(state, opp)
+    if (!spot) return null
+    const top = new Vec3(spot.x + 0.5, spot.y + 1, spot.z + 0.5)
+    if (top.distanceTo(eye) > 3.3) return null
+    const cx = exact ? 0.5 : this.rng.uniform(0.15, 0.85)
+    const cz = exact ? 0.5 : this.rng.uniform(0.15, 0.85)
+    this.cb._write('block_place', {
+      hand: 0,
+      location: { x: spot.x, y: spot.y, z: spot.z },
+      direction: 1,
+      cursorX: Math.fround(cx),
+      cursorY: 1.0,
+      cursorZ: Math.fround(cz),
+      insideBlock: false,
+      sequence: ++this.seq
+    })
+    this._swing()
+    this.stats.cheatTicks++
+    if (!exact) return null
+    return { override: true, yaw: geo.yawTo(top.x - eye.x, top.z - eye.z), pitch: geo.pitchTo(top.x - eye.x, top.y - eye.y, top.z - eye.z) }
   }
 
   _attackId (id) {

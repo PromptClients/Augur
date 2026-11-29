@@ -1,0 +1,18 @@
+{"note": "Meteor Client 0.5.8 for 1.21.1, AutoTotem and Surround. The client itself plays legit crystal PvP (driver mode crystal, with a human-paced inventory refill 8-16 ticks after each pop); lethal damage every 15 s pops the offhand totem. Localhost only.",
+ "clients": [
+  {"name": "m_atotem", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/meteor-client-0.5.8.jar"],
+   "mode": "crystal", "arena": "crystal", "loadout": "crystal", "pops": true,
+   "chat": [".s auto-totem mode Strict", ".t auto-totem"], "driver": {"chatDelayTicks": 400, "spacing": "3.2"},
+   "expected": ["AutoTotem/Reaction", "Inventory/Move", "Inventory/Rotate", "Inventory/Action", "Probe/Totem"],
+   "scenario": "Meteor AutoTotem Strict, delay 0"},
+  {"name": "m_atotem_d5", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/meteor-client-0.5.8.jar"],
+   "mode": "crystal", "arena": "crystal", "loadout": "crystal", "pops": true,
+   "chat": [".s auto-totem mode Strict", ".s auto-totem delay 5", ".t auto-totem"], "driver": {"chatDelayTicks": 400, "spacing": "3.2"},
+   "expected": ["Probe/Totem", "Inventory/Move", "Inventory/Rotate", "Inventory/Action"],
+   "scenario": "Meteor AutoTotem Strict, delay 5 ticks"},
+  {"name": "m_surround", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/meteor-client-0.5.8.jar"],
+   "mode": "crystal", "arena": "crystal", "loadout": "crystal", "pops": true,
+   "chat": [".t surround"], "driver": {"chatDelayTicks": 400, "spacing": "3.2"},
+   "expected": ["Place/Exact", "Place/Multi", "Place/Rotation"],
+   "scenario": "Meteor Surround (default)"}
+ ]}

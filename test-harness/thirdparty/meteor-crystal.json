@@ -1,0 +1,88 @@
+{
+ "note": "Meteor Client 0.5.8 for 1.21.1 (official tag v0.5.8, built locally), crystal PvP modules at default settings unless a .s command changes one; obsidian arena, crystal loadout, a legit crystal-PvP opponent (driver mode crystal). Localhost only.",
+ "clients": [
+  {
+   "name": "m_caura",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "approach",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true,
+   "chat": [
+    ".s crystal-aura min-damage 1",
+    ".t crystal-aura"
+   ],
+   "driver": {
+    "chatDelayTicks": 400,
+    "spacing": "3.0"
+   },
+   "expected": [
+    "AutoCrystal/Exact",
+    "Place/Exact",
+    "AutoCrystal/Timing",
+    "Reach/A",
+    "WallHit/Blocks",
+    "PacketOrder/Post",
+    "Hitbox/Aim"
+   ],
+   "scenario": "Meteor CrystalAura (defaults; min-damage 1, as the opponent has 80% resistance)"
+  },
+  {
+   "name": "m_caura_norot",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "approach",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true,
+   "chat": [
+    ".s crystal-aura min-damage 1",
+    ".s crystal-aura rotate false",
+    ".t crystal-aura"
+   ],
+   "driver": {
+    "chatDelayTicks": 400,
+    "spacing": "3.0"
+   },
+   "expected": [
+    "Hitbox/Aim",
+    "Place/Rotation",
+    "Place/Exact",
+    "PacketOrder/Post",
+    "AutoCrystal/Timing",
+    "Reach/A"
+   ],
+   "scenario": "Meteor CrystalAura rotate=false (min-damage 1)"
+  },
+  {
+   "name": "m_anchor",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "approach",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true,
+   "chat": [
+    ".t anchor-aura"
+   ],
+   "driver": {
+    "chatDelayTicks": 400,
+    "spacing": "3.0"
+   },
+   "expected": [
+    "Place/Exact",
+    "HotbarMacro/Interact",
+    "Place/Rotation",
+    "Place/Multi"
+   ],
+   "scenario": "Meteor AnchorAura (default)"
+  }
+ ]
+}

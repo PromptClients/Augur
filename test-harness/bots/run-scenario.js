@@ -251,6 +251,11 @@ async function main () {
       await rcon.command(`item replace entity ${p.subject.name} ${item}`)
     }
     if (p.profile.totem) {
+      // Vanilla pops a main-hand totem before the offhand one: keep the held slot busy (a stick hits
+      // like a fist), so `give` never puts a totem in the hand and every pop empties the offhand.
+      if (!ITEMS[p.profile.items]) {
+        await rcon.command(`item replace entity ${p.subject.name} hotbar.0 with minecraft:stick`)
+      }
       await rcon.command(`give ${p.subject.name} minecraft:totem_of_undying 16`)
       await rcon.command(`item replace entity ${p.subject.name} weapon.offhand with minecraft:totem_of_undying`)
     }
@@ -267,7 +272,12 @@ async function main () {
     await sleep(1000)
     if (s % 5 === 2) {
       // Lethal damage every 5 s: the offhand totem pops (EntityStatus 35) and must be refilled.
-      for (const name of totemBots) await rcon.command(`damage ${name} 100 minecraft:generic`)
+      for (const name of totemBots) {
+        await rcon.command(`damage ${name} 100 minecraft:generic`)
+        // One totem back per pop: long (probe) sessions would otherwise run out after 16 pops,
+        // and a dead bot respawns at the world spawn while its opponent still swings at it.
+        await rcon.command(`give ${name} minecraft:totem_of_undying 1`)
+      }
     }
     if (s % 10 === 1) {
       // Elytra bots: launch from 30 blocks up (they glide back down, land, and launch again).

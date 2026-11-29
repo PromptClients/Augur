@@ -231,6 +231,9 @@ def arena_commands(index: int, kind: str) -> list[str]:
             f"fill {x0 + 6} {y - 1} {-7} {x0 + 7} {y - 1} {-6} slime_block",
             f"fill {x0 + 9} {y - 2} {-3} {x0 + 12} {y - 1} {0} air",
         ]
+    if kind == "crystal":
+        # Crystal PvP: the ground layer of the arena is obsidian (crystals can be placed anywhere).
+        cmds += [f"fill {x0 - 20} {y - 1} {-20} {x0 + 20} {y - 1} {20} obsidian"]
     if kind == "boat":
         # Boating: an ice field with blue ice lanes, a raised packed-ice deck to drive off (the boat
         # falls two blocks), and a water channel.
@@ -253,6 +256,48 @@ def arena_commands(index: int, kind: str) -> list[str]:
             f"fill {x0 + 12} {y - 1} {-3} {x0 + 13} {y - 1} {3} air",
         ]
     return cmds
+
+
+def clickcrystals_config(gamedir: Path, enabled: list[str]) -> None:
+    """ClickCrystals keeps module states in .clickcrystals/config.json (moduleEntries.<id>
+    .booleanEntries.module-enabled). Its chat commands did not reach it headless (its command hook
+    never saw the driver's messages), so modules are switched on here before launch, and every
+    other module off, as Wurst's and Meteor's states are reset."""
+    path = gamedir / ".clickcrystals" / "config.json"
+    if not path.exists() and not enabled:
+        return
+    cfg = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    entries = cfg.setdefault("moduleEntries", {})
+    for mid, entry in entries.items():
+        entry.setdefault("booleanEntries", {})["module-enabled"] = mid in enabled
+    for mid in enabled:
+        entry = entries.setdefault(mid, {"id": mid, "objectEntries": {}, "integerEntries": {},
+                                         "doubleEntries": {}, "booleanEntries": {}, "stringEntries": {}})
+        entry["booleanEntries"]["module-enabled"] = True
+        entry["booleanEntries"]["module-game-join-disable"] = False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(cfg), encoding="utf-8")
+
+
+def crystal_loadout(n: str) -> list[str]:
+    """Crystal PvP inventory: crystals (hotbar 1), obsidian, a sword, hotbar totems for double-hand
+    modules, ten totems in the inventory and one in the offhand."""
+    cmds = [f"clear {n}",
+            f"item replace entity {n} hotbar.0 with minecraft:end_crystal 64",
+            f"item replace entity {n} hotbar.1 with minecraft:obsidian 64",
+            f"item replace entity {n} hotbar.2 with minecraft:diamond_sword",
+            f"item replace entity {n} hotbar.3 with minecraft:totem_of_undying",
+            f"item replace entity {n} hotbar.4 with minecraft:totem_of_undying",
+            f"item replace entity {n} hotbar.5 with minecraft:respawn_anchor 16",
+            f"item replace entity {n} hotbar.6 with minecraft:glowstone 64",
+            f"item replace entity {n} weapon.offhand with minecraft:totem_of_undying"]
+    cmds += [f"item replace entity {n} inventory.{i} with minecraft:totem_of_undying" for i in range(10)]
+    return cmds
+
+
+CRYSTAL_RESUPPLY = ["item replace entity {n} hotbar.0 with minecraft:end_crystal 64",
+                    "item replace entity {n} hotbar.1 with minecraft:obsidian 64",
+                    "give {n} minecraft:totem_of_undying 2"]
 
 
 def activation_time(name: str) -> float | None:
@@ -297,7 +342,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--accept-eula", action="store_true")
     p.add_argument("--scenario", default="duel,wander,crowd,replay",
-                   help="comma list: duel, wander, crowd, replay, swim")
+                   help="comma list: duel, wander, crowd, replay, swim, crystal")
     p.add_argument("--duration", type=int, default=120, help="seconds every client plays")
     p.add_argument("--replays", type=int, default=4, help="clients replaying recorded players")
     p.add_argument("--seed", type=int, default=1)
@@ -359,6 +404,11 @@ def main() -> int:
     if args.animals:
         server.command("gamerule doMobSpawning false")
         server.command("kill @e[type=!minecraft:player]")
+    if "crystal" in args.scenario or args.third_party:
+        # Explosions do no damage on peaceful, and crystal auras compute the damage before they
+        # act (Meteor's min-damage): crystal PvP needs a real difficulty. No hostile mobs spawn
+        # (spawn-monsters=false).
+        server.command("difficulty normal")
 
     rng = random.Random(args.seed)
     specs: list[tuple[str, dict[str, str], list[Path], dict]] = []
@@ -379,6 +429,15 @@ def main() -> int:
         for i in range(4):
             specs.append((f"crowd_{i}", {"augur.driver.mode": "wander", "augur.driver.seed": str(rng.randrange(1 << 30))},
                           [], {"legit": True, "scenario": "crowd", "arena": arena, "kind": "flat", "stack": True}))
+        arena += 1
+    if "crystal" in scenarios:
+        # Legit crystal PvP: two people placing and breaking crystals at each other on obsidian, with
+        # lethal damage every 15 s (totem pops, refilled through the inventory screen).
+        for side in ("a", "b"):
+            specs.append((f"crystal_{side}", {"augur.driver.mode": "crystal", "augur.driver.seed": str(rng.randrange(1 << 30)),
+                                              "augur.driver.spacing": "3.2"},
+                          [], {"legit": True, "scenario": "crystal", "arena": arena, "kind": "crystal",
+                               "loadout": "crystal", "pops": True}))
         arena += 1
     if "swim" in scenarios:
         # Swimmers in and around a pool: plain, Depth Strider III, Dolphin's Grace, and plain again.
@@ -413,11 +472,21 @@ def main() -> int:
                                                    "scenario": t.get("scenario", "third-party"),
                                                    "arena": arena, "kind": t.get("arena", "flat"),
                                                    "expected": t.get("expected", []),
-                                                   "extra": t.get("extra", [])}))
+                                                   "extra": t.get("extra", []),
+                                                   "loadout": t.get("loadout"), "pops": bool(t.get("pops", False))}))
             if t.get("opponent", True):
-                specs.append((f"opp_{t['name']}"[:16], {"augur.driver.mode": "fight", "augur.driver.seed": str(rng.randrange(1 << 30))},
-                              [], {"legit": True, "scenario": "opponent", "arena": arena, "kind": "flat"}))
+                crystal_opp = t.get("arena") == "crystal"
+                specs.append((f"opp_{t['name']}"[:16], {"augur.driver.mode": "crystal" if crystal_opp else "fight",
+                                                         "augur.driver.seed": str(rng.randrange(1 << 30))},
+                              [], {"legit": True, "scenario": "opponent", "arena": arena,
+                                   "kind": "crystal" if crystal_opp else "flat",
+                                   "loadout": "crystal" if crystal_opp else None, "pops": crystal_opp}))
             arena += 1
+
+    cc_modules = {}
+    if args.third_party:
+        for t in json.loads(Path(args.third_party).read_text(encoding="utf-8"))["clients"]:
+            cc_modules[t["name"]] = t.get("clickcrystals_modules", [])
 
     jail = NetJail(OUT_DIR / "netjail.jsonl") if args.netjail else None
     if jail is not None:
@@ -427,6 +496,7 @@ def main() -> int:
     for name, props, mods, m in specs:
         jail_args = NetJail.jvm_args(jail.listen(name)) if jail is not None else []
         c = Client(name, java, driver, port, props, mods, extra_jvm=jail_args)
+        clickcrystals_config(c.gamedir, cc_modules.get(name, []))
         clients.append(c)
         meta[name] = m
         c.start()
@@ -452,21 +522,42 @@ def main() -> int:
                 spread = 0 if meta[n].get("stack") else k * 4 - 2
                 server.command(f"tp {n} {a * 200 + spread + 0.5} -60 0.5")
                 server.command(f"gamemode survival {n}")
-                server.command(f"effect give {n} minecraft:resistance infinite 255 true")
+                crystal = meta[n].get("loadout") == "crystal"
+                # Crystal PvP loadouts keep 80% resistance (not 100%), so lethal damage pops totems.
+                server.command(f"effect give {n} minecraft:resistance infinite {3 if crystal else 255} true")
                 server.command(f"effect give {n} minecraft:saturation infinite 255 true")
                 server.command(f"effect give {n} minecraft:water_breathing infinite 0 true")
                 server.command(f"effect give {n} minecraft:fire_resistance infinite 0 true")
-                server.command(f"item replace entity {n} hotbar.0 with minecraft:iron_sword")
-                for slot in range(1, 9):
-                    server.command(f"item replace entity {n} hotbar.{slot} with minecraft:dirt 64")
+                if crystal:
+                    server.command(f"effect give {n} minecraft:regeneration infinite 2 true")
+                    for cmd in crystal_loadout(n):
+                        server.command(cmd)
+                else:
+                    server.command(f"item replace entity {n} hotbar.0 with minecraft:iron_sword")
+                    for slot in range(1, 9):
+                        server.command(f"item replace entity {n} hotbar.{slot} with minecraft:dirt 64")
                 for extra in meta[n].get("extra", []):
                     server.command(extra.replace("{n}", n))
         rt.log(f"{len(clients)} clients playing for {args.duration}s")
         end = time.time() + args.duration
         next_tp = time.time() + args.teleport_every if args.teleport_every else float("inf")
         kind = 0
+        next_pop = time.time() + 15
+        next_supply = time.time() + 20
         while time.time() < end:
             time.sleep(1)
+            if time.time() >= next_pop:
+                # Lethal damage through 80% resistance: the offhand totem pops (EntityStatus 35).
+                for name, m in meta.items():
+                    if m.get("pops"):
+                        server.command(f"damage {name} 150 minecraft:generic")
+                next_pop = time.time() + 15
+            if time.time() >= next_supply:
+                for name, m in meta.items():
+                    if m.get("loadout") == "crystal":
+                        for cmd in CRYSTAL_RESUPPLY:
+                            server.command(cmd.replace("{n}", name))
+                next_supply = time.time() + 20
             if time.time() >= next_tp:
                 # Plugins teleport players all the time (spawn, warps, setbacks): relative, absolute
                 # position, absolute position and rotation.

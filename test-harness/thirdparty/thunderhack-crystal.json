@@ -1,0 +1,19 @@
+{"note": "ThunderHack Recode 1.7 (commit 49c76bc, audited, built without its native libraries), crystal PvP modules; run only with --netjail. Obsidian arena, crystal loadout, legit crystal-PvP opponent.",
+ "clients": [
+  {"name": "th_acrystal", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/thunderhack-1.7.jar"],
+   "mode": "approach", "arena": "crystal", "loadout": "crystal", "pops": true,
+   "chat": ["@module AutoCrystal Enabled true"], "driver": {"chatDelayTicks": 400, "spacing": "3.0"},
+   "expected": ["AutoCrystal/Exact", "Place/Exact", "Reach/A", "AutoCrystal/Timing", "Hitbox/Aim", "WallHit/Blocks", "PacketOrder/Post"],
+   "scenario": "ThunderHack AutoCrystal (default: Rotate CC, range 5)"},
+  {"name": "th_acrystal_g", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/thunderhack-1.7.jar"],
+   "mode": "approach", "arena": "crystal", "loadout": "crystal", "pops": true,
+   "chat": ["@module AutoCrystal Rotate GRIM", "@module AutoCrystal Interact Strict", "@module AutoCrystal Enabled true"],
+   "driver": {"chatDelayTicks": 400, "spacing": "3.0"},
+   "expected": ["AutoCrystal/Exact", "Place/Exact", "Reach/A", "AutoCrystal/Timing", "Hitbox/Aim"],
+   "scenario": "ThunderHack AutoCrystal Rotate GRIM, Interact Strict"},
+  {"name": "th_atotem", "mods": ["client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar", "client/thirdparty/jars/thunderhack-1.7.jar"],
+   "mode": "crystal", "arena": "crystal", "loadout": "crystal", "pops": true,
+   "chat": ["@module AutoTotem Enabled true"], "driver": {"chatDelayTicks": 400, "spacing": "3.2"},
+   "expected": ["AutoTotem/Reaction", "Inventory/Move", "Inventory/Instant", "Probe/Totem"],
+   "scenario": "ThunderHack AutoTotem (default Mode Matrix: slot swap + hand swap)"}
+ ]}

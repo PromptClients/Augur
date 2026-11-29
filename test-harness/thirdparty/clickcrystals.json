@@ -1,0 +1,77 @@
+{
+ "note": "ClickCrystals 1.2.9 for 1.21/1.21.1 (MIT, tag v1.2.9, commit ed2d15a), source-audited, built locally without its unrelated prebuilt utils jar; run only with --netjail. The client plays legit crystal PvP through the driver (mode crystal); modules are switched on in ClickCrystals' config before launch (its chat commands did not reach it headless); the macros turn its left clicks on obsidian into crystal placements. Obsidian arena, legit crystal-PvP opponent.",
+ "clients": [
+  {
+   "name": "cc_clickcryst",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/clickcrystals-1.2.9.jar"
+   ],
+   "mode": "crystal",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true,
+   "chat": [],
+   "driver": {
+    "chatDelayTicks": 400,
+    "spacing": "3.2",
+    "crystalPlaceWithAttack": "true"
+   },
+   "expected": [
+    "Place/Rotation",
+    "Place/Exact",
+    "Place/Face"
+   ],
+   "scenario": "ClickCrystals ClickCrystal (left click on obsidian places a crystal)",
+   "clickcrystals_modules": [
+    "click-crystal"
+   ]
+  },
+  {
+   "name": "cc_crystswitch",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/clickcrystals-1.2.9.jar"
+   ],
+   "mode": "crystal",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true,
+   "chat": [],
+   "driver": {
+    "chatDelayTicks": 400,
+    "spacing": "3.2",
+    "crystalPlaceWithAttack": "true",
+    "crystalHoldSlot": "2"
+   },
+   "expected": [
+    "Place/Rotation",
+    "Place/Exact",
+    "Place/Face"
+   ],
+   "scenario": "ClickCrystals CrystalSwitch (punching obsidian with a sword switches to crystals and places one)",
+   "clickcrystals_modules": [
+    "crystal-switch"
+   ]
+  },
+  {
+   "name": "cc_idle",
+   "legit": true,
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/clickcrystals-1.2.9.jar"
+   ],
+   "mode": "crystal",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true,
+   "chat": [],
+   "driver": {
+    "chatDelayTicks": 400,
+    "spacing": "3.2"
+   },
+   "expected": [],
+   "scenario": "ClickCrystals loaded, nothing switched on (legit crystal PvP)"
+  }
+ ]
+}

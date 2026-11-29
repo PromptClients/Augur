@@ -38,6 +38,14 @@
  *               digs at 70% progress.
  *   legit_crystal / crystalaura   end crystals on an obsidian floor; the aura attacks the
  *               predicted entity id in the placement tick and breaks visible crystals instantly.
+ *   crystalaura_exact / crystalaura_norot (0.8.0)  crystal auras without ID prediction: one
+ *               rotates exactly at the face centre it places on and the crystal's feet it breaks
+ *               (and sends the face centre as cursor), the other never rotates.
+ *   autototem_delay / autototem_still / autodoublehand / legit_totemswap (0.8.0)  offhand
+ *               watchers: refill whenever the offhand shows no totem, after a pop only after a
+ *               3-6 tick delay (Meteor-style, clicks while moving) or only while standing still
+ *               (LiquidBounce "requires no movement"); a hotbar totem held the tick a pop is
+ *               processed; and a legit hand that swaps totems into the offhand at random times.
  *   legit_shield / autoblock      shield blocking; the cheat hits with the shield raised and
  *               lowers/raises it around hits inside one tick.
  *   legit_web / noweb, legit_water / jesus   cobweb and water arenas.
@@ -265,6 +273,32 @@ const PROFILES = {
   crystalaura: Object.assign({}, legitBase, {
     code: 'caura', legit: false, task: 'crystal', arena: 'crystal', items: 'crystal',
     cheat: { crystalAura: true }, expected: ['BadPackets/Entity', 'AutoCrystal/Timing']
+  }),
+  // ---- crystal and totem automation (0.8.0) ----
+  crystalaura_exact: Object.assign({}, legitBase, {
+    code: 'cexact', legit: false, task: 'crystal', arena: 'crystal', items: 'crystal',
+    cheat: { crystalExact: true }, expected: ['AutoCrystal/Exact', 'Place/Exact', 'AutoCrystal/Timing']
+  }),
+  crystalaura_norot: Object.assign({}, legitBase, {
+    code: 'cnorot', legit: false, task: 'crystal', arena: 'crystal', items: 'crystal',
+    cheat: { crystalNoRot: true }, expected: ['Hitbox/Aim', 'Place/Rotation', 'AutoCrystal/Timing']
+  }),
+  autototem_delay: Object.assign({}, legitBase, {
+    code: 'atdelay', legit: false, totem: true,
+    cheat: { autoTotemWatch: true, autoTotemDelay: [3, 6] },
+    expected: ['Inventory/Move', 'Inventory/Rotate', 'Inventory/Action', 'Probe/Totem']
+  }),
+  autototem_still: Object.assign({}, legitBase, {
+    code: 'atstill', legit: false, totem: true,
+    cheat: { autoTotemStill: true, autoTotemDelay: [2, 3] },
+    expected: ['Probe/Totem', 'AutoTotem/Reaction']
+  }),
+  autodoublehand: Object.assign({}, legitBase, {
+    code: 'adouble', legit: false, totem: true, items: 'sword',
+    cheat: { autoDoubleHand: true }, expected: ['AutoTotem/Reaction']
+  }),
+  legit_totemswap: Object.assign({}, legitBase, {
+    code: 'ltswap', totem: true, totemSwapEvery: 30, expected: []
   }),
 
   // ---- shield ----

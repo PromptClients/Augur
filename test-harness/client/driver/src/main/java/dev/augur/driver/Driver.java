@@ -58,6 +58,11 @@ import net.minecraft.text.Text;
  *   <li>{@code wander}: random walking, sprinting, jumping, strafing and turning.</li>
  *   <li>{@code ride}: the same keys while riding a mount (no sneaking, which dismounts): jumps held
  *       for 2-14 ticks charge a horse's jump bar, right clicks boost a pig or strider on a stick.</li>
+ *   <li>{@code crystal}: end crystal PvP on an obsidian floor the way a person plays it: aim the
+ *       mouse at a spot on an obsidian block next to the opponent, right click (vanilla places the
+ *       crystal with the real cursor), wait for the crystal, react, aim at it and left click; spare
+ *       left clicks at air in between. After a totem pop it opens the inventory screen, waits for the
+ *       cursor to travel and swaps a totem into the offhand (F on the hovered slot), then closes.</li>
  *   <li>{@code idle}: nothing.</li>
  * </ul>
  *
@@ -107,7 +112,7 @@ public final class Driver {
 
     private Driver() {
         // The launcher splits JVM arguments on spaces, so the runner encodes them as '~'.
-        String c = System.getProperty("augur.driver.chat", "").replace('~', ' ');
+        String c = System.getProperty("augur.driver.chat", "").replace('~', ' ').replace("%27", "'");
         for (String s : c.split(";")) {
             if (!s.isBlank()) {
                 chat.add(s.trim());
@@ -268,6 +273,9 @@ public final class Driver {
             mc.setScreen(null);
             return;
         }
+        if (refillTick(mc, player)) {
+            return;
+        }
         if (mc.currentScreen != null) {
             releaseAll(mc.options);
             return;
@@ -307,8 +315,220 @@ public final class Driver {
             case "wander" -> wanderTick(mc, player);
             case "swim" -> swimTick(mc, player);
             case "ride" -> rideTick(mc, player);
+            case "crystal" -> crystalTick(mc, player);
             default -> { }
         }
+    }
+
+    // ---- crystal mode -------------------------------------------------------------------------
+
+    /** Hotbar slot held while playing crystals (0 = crystals; 2 = sword, for punch-to-place macros). */
+    private final int crystalHoldSlot = Integer.getInteger("augur.driver.crystalHoldSlot", 0);
+    /** Left-click the obsidian instead of right-clicking it (macros that turn a punch into a placement). */
+    private final boolean crystalPlaceWithAttack = Boolean.getBoolean("augur.driver.crystalPlaceWithAttack");
+    private static final int C_PLACE = 0;
+    private static final int C_WAIT = 1;
+    private static final int C_BREAK = 2;
+    private int crystalPhase = C_PLACE;
+    private int crystalTicks;
+    private int crystalCooldown;
+    private net.minecraft.util.math.BlockPos crystalBlock;
+    private double[] crystalAim;
+    private int crystalReact;
+    private net.minecraft.entity.decoration.EndCrystalEntity crystalEntity;
+    /** Ticks in world at which the totem refill starts (after a pop), or -1. */
+    private long refillAt = -1;
+    private int refillTicks;
+    private int refillClickAt;
+    private int refillCloseAt;
+    private boolean refilling;
+    private boolean refillAgain;
+
+    /** Main thread: a person notices their own totem pop and refills a few hundred ms later. */
+    public void onEntityStatus(net.minecraft.network.packet.s2c.play.EntityStatusS2CPacket packet) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (!mc.isOnThread() || mc.player == null || mc.world == null || !mode.equals("crystal")) {
+            return;
+        }
+        if (packet.getStatus() == 35 && packet.getEntity(mc.world) == mc.player) {
+            if (refilling) {
+                refillAgain = true;                          // popped again while refilling
+            } else if (refillAt < 0) {
+                refillAt = ticksInWorld + 8 + rng.nextInt(9);   // 400-800 ms to start
+                log("totem pop; refill at t=" + refillAt);
+            }
+        }
+    }
+
+    /** The inventory session of a refill; true while it owns this tick. */
+    private boolean refillTick(MinecraftClient mc, ClientPlayerEntity player) {
+        if (!refilling && (refillAt < 0 || ticksInWorld < refillAt)) {
+            return false;
+        }
+        if (!refilling) {
+            refilling = true;
+            refillAt = -1;
+            refillTicks = 0;
+            refillClickAt = 3 + rng.nextInt(4);              // cursor travel to the totem
+            refillCloseAt = refillClickAt + 2 + rng.nextInt(4);
+            releaseAll(mc.options);
+            mc.setScreen(new net.minecraft.client.gui.screen.ingame.InventoryScreen(player));
+            return true;
+        }
+        refillTicks++;
+        releaseAll(mc.options);
+        if (refillTicks == refillClickAt) {
+            var handler = player.playerScreenHandler;
+            for (int s = 9; s <= 44; s++) {
+                if (handler.getSlot(s).getStack().isOf(net.minecraft.item.Items.TOTEM_OF_UNDYING)) {
+                    mc.interactionManager.clickSlot(handler.syncId, s, 40,
+                            net.minecraft.screen.slot.SlotActionType.SWAP, player);
+                    log("refill swap slot " + s);
+                    break;
+                }
+            }
+        }
+        if (refillTicks >= refillCloseAt) {
+            player.closeHandledScreen();
+            refilling = false;
+            if (refillAgain) {
+                refillAgain = false;
+                refillAt = ticksInWorld + 4 + rng.nextInt(6);
+            }
+        }
+        return true;
+    }
+
+    private void crystalTick(MinecraftClient mc, ClientPlayerEntity self) {
+        GameOptions o = mc.options;
+        AbstractClientPlayerEntity t = target(mc, self);
+        releaseAll(o);
+        if (t == null) {
+            return;
+        }
+        if (self.getInventory().selectedSlot != crystalHoldSlot) {
+            self.getInventory().selectedSlot = crystalHoldSlot;   // the crystals (hotbar key 1), or a sword
+        }
+        // A little footwork: short strafes now and then, otherwise hold the spot.
+        if (--strafeTicks <= 0) {
+            strafe = rng.nextDouble() < 0.5 ? 0 : rng.nextInt(3) - 1;
+            strafeTicks = 8 + rng.nextInt(25);
+        }
+        o.leftKey.setPressed(strafe < 0);
+        o.rightKey.setPressed(strafe > 0);
+        // Explosions knock players about: walk back toward the arena centre (x = n*200, z = 0) when
+        // more than 9 blocks out, so both stay on the obsidian floor.
+        double cx = Math.floor(self.getX() / 200.0 + 0.5) * 200.0 + 0.5 - self.getX();
+        double cz = 0.5 - self.getZ();
+        if (cx * cx + cz * cz > 81.0) {
+            double wantYaw = Math.toDegrees(Math.atan2(-cx, cz));
+            moveMouse(wrap(wantYaw - self.getYaw()) * 0.3, -self.getPitch() * 0.2, 0.2);
+            o.forwardKey.setPressed(Math.abs(wrap(wantYaw - self.getYaw())) < 45.0);
+            return;
+        }
+        crystalTicks++;
+        net.minecraft.util.hit.HitResult hit = mc.crosshairTarget;
+        switch (crystalPhase) {
+            case C_PLACE -> {
+                if (crystalCooldown > 0) {
+                    crystalCooldown--;
+                    aimAt(self, t.getX(), t.getY() + 1.0, t.getZ(), 0.25);
+                    if (rng.nextDouble() < 0.06) {
+                        click(o.attackKey, 1);              // a spare click at air
+                    }
+                    return;
+                }
+                if (crystalBlock == null || crystalTicks > 40) {
+                    crystalBlock = crystalSpot(mc, self, t);
+                    crystalTicks = 0;
+                    if (crystalBlock == null) {
+                        crystalCooldown = 10;
+                        return;
+                    }
+                    crystalAim = new double[] {crystalBlock.getX() + 0.15 + rng.nextDouble() * 0.7, crystalBlock.getY() + 1.0,
+                            crystalBlock.getZ() + 0.15 + rng.nextDouble() * 0.7};
+                }
+                aimAt(self, crystalAim[0], crystalAim[1], crystalAim[2], aimGain);
+                if (crystalTicks >= 3 && hit instanceof BlockHitResult b && b.getBlockPos().equals(crystalBlock)
+                        && b.getSide() == net.minecraft.util.math.Direction.UP) {
+                    click(crystalPlaceWithAttack ? o.attackKey : o.useKey, 1);
+                    crystalPhase = C_WAIT;
+                    crystalTicks = 0;
+                }
+            }
+            case C_WAIT -> {
+                aimAt(self, crystalAim[0], crystalAim[1], crystalAim[2], aimGain * 0.5);
+                if (rng.nextDouble() < 0.12) {
+                    click(o.attackKey, 1);                  // spam-clicking while it appears
+                }
+                var box = new net.minecraft.util.math.Box(crystalBlock.up()).expand(0.2);
+                var found = mc.world.getEntitiesByClass(net.minecraft.entity.decoration.EndCrystalEntity.class, box, e -> true);
+                if (!found.isEmpty()) {
+                    crystalEntity = found.get(0);
+                    crystalPhase = C_BREAK;
+                    crystalTicks = 0;
+                    crystalReact = 3 + rng.nextInt(6);
+                    crystalAim = new double[] {crystalEntity.getX() + rng.nextGaussian() * 0.3,
+                            crystalEntity.getY() + 0.6 + rng.nextDouble() * 0.8, crystalEntity.getZ() + rng.nextGaussian() * 0.3};
+                } else if (crystalTicks > 30) {
+                    crystalPhase = C_PLACE;
+                    crystalBlock = null;
+                }
+            }
+            default -> {
+                if (crystalEntity == null || crystalEntity.isRemoved() || crystalTicks > 40) {
+                    crystalPhase = C_PLACE;
+                    crystalBlock = null;
+                    crystalCooldown = 4 + rng.nextInt(9);
+                    return;
+                }
+                if (crystalTicks >= crystalReact) {
+                    aimAt(self, crystalAim[0], crystalAim[1], crystalAim[2], aimGain);
+                }
+                if (crystalTicks >= crystalReact && hit instanceof net.minecraft.util.hit.EntityHitResult eh
+                        && eh.getEntity() == crystalEntity) {
+                    click(o.attackKey, 1);
+                    crystalPhase = C_PLACE;
+                    crystalBlock = null;
+                    crystalCooldown = 4 + rng.nextInt(9);
+                }
+            }
+        }
+    }
+
+    private void aimAt(ClientPlayerEntity self, double x, double y, double z, double gain) {
+        double dx = x - self.getX();
+        double dy = y - self.getEyeY();
+        double dz = z - self.getZ();
+        double wantYaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double wantPitch = -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        moveMouse(wrap(wantYaw - self.getYaw()) * gain, (wantPitch - self.getPitch()) * gain, 0.2);
+    }
+
+    /** An obsidian block beside the opponent with room for a crystal, 1.5-3.6 blocks from the eye. */
+    private net.minecraft.util.math.BlockPos crystalSpot(MinecraftClient mc, ClientPlayerEntity self, AbstractClientPlayerEntity t) {
+        for (int i = 0; i < 16; i++) {
+            int x = (int) Math.floor(t.getX() + (rng.nextDouble() * 3.6 - 1.8));
+            int z = (int) Math.floor(t.getZ() + (rng.nextDouble() * 3.6 - 1.8));
+            int y = (int) Math.floor(self.getY()) - 1;
+            var pos = new net.minecraft.util.math.BlockPos(x, y, z);
+            if (!mc.world.getBlockState(pos).isOf(net.minecraft.block.Blocks.OBSIDIAN)
+                    || !mc.world.getBlockState(pos.up()).isAir() || !mc.world.getBlockState(pos.up(2)).isAir()) {
+                continue;
+            }
+            var space = new net.minecraft.util.math.Box(pos.up()).stretch(0, 1, 0);
+            if (!mc.world.getOtherEntities(null, space).isEmpty()) {
+                continue;
+            }
+            double ex = x + 0.5 - self.getX();
+            double ey = y + 1.0 - self.getEyeY();
+            double ez = z + 0.5 - self.getZ();
+            double d = Math.sqrt(ex * ex + ey * ey + ez * ez);
+            if (d >= 1.5 && d <= 3.6) {
+                return pos;
+            }
+        }
+        return null;
     }
 
     /**

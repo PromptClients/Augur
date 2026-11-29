@@ -67,11 +67,13 @@ DEFAULT_PROFILES = ["legit", "legit_timed", "reach", "aimassist", "aimassist_str
                     "aimlock", "movefix", "tolerance_speed", "tolerance_glide",
                     # Grim bypass reports, 2026 (0.7.0): KeepSprint slot-swap disabler,
                     # teleport-confirm cancel, cobweb breaking NoWeb
-                    "keepsprint_swap", "legit_tp", "tpskip", "legit_webbreak", "noweb_break"]
+                    "keepsprint_swap", "legit_tp", "tpskip", "legit_webbreak", "noweb_break",
+                    # crystal and totem automation (0.8.0)
+                    "crystalaura_exact", "crystalaura_norot", "autototem_delay", "autodoublehand"]
 # Probe sessions: the randomized probes collect evidence over minutes, not seconds. Run them on
 # their own with a longer duration (--profiles legit,aimlock,aimassist_strong,legit_miner,xray
 # --duration 240); not part of the 60 s pass/fail gate.
-PROBE_PROFILES = ["legit_miner", "xray"]
+PROBE_PROFILES = ["legit_miner", "xray", "autototem_still", "legit_totemswap"]
 # Run on request only (not part of the pass/fail gate): techniques Augur does not separate reliably.
 RESEARCH_PROFILES = ["clicker_lognormal", "jumpreset"]
 IS_WINDOWS = os.name == "nt"
@@ -218,9 +220,13 @@ def harness_plugin_config() -> str:
         # A/B runs: the same scenario without the randomized probes.
         text = re.sub(r"(\n  probe-aim:[^\n]*\n\s*enabled:\s*)true", r"\1false", text)
         text = re.sub(r"(\n  probe-ore:[^\n]*\n\s*enabled:\s*)true", r"\1false", text)
+        text = re.sub(r"(\n  probe-totem:[^\n]*\n\s*enabled:\s*)true", r"\1false", text)
     if os.environ.get("AUGUR_PROBE_ALWAYS") == "1":
         # Probe sessions: probe every fight, not only players another check alerted on.
         text = text.replace("    mode: suspects          #", "    mode: always            #")
+    if os.environ.get("AUGUR_TOTEM_PROBE_ALWAYS") == "1":
+        # Totem probe sessions: run Probe/Totem on every eligible player (Probe/Aim stays on suspects).
+        text = re.sub(r"(\n  probe-totem:[^\n]*\n[^\n]*\n    mode: )suspects", r"\1always  ", text)
     if os.environ.get("AUGUR_RECORD") == "1":
         # Full-precision recordings of every bot (dev.augur.record), for offline replays.
         text = text.replace("recorder:\n  enabled: false\n  all-players: false",
@@ -583,7 +589,9 @@ def main() -> int:
         jars = [j for j in (ANTICHEAT / "build" / "libs").glob("Augur-*.jar") if not j.name.endswith("-thin.jar")]
         if not jars:
             sys.exit("no built plugin jar; run without --skip-build")
-        plugin = jars[0]
+        # The newest build (glob order is arbitrary: after a version bump it picked the old jar).
+        plugin = max(jars, key=lambda j: j.stat().st_mtime)
+        log(f"using {plugin.name}")
     else:
         plugin = build_plugin(java, not args.skip_unit_tests)
     paper = ensure_paper()

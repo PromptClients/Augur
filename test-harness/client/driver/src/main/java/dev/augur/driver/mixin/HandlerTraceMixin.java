@@ -19,6 +19,12 @@ public abstract class HandlerTraceMixin {
         Driver.get().traceIncoming("PositionLook", packet);
     }
 
+    /** Totem pops of the own player: a person sees the animation and reacts (crystal mode). */
+    @Inject(method = "onEntityStatus", at = @At("HEAD"))
+    private void augur$entityStatus(net.minecraft.network.packet.s2c.play.EntityStatusS2CPacket packet, CallbackInfo ci) {
+        Driver.get().onEntityStatus(packet);
+    }
+
     @Inject(method = "onBlockUpdate", at = @At("HEAD"))
     private void augur$traceBlock(BlockUpdateS2CPacket packet, CallbackInfo ci) {
         Driver.get().traceIncoming("Block", packet);
