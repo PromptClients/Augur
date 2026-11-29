@@ -27,6 +27,8 @@ human-data/clicks-model/
 human-data/hal/
 human-data/hal-zip/
 human-data/recordings/
+human-data/replaycenter/
+human-data/replay-journals/
 human-data/*.log
 human-data/*.csv
 

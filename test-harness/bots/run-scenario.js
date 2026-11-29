@@ -75,7 +75,8 @@ const ITEMS = {
   crystal: ['hotbar.0 with minecraft:end_crystal 64'],
   shield: ['weapon.offhand with minecraft:shield'],
   elytra: ['armor.chest with minecraft:elytra'],
-  mine: ['hotbar.1 with minecraft:diamond_pickaxe[minecraft:enchantments={levels:{"minecraft:efficiency":5}}]']
+  mine: ['hotbar.1 with minecraft:diamond_pickaxe[minecraft:enchantments={levels:{"minecraft:efficiency":5}}]'],
+  sword: ['hotbar.0 with minecraft:iron_sword']
 }
 
 const CHEST_ITEMS = ['diamond', 'iron_ingot', 'gold_ingot', 'emerald', 'apple', 'bread', 'arrow', 'coal']
@@ -276,6 +277,12 @@ async function main () {
           const up = p.profile.drop || 30
           await rcon.command(`tp ${p.subject.name} ${x - 2} ${groundY + up} ${z}`)
         }
+      }
+    }
+    for (const p of pairs) {
+      if (p.profile.tpEvery && s % p.profile.tpEvery === 3) {
+        // A plugin-style teleport to where the player already is (relative to the player).
+        await rcon.command(`execute as ${p.subject.name} at @s run tp @s ~ ~ ~`)
       }
     }
     if (s % 5 === 4) {

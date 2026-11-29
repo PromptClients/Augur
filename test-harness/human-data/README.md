@@ -58,7 +58,30 @@ cd ../../anticheat
 # report: anticheat/build/reports/hal-replay.txt
 ```
 
+## Replay Center: real PvP with target positions
+
+ReplayMod's Replay Center (2015-2021) survives on the Internet Archive as
+[replay_center_archive](https://archive.org/details/replay_center_archive): 15,083 `.mcpr` replays
+in yearly tars (87 GB) and a metadata zip. archive.org serves single tar members, so
+`fetch_replaycenter.py` reads the metadata, picks replays by version, server, length and the
+uploader's title and tags, and downloads only those (into `replaycenter/`, git-ignored; the
+replays have no stated license and are never committed). `mcpr_to_augrec.py` parses them (1.8.x
+and 1.12.1/1.12.2) and writes Augur recorder journals; it reads the zip in memory and never
+extracts it. See [docs/research/human-data.md](../../docs/research/human-data.md) for what a
+replay holds and loses.
+
+```bash
+python -I fetch_replaycenter.py --select pvp --limit 300 --workers 5
+python -I mcpr_to_augrec.py replaycenter/pvp replay-journals/pvp --label legit --min-attacks 10
+cd ../../anticheat
+./gradlew test --rerun --tests dev.augur.tools.ReplayCenterTest -Daugur.replayCenter=../test-harness/human-data/replay-journals/pvp
+# report: anticheat/build/reports/replay-center.txt
+```
+
+`--select hack` picks uploads titled or tagged as cheating evidence; in those the recording player
+is usually the reporter, so they are not cheat data.
+
 ## Your own players
 
-The data above has no PvP with target positions. Augur's opt-in recorder collects exactly that
-on your server, from players who agree; see [docs/recorder.md](../../docs/recorder.md).
+Augur's opt-in recorder collects full-precision PvP with target positions on your server, from
+players who agree; see [docs/recorder.md](../../docs/recorder.md).

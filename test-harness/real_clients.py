@@ -32,6 +32,8 @@ import time
 from pathlib import Path
 
 import run_tests as rt
+sys.path.insert(0, str(Path(__file__).resolve().parent / "client"))
+from netjail import NetJail  # noqa: E402
 
 CLIENT_DIR = rt.HARNESS / "client"
 CLIENT_RUNTIME = CLIENT_DIR / "runtime"
@@ -112,7 +114,7 @@ def build_driver(java: Path) -> Path:
 
 class Client:
     def __init__(self, name: str, java: Path, driver: Path, port: int, props: dict[str, str],
-                 extra_mods: list[Path], memory: str = "1200M"):
+                 extra_mods: list[Path], memory: str = "1200M", extra_jvm: list[str] | tuple = ()):
         self.name = name
         self.gamedir = CLIENT_RUNTIME / f"game-{name}"
         self.workdir = CLIENT_RUNTIME / f"hmc-{name}"
@@ -131,13 +133,18 @@ class Client:
         mods = self.gamedir / "mods"
         shutil.rmtree(mods, ignore_errors=True)
         mods.mkdir(parents=True)
+        # Clients keep their switched-on modules between runs (Wurst: wurst/enabled-hacks.json,
+        # Meteor: meteor-client/ profiles): start every run with all of them off, so a chat
+        # toggle switches a module on rather than off.
+        (self.gamedir / "wurst" / "enabled-hacks.json").unlink(missing_ok=True)
+        shutil.rmtree(self.gamedir / "meteor-client", ignore_errors=True)
         shutil.copy2(driver, mods / driver.name)
         for m in extra_mods:
             shutil.copy2(m, mods / m.name)
         (self.gamedir / "options.txt").write_text(
             "".join(f"{k}:{v}\n" for k, v in OPTIONS.items()), encoding="utf-8")
         # JVM arguments are split on spaces: encode spaces in values (the driver decodes "~").
-        jvm = " ".join([f"-Xmx{memory}", "-Djava.awt.headless=true"] +
+        jvm = " ".join([f"-Xmx{memory}", "-Djava.awt.headless=true"] + list(extra_jvm) +
                        [f"-D{k}={str(v).replace(' ', '~')}" for k, v in props.items()])
         self.cmd = [str(java), f"-Dhmc.offline.username={name}", f"-Dhmc.gamedir={self.gamedir.as_posix()}",
                     "-jar", str(HMC_JAR), "--command",
@@ -210,6 +217,29 @@ def arena_commands(index: int, kind: str) -> list[str]:
             f"setblock {x0 - 9} {y} {-9} water",
             f"fill {x0 + 9} {y - 1} {7} {x0 + 11} {y - 1} {9} lava",
         ]
+    if kind == "ride":
+        # Mount course: a step row, slabs, a fence line, ice / packed ice / blue ice strips, soul
+        # sand, a slime pad and a two-block pit to fall into (horses jump and step 1 block).
+        cmds += [
+            f"fill {x0 + 3} {y} {-8} {x0 + 3} {y} {8} stone",
+            f"fill {x0 - 8} {y} {4} {x0 - 4} {y} {7} smooth_stone_slab",
+            f"fill {x0 - 3} {y} {-10} {x0 + 3} {y} {-10} oak_fence",
+            f"fill {x0 - 12} {y - 1} {-6} {x0 - 6} {y - 1} {-3} ice",
+            f"fill {x0 - 12} {y - 1} {-2} {x0 - 6} {y - 1} {0} packed_ice",
+            f"fill {x0 - 12} {y - 1} {1} {x0 - 6} {y - 1} {2} blue_ice",
+            f"fill {x0 + 6} {y - 1} {4} {x0 + 9} {y - 1} {7} soul_sand",
+            f"fill {x0 + 6} {y - 1} {-7} {x0 + 7} {y - 1} {-6} slime_block",
+            f"fill {x0 + 9} {y - 2} {-3} {x0 + 12} {y - 1} {0} air",
+        ]
+    if kind == "boat":
+        # Boating: an ice field with blue ice lanes, a raised packed-ice deck to drive off (the boat
+        # falls two blocks), and a water channel.
+        cmds += [
+            f"fill {x0 - 18} {y - 1} {-18} {x0 + 18} {y - 1} {18} ice",
+            f"fill {x0 - 18} {y - 1} {-2} {x0 + 18} {y - 1} {2} blue_ice",
+            f"fill {x0 + 6} {y} {6} {x0 + 14} {y + 1} {14} packed_ice",
+            f"fill {x0 - 14} {y - 2} {6} {x0 - 6} {y - 1} {14} water",
+        ]
     if kind in ("course", "replay"):
         cmds += [
             # stairs up to a platform, slabs, a step, a ladder wall, a 2-block gap
@@ -275,6 +305,10 @@ def main() -> int:
     p.add_argument("--third-party", default="", help="json file describing third-party client tests")
     p.add_argument("--memory", default="3G")
     p.add_argument("--sim-trace", action="store_true", help="log every movement packet's prediction to telemetry")
+    p.add_argument("--netjail", action="store_true",
+                   help="route every client's Java networking into a local jail that logs and refuses it")
+    p.add_argument("--vehicle-trace", action="store_true", help="log every VEHICLE_MOVE the vehicle checks see")
+    p.add_argument("--animals", action="store_true", help="allow animals (mounts for ride scenarios); natural spawning stays off")
     p.add_argument("--teleport-every", type=int, default=20, help="seconds between test teleports (0 = off)")
     p.add_argument("--join-timeout", type=int, default=240, help="seconds to wait for every client to join")
     p.add_argument("--record", action="store_true",
@@ -308,9 +342,23 @@ def main() -> int:
                             "recorder:\n  enabled: true\n  all-players: true")
         cfg.write_text(text, encoding="utf-8")
         shutil.rmtree(rt.SERVER_DIR / "plugins" / "Augur" / "recordings", ignore_errors=True)
+    if args.vehicle_trace:
+        cfg = rt.SERVER_DIR / "plugins" / "Augur" / "config.yml"
+        text = cfg.read_text(encoding="utf-8")
+        for key in ("vehicle-speed:", "vehicle-fly:"):
+            text = text.replace(f"  {key}", f"  {key}\n    trace: true", 1)
+        cfg.write_text(text, encoding="utf-8")
+    if args.animals:
+        # Mounts are animals: vanilla discards every animal each tick while spawn-animals is off.
+        props = rt.SERVER_DIR / "server.properties"
+        props.write_text(props.read_text(encoding="utf-8").replace("spawn-animals=false", "spawn-animals=true"),
+                         encoding="utf-8")
     server = rt.Server(java, args.memory)
     server.start()
     server.wait_ready(240)
+    if args.animals:
+        server.command("gamerule doMobSpawning false")
+        server.command("kill @e[type=!minecraft:player]")
 
     rng = random.Random(args.seed)
     specs: list[tuple[str, dict[str, str], list[Path], dict]] = []
@@ -371,10 +419,14 @@ def main() -> int:
                               [], {"legit": True, "scenario": "opponent", "arena": arena, "kind": "flat"}))
             arena += 1
 
+    jail = NetJail(OUT_DIR / "netjail.jsonl") if args.netjail else None
+    if jail is not None:
+        (OUT_DIR / "netjail.jsonl").unlink(missing_ok=True)
     clients: list[Client] = []
     meta: dict[str, dict] = {}
     for name, props, mods, m in specs:
-        c = Client(name, java, driver, port, props, mods)
+        jail_args = NetJail.jvm_args(jail.listen(name)) if jail is not None else []
+        c = Client(name, java, driver, port, props, mods, extra_jvm=jail_args)
         clients.append(c)
         meta[name] = m
         c.start()
@@ -450,6 +502,13 @@ def main() -> int:
         print(f"{n:16s} {'legit' if r['legit'] else 'CHEAT'} {r['scenario'][:40]:40s} "
               f"{'ALERT' if r['alerted'] else 'clean'}{first} {r['violations']}")
     print(f"legit clients with an alert: {len(legit_flagged)} of {sum(1 for r in result.values() if r['legit'])}")
+    if jail is not None:
+        jail.close()
+        print("network jail (outbound attempts refused, per client and host):")
+        for name in sorted(meta):
+            hosts = jail.counts.get(name, {})
+            print(f"  {name:16s} {', '.join(f'{h} x{n}' for h, n in sorted(hosts.items())) or 'none'}")
+        (OUT_DIR / "netjail-summary.json").write_text(json.dumps(jail.counts, indent=1), encoding="utf-8")
     return 1 if legit_flagged else 0
 
 

@@ -220,12 +220,13 @@ class CombatBot {
         }
       }
       const before = state.pos.clone()
-      if (this.active && (this.cheat.noWeb || this.cheat.noWebDig) && state.isInWeb) {
+      if (this.active && (this.cheat.noWeb || this.cheat.noWebDig || this.cheat.noWebBreak) && state.isInWeb) {
         // NoWeb: ignore the cobweb multiplier the last tick left behind.
         state.isInWeb = false
         this.stats.cheatTicks++
         if (this.cheat.noWebDig) this._webDigSpam(state)
       }
+      if (this.active && (this.cheat.noWebBreak || this.profile.webBreak)) this._webBreak(state)
       // Vanilla scales movement impulses by 0.2 while an item is in use (prismarine does not);
       // reuse prismarine's sneak multiplier for that one step (arenas without edges).
       const slow = this.usingItem && !state.control.sneak
@@ -299,6 +300,47 @@ class CombatBot {
     }
   }
 
+  /**
+   * Breaks the cobweb it touches with a correctly timed dig: START, a swing every tick, STOP once
+   * a sword's progress (15 / hardness 4 / 30 per tick) reaches 1. The legit variant stays slowed
+   * by the web until the STOP; the NoWeb "break" cheat (Grim issue #3039) ignores the web from
+   * the START on, as if the web were already gone.
+   */
+  _webBreak (state) {
+    if (this.webDig) {
+      this.webDig.ticks++
+      // Vanilla's progress per tick: a sword on cobweb 15 / hardness 4 / 30, a fifth of it off
+      // the ground (PlayerEntity.getBlockBreakingSpeed).
+      this.webDig.progress += state.onGround ? 0.125 : 0.025
+      this._write('arm_animation', { hand: 0 })
+      if (this.webDig.progress >= 1.0 - 1e-9) {
+        const loc = this.webDig.loc
+        this._write('block_dig', { status: 2, location: loc, face: 1, sequence: ++this.digSeq })
+        // Vanilla's client removes the block it finished breaking at once (and the server's
+        // update confirms it); without this the bot stayed slowed by a web it had broken.
+        try {
+          this.bot.world.setBlockStateId(new Vec3(loc.x, loc.y, loc.z), 0)
+        } catch (e) {
+          this.log(`${this.name} web prediction: ${e.message}`)
+        }
+        this.webDig = null
+        this.stats.cheatTicks += this.cheat.noWebBreak ? 1 : 0
+      }
+      return
+    }
+    for (const dy of [0, 1]) {
+      const pos = new Vec3(Math.floor(state.pos.x), Math.floor(state.pos.y) + dy, Math.floor(state.pos.z))
+      const b = this.bot.blockAt(pos)
+      if (b && b.name === 'cobweb') {
+        const loc = { x: pos.x, y: pos.y, z: pos.z }
+        this._write('block_dig', { status: 0, location: loc, face: 1, sequence: ++this.digSeq })
+        this._write('arm_animation', { hand: 0 })
+        this.webDig = { loc, ticks: 0, progress: state.onGround ? 0.125 : 0.025 }
+        return
+      }
+    }
+  }
+
   _oppDistance (pos) {
     const v = this.view
     if (!v.initialised) return Infinity
@@ -354,6 +396,13 @@ class CombatBot {
       if (name === 'teleport_confirm') {
         this.teleportPending = true
         this.stats.teleports++
+        if (this.cheat.tpSkip && this.active) {
+          // Teleport-confirm cancel (Grim issue #2991): keep moving without confirming, so the
+          // server ignores the movement and others see the player frozen; confirm 3 s later.
+          this.stats.cheatTicks++
+          setTimeout(() => write(name, params), 3000)
+          return
+        }
       } else if (name === 'position_look' || name === 'look') {
         if (this.teleportPending) {
           // Answer to a server teleport: adopt the server's rotation as the new camera rotation.
@@ -861,12 +910,45 @@ class CombatBot {
     if (block && block.intersect && Math.hypot(block.intersect.x - e.x, block.intersect.y - e.y, block.intersect.z - e.z) < d) {
       return -1
     }
-    // Cobwebs have no collision but a full outline, which vanilla's pick also stops at.
-    for (let t = 0; t < d; t += 0.05) {
-      const b = this.bot.blockAt(new Vec3(Math.floor(e.x + l.x * t), Math.floor(e.y + l.y * t), Math.floor(e.z + l.z * t)))
-      if (b && b.name === 'cobweb') return -1
-    }
+    // Cobwebs have no collision but a full outline, which vanilla's pick also stops at. Every
+    // cell the ray crosses counts (exact voxel traversal: sampling every 0.05 blocks used to step
+    // over a web's corner and let the bot hit through it).
+    if (this._rayCrossesBlock(e, l, d, 'cobweb')) return -1
     return d
+  }
+
+  /** Amanatides-Woo traversal of the cells from e along unit vector l up to distance d. */
+  _rayCrossesBlock (e, l, d, name) {
+    let x = Math.floor(e.x)
+    let y = Math.floor(e.y)
+    let z = Math.floor(e.z)
+    const sx = Math.sign(l.x)
+    const sy = Math.sign(l.y)
+    const sz = Math.sign(l.z)
+    const next = (p, c, s) => (s > 0 ? c + 1 - p : p - c)
+    const tdx = sx !== 0 ? Math.abs(1 / l.x) : Infinity
+    const tdy = sy !== 0 ? Math.abs(1 / l.y) : Infinity
+    const tdz = sz !== 0 ? Math.abs(1 / l.z) : Infinity
+    let tx = sx !== 0 ? next(e.x, x, sx) * tdx : Infinity
+    let ty = sy !== 0 ? next(e.y, y, sy) * tdy : Infinity
+    let tz = sz !== 0 ? next(e.z, z, sz) * tdz : Infinity
+    for (let i = 0; i < 64; i++) {
+      const b = this.bot.blockAt(new Vec3(x, y, z))
+      if (b && b.name === name) return true
+      const t = Math.min(tx, ty, tz)
+      if (t > d) return false
+      if (t === tx) {
+        x += sx
+        tx += tdx
+      } else if (t === ty) {
+        y += sy
+        ty += tdy
+      } else {
+        z += sz
+        tz += tdz
+      }
+    }
+    return false
   }
 
   /** Vanilla Player.attack on a RemotePlayer: a charged sprint-hit slows the attacker to 0.6x. */
@@ -881,6 +963,15 @@ class CombatBot {
     if (this.profile.wtap && this.sprinting && charged) {
       // Real W-tap: let go of forward for a few ticks after the hit.
       this.wtapTicks = this.rng.int(2, 4)
+    }
+    if (this.cheat.slotSwap) {
+      // KeepSprint disabler (LiquidBounce GrimKeepSprint): switch away and back right before the
+      // hit, so an anticheat that resets the attack cooldown per slot packet thinks the hit was
+      // not charged. Vanilla compares the held item once per tick, so nothing changed.
+      const slot = this.bot.quickBarSlot || 0
+      this._write('held_item_slot', { slotId: (slot + 1) % 9 })
+      this._write('held_item_slot', { slotId: slot })
+      this.stats.cheatTicks++
     }
     const doAttack = () => this.bot.attack(opp, !this.cheat.noSwing)
     if (this.cheat.post) {

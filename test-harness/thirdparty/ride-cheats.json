@@ -1,0 +1,106 @@
+{
+ "note": "Meteor Client 0.5.8 and Wurst 7.51.2 (official tags, built locally) riding mounts with their vehicle modules at default settings. Localhost only.",
+ "clients": [
+  {
+   "name": "m_espeed_horse",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "ride",
+   "arena": "ride",
+   "opponent": false,
+   "chat": [
+    ".t entity-speed"
+   ],
+   "extra": [
+    "execute at {n} run summon minecraft:horse ~ ~ ~ {Tame:1b,SaddleItem:{id:\"minecraft:saddle\",count:1},attributes:[{id:\"minecraft:generic.movement_speed\",base:0.3},{id:\"minecraft:generic.jump_strength\",base:0.9}]}",
+    "execute as {n} at @s run ride @s mount @e[type=minecraft:horse,limit=1,sort=nearest]"
+   ],
+   "expected": [
+    "Vehicle/Speed",
+    "Vehicle/Fly"
+   ],
+   "scenario": "Meteor EntitySpeed (horse)",
+   "driver": {
+    "chatDelayTicks": 200
+   }
+  },
+  {
+   "name": "m_espeed_pig",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "ride",
+   "arena": "ride",
+   "opponent": false,
+   "chat": [
+    ".t entity-speed"
+   ],
+   "extra": [
+    "execute at {n} run summon minecraft:pig ~ ~ ~ {Saddle:1b}",
+    "item replace entity {n} weapon.mainhand with minecraft:carrot_on_a_stick",
+    "execute as {n} at @s run ride @s mount @e[type=minecraft:pig,limit=1,sort=nearest]"
+   ],
+   "expected": [
+    "Vehicle/Speed",
+    "Vehicle/Fly"
+   ],
+   "scenario": "Meteor EntitySpeed (pig)",
+   "driver": {
+    "chatDelayTicks": 200
+   }
+  },
+  {
+   "name": "m_boatfly",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "ride",
+   "arena": "boat",
+   "opponent": false,
+   "chat": [
+    ".t boat-fly"
+   ],
+   "extra": [
+    "execute at {n} run summon minecraft:boat ~ ~ ~ {Type:\"oak\"}",
+    "execute as {n} at @s run ride @s mount @e[type=minecraft:boat,limit=1,sort=nearest]"
+   ],
+   "expected": [
+    "BoatFly/Gravity",
+    "Vehicle/Speed"
+   ],
+   "scenario": "Meteor BoatFly",
+   "driver": {
+    "chatDelayTicks": 200
+   }
+  },
+  {
+   "name": "w_boatfly",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"
+   ],
+   "mode": "ride",
+   "arena": "boat",
+   "opponent": false,
+   "chat": [
+    ".t boatfly"
+   ],
+   "extra": [
+    "execute at {n} run summon minecraft:boat ~ ~ ~ {Type:\"oak\"}",
+    "execute as {n} at @s run ride @s mount @e[type=minecraft:boat,limit=1,sort=nearest]"
+   ],
+   "expected": [
+    "BoatFly/Gravity",
+    "Vehicle/Speed"
+   ],
+   "scenario": "Wurst BoatFly",
+   "driver": {
+    "chatDelayTicks": 200
+   }
+  }
+ ]
+}

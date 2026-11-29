@@ -56,6 +56,8 @@ import net.minecraft.text.Text;
  *   <li>{@code approach}: only walks to the nearest player and keeps distance; aim and clicks are
  *       left to whatever else runs in the client (used when testing third-party clients).</li>
  *   <li>{@code wander}: random walking, sprinting, jumping, strafing and turning.</li>
+ *   <li>{@code ride}: the same keys while riding a mount (no sneaking, which dismounts): jumps held
+ *       for 2-14 ticks charge a horse's jump bar, right clicks boost a pig or strider on a stick.</li>
  *   <li>{@code idle}: nothing.</li>
  * </ul>
  *
@@ -304,6 +306,7 @@ public final class Driver {
             case "aimonly" -> fightTick(mc, player, true, false);
             case "wander" -> wanderTick(mc, player);
             case "swim" -> swimTick(mc, player);
+            case "ride" -> rideTick(mc, player);
             default -> { }
         }
     }
@@ -587,6 +590,45 @@ public final class Driver {
         o.jumpKey.setPressed(wanderKeys[4] || rng.nextDouble() < 0.02);
         o.sneakKey.setPressed(wanderKeys[5]);
         o.sprintKey.setPressed(wanderKeys[6]);
+        moveMouse(wanderTurn + rng.nextGaussian() * 0.4, rng.nextGaussian() * 0.5
+                - (self.getPitch() - 10.0) * 0.05, 0.2);
+    }
+
+    private int rideJumpHold;
+
+    /** Riding a mount the way a player does: keys, turns, charged jumps, stick boosts. */
+    private void rideTick(MinecraftClient mc, ClientPlayerEntity self) {
+        GameOptions o = mc.options;
+        if (--wanderTicks <= 0) {
+            wanderTicks = 15 + rng.nextInt(60);
+            wanderKeys[0] = rng.nextDouble() < 0.8;                     // forward
+            wanderKeys[1] = !wanderKeys[0] && rng.nextDouble() < 0.5;   // back
+            wanderKeys[2] = rng.nextDouble() < 0.25;                    // left
+            wanderKeys[3] = !wanderKeys[2] && rng.nextDouble() < 0.25;  // right
+            wanderKeys[6] = wanderKeys[0] && rng.nextDouble() < 0.5;    // sprint
+            wanderTurn = rng.nextGaussian() * 5.0;
+        }
+        double dx = self.getX() - Math.floor(self.getX() / 200.0 + 0.5) * 200.0;
+        double dz = self.getZ();
+        if (dx * dx + dz * dz > 15.0 * 15.0) {
+            double home = Math.toDegrees(Math.atan2(dx, -dz));
+            wanderTurn = wrap(home - self.getYaw()) * 0.25;
+        }
+        if (rideJumpHold > 0) {
+            rideJumpHold--;
+        } else if (rng.nextDouble() < 0.03) {
+            rideJumpHold = 2 + rng.nextInt(13);
+        }
+        o.forwardKey.setPressed(wanderKeys[0]);
+        o.backKey.setPressed(wanderKeys[1]);
+        o.leftKey.setPressed(wanderKeys[2]);
+        o.rightKey.setPressed(wanderKeys[3]);
+        o.jumpKey.setPressed(rideJumpHold > 0);
+        o.sneakKey.setPressed(false);
+        o.sprintKey.setPressed(wanderKeys[6]);
+        if (rng.nextDouble() < 0.01) {
+            click(o.useKey, 1);
+        }
         moveMouse(wanderTurn + rng.nextGaussian() * 0.4, rng.nextGaussian() * 0.5
                 - (self.getPitch() - 10.0) * 0.05, 0.2);
     }

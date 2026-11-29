@@ -64,7 +64,10 @@ DEFAULT_PROFILES = ["legit", "legit_timed", "reach", "aimassist", "aimassist_str
                     # fluids (vanilla 1.21.1 water physics since 0.5.0)
                     "legit_lake", "waterspeed", "velocity_lake",
                     # beyond simulation (0.6.0): probes, movement correction, tolerance riding
-                    "aimlock", "movefix", "tolerance_speed", "tolerance_glide"]
+                    "aimlock", "movefix", "tolerance_speed", "tolerance_glide",
+                    # Grim bypass reports, 2026 (0.7.0): KeepSprint slot-swap disabler,
+                    # teleport-confirm cancel, cobweb breaking NoWeb
+                    "keepsprint_swap", "legit_tp", "tpskip", "legit_webbreak", "noweb_break"]
 # Probe sessions: the randomized probes collect evidence over minutes, not seconds. Run them on
 # their own with a longer duration (--profiles legit,aimlock,aimassist_strong,legit_miner,xray
 # --duration 240); not part of the 60 s pass/fail gate.
@@ -218,6 +221,10 @@ def harness_plugin_config() -> str:
     if os.environ.get("AUGUR_PROBE_ALWAYS") == "1":
         # Probe sessions: probe every fight, not only players another check alerted on.
         text = text.replace("    mode: suspects          #", "    mode: always            #")
+    if os.environ.get("AUGUR_RECORD") == "1":
+        # Full-precision recordings of every bot (dev.augur.record), for offline replays.
+        text = text.replace("recorder:\n  enabled: false\n  all-players: false",
+                            "recorder:\n  enabled: true\n  all-players: true")
     if os.environ.get("AUGUR_TRACE") == "1":
         # Per-tick aim traces for offline analysis (large).
         text = re.sub(r"(\n\s*trace:\s*)false", r"\1true", text)
@@ -363,18 +370,22 @@ class Server:
 # --------------------------------------------------------------------------------------------
 
 def run_phase(latency: int, jitter: int, args, port: int, rcon_port: int, rcon_password: str,
-              index: int) -> Path:
-    manifest = RESULTS_DIR / f"phase-{latency}ms.json"
+              index: int, profiles: list[str] | None = None, batch: int = 0, batches: int = 1) -> Path:
+    suffix = f"-{batch}" if batches > 1 else ""
+    manifest = RESULTS_DIR / f"phase-{latency}ms{suffix}.json"
     manifest.unlink(missing_ok=True)
+    profiles = profiles if profiles is not None else args.profiles
+    slot = index * batches + batch
     node = shutil.which("node")
     if not node:
         sys.exit("node not found; install Node.js 18+")
     cmd = [node, str(BOTS / "run-scenario.js"),
            "--port", str(port), "--rcon-port", str(rcon_port), "--rcon-password", rcon_password,
            "--latency", str(latency), "--jitter", str(jitter), "--duration", str(args.duration),
-           "--profiles", ",".join(args.profiles), "--arena-z", str(index * 400),
-           "--seed", str(args.seed + index), "--out", str(manifest)]
-    log(f"phase {index + 1}: {latency}ms RTT, {jitter}ms jitter, {args.duration}s combat")
+           "--profiles", ",".join(profiles), "--arena-z", str(slot * 400),
+           "--seed", str(args.seed + slot), "--out", str(manifest)]
+    log(f"phase {index + 1}{f' batch {batch + 1}/{batches}' if batches > 1 else ''}: {latency}ms RTT, "
+        f"{jitter}ms jitter, {args.duration}s combat, {len(profiles)} profiles")
     result = subprocess.run(cmd, cwd=HARNESS)
     if result.returncode != 0 or not manifest.exists():
         raise RuntimeError(f"scenario at {latency}ms failed (exit {result.returncode})")
@@ -549,6 +560,8 @@ def main() -> int:
     parser.add_argument("--profiles", default=",".join(DEFAULT_PROFILES), help="bot profiles to run")
     parser.add_argument("--max-ttf", type=float, default=30.0, help="max seconds to flag for a pass (default 30)")
     parser.add_argument("--seed", type=int, default=1337)
+    parser.add_argument("--batches", type=int, default=1,
+                        help="play each phase's profiles in this many sequential groups (less load per group)")
     parser.add_argument("--memory", default="3G", help="server heap (default 3G)")
     parser.add_argument("--skip-build", action="store_true", help="reuse the existing plugin jar")
     parser.add_argument("--skip-unit-tests", action="store_true")
@@ -559,7 +572,7 @@ def main() -> int:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
     if args.score_only:
-        manifests = [RESULTS_DIR / f"phase-{lat}ms.json" for lat in latencies]
+        manifests = sorted(p for lat in latencies for p in RESULTS_DIR.glob(f"phase-{lat}ms*.json"))
         result = score([m for m in manifests if m.exists()], args.max_ttf)
         print_scorecard(result)
         return 0 if result["summary"]["passed"] else 1
@@ -588,7 +601,10 @@ def main() -> int:
         server.wait_ready(timeout=600)
         for i, latency in enumerate(latencies):
             jitter = max(1, round(latency * args.jitter_fraction))
-            manifests.append(run_phase(latency, jitter, args, port, rcon_port, rcon_password, i))
+            for b in range(args.batches):
+                # Interleaved groups: every batch gets a mix of profile kinds.
+                manifests.append(run_phase(latency, jitter, args, port, rcon_port, rcon_password, i,
+                                           args.profiles[b::args.batches], b, args.batches))
     except KeyboardInterrupt:
         log("interrupted")
     except RuntimeError as e:

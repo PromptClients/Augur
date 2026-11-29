@@ -1,0 +1,80 @@
+{
+ "note": "ThunderHack Recode 1.7 (github.com/Pan4ur/ThunderHack-Recode, commit 49c76bc, GPL-3.0), source-audited and built locally without its bundled discord-rpc native libraries, run headless against localhost only with --netjail (every outbound Java connection logged and refused). Grim-targeted modes from its source.",
+ "clients": [
+  {
+   "name": "th_aura",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/thunderhack-1.7.jar"
+   ],
+   "mode": "approach",
+   "arena": "flat",
+   "opponent": true,
+   "chat": [
+    "@module Aura RotationMode Grim",
+    "@module Aura Enabled true"
+   ],
+   "expected": [
+    "Reach/A",
+    "Aim/Smooth",
+    "Aim/Snap",
+    "Aim/Sensitivity",
+    "Hitbox/Aim",
+    "NoSwing/Attack",
+    "PacketOrder/Post",
+    "Probe/Aim"
+   ],
+   "scenario": "ThunderHack Aura, RotationMode Grim",
+   "driver": {
+    "chatDelayTicks": 400
+   }
+  },
+  {
+   "name": "th_velocity",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/thunderhack-1.7.jar"
+   ],
+   "mode": "fight",
+   "arena": "flat",
+   "opponent": true,
+   "chat": [
+    "@module Velocity Mode GrimNew",
+    "@module Velocity Enabled true"
+   ],
+   "expected": [
+    "Velocity/Horizontal",
+    "Simulation/Offset",
+    "Disabler/Transaction",
+    "BadPackets/Transaction"
+   ],
+   "scenario": "ThunderHack Velocity GrimNew",
+   "driver": {
+    "chatDelayTicks": 400
+   }
+  },
+  {
+   "name": "th_crits",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/thunderhack-1.7.jar"
+   ],
+   "mode": "fight",
+   "arena": "flat",
+   "opponent": true,
+   "chat": [
+    "@module Criticals Mode Grim",
+    "@module Criticals Enabled true"
+   ],
+   "expected": [
+    "Simulation/Offset",
+    "GroundSpoof/NoGround",
+    "Timer/Clock"
+   ],
+   "scenario": "ThunderHack Criticals Grim",
+   "driver": {
+    "chatDelayTicks": 400
+   }
+  }
+ ]
+}

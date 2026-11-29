@@ -1,0 +1,66 @@
+{
+ "note": "ThunderHack Recode 1.7 (github.com/Pan4ur/ThunderHack-Recode, commit 49c76bc, GPL-3.0), source-audited and built locally without its bundled discord-rpc native libraries, run headless against localhost only with --netjail (every outbound Java connection logged and refused). Grim-targeted modes from its source.",
+ "clients": [
+  {
+   "name": "th_aimassist",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/thunderhack-1.7.jar"
+   ],
+   "mode": "clickonly",
+   "arena": "flat",
+   "opponent": true,
+   "chat": [
+    "@module AimBot Mode AimAssist",
+    "@module AimBot Enabled true"
+   ],
+   "expected": [
+    "Aim/Smooth",
+    "Aim/Sensitivity",
+    "Aim/Linear",
+    "Probe/Aim",
+    "AutoClicker/Distribution"
+   ],
+   "scenario": "ThunderHack AimBot AimAssist (aim only, driver clicks)",
+   "driver": {
+    "chatDelayTicks": 400
+   }
+  },
+  {
+   "name": "th_speed",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/thunderhack-1.7.jar"
+   ],
+   "mode": "approach",
+   "arena": "flat",
+   "opponent": true,
+   "chat": [
+    "@module Speed Mode GrimEntity2",
+    "@module Speed Enabled true"
+   ],
+   "expected": [
+    "Simulation/Offset",
+    "Simulation/Drift"
+   ],
+   "scenario": "ThunderHack Speed GrimEntity2 (collide speed)",
+   "driver": {
+    "chatDelayTicks": 400
+   }
+  },
+  {
+   "name": "th_none",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/thunderhack-1.7.jar"
+   ],
+   "mode": "fight",
+   "arena": "flat",
+   "opponent": true,
+   "legit": true,
+   "chat": [],
+   "expected": [],
+   "scenario": "ThunderHack loaded, no module switched on (control)"
+  }
+ ]
+}

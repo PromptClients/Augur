@@ -19,6 +19,15 @@ source tags, into client/thirdparty/jars (git-ignored; nothing here is committed
 
   python client/build_thirdparty.py baritone   # Baritone only
 
+- ThunderHack Recode 1.7 for 1.21 (accepts 1.21.x), commit 49c76bc of
+  github.com/Pan4ur/ThunderHack-Recode (GPL-3.0), after a source audit (docs/research/real-clients.md):
+  the repo's Gradle wrapper jar is checked against Gradle's published checksum, the Gradle
+  distribution checksum is pinned, and the bundled prebuilt discord-rpc native libraries are
+  removed (their JNA loader is replaced by a no-op proxy, the only source change). Run it only behind real_clients.py --netjail (it sends the username to its telemetry
+  API and fetches capes and configs from GitHub).
+
+  python client/build_thirdparty.py thunderhack
+
 Requires git and JDK 21. Only run this for localhost testing of your own server's anticheat.
 """
 from __future__ import annotations
@@ -91,7 +100,57 @@ def baritone() -> None:
     print("baritone:", out.name)
 
 
+THUNDERHACK_COMMIT = "49c76bcc5a5e4fbd12b06305c09f0c8fb76c510b"  # main, 2024-11-06 (mod version 1.7)
+# The repo's gradle-wrapper.jar is Gradle 8.1.1's (checksum published by Gradle); its properties
+# fetch Gradle 8.8, whose distribution checksum the build pins before running anything.
+GRADLE_WRAPPER_8_1_1 = "ed2c26eba7cfb93cc2b7785d05e534f07b5b48b5e7fc941921cd098628abca58"
+GRADLE_8_8_BIN = "a4b4158601f8636cdeeab09bd76afb640030bb5b144aafe261a5e8af027dc612"
+
+
+def thunderhack(java_home: str) -> None:
+    """ThunderHack Recode 1.7 (GPL-3.0) from a pinned commit, after the checks in
+    docs/research/real-clients.md: wrapper jar checksum, pinned Gradle distribution, and the
+    bundled prebuilt discord-rpc native libraries removed (they cannot be checked against source;
+    without them the DiscordRPC module just fails to load)."""
+    dst = TP / "thunderhack"
+    if not dst.exists():
+        run(["git", "clone", "https://github.com/Pan4ur/ThunderHack-Recode.git", str(dst)], TP)
+    run(["git", "checkout", "--quiet", THUNDERHACK_COMMIT], dst)
+    if sha256(dst / "gradle" / "wrapper" / "gradle-wrapper.jar") != GRADLE_WRAPPER_8_1_1:
+        sys.exit("ThunderHack's gradle-wrapper.jar is not Gradle's official wrapper; not building")
+    props = dst / "gradle" / "wrapper" / "gradle-wrapper.properties"
+    text = props.read_text(encoding="utf-8")
+    if "distributionSha256Sum" not in text:
+        props.write_text(text.rstrip("\n") + f"\ndistributionSha256Sum={GRADLE_8_8_BIN}\n", encoding="utf-8")
+    for lib in ("win32-x86-64/discord-rpc.dll", "linux-x86-64/libdiscord-rpc.so", "darwin/libdiscord-rpc.dylib"):
+        (dst / "src" / "main" / "resources" / lib).unlink(missing_ok=True)
+    # Without the library its eager Native.load fails in a static initializer and the client does
+    # not start; replace it with a no-op proxy, so no native library is ever looked up (not even a
+    # discord-rpc.dll that happens to be on the PATH). The only source change.
+    rpc = dst / "src" / "main" / "java" / "thunder" / "hack" / "utility" / "discord" / "DiscordRPC.java"
+    text = rpc.read_text(encoding="utf-8")
+    load = 'DiscordRPC INSTANCE = Native.load("discord-rpc", DiscordRPC.class);'
+    if load in text:
+        stub = ("DiscordRPC INSTANCE = (DiscordRPC) java.lang.reflect.Proxy.newProxyInstance("
+                "DiscordRPC.class.getClassLoader(), new Class<?>[] {DiscordRPC.class}, (p, m, a) -> null);"
+                " // augur harness: native discord-rpc removed")
+        rpc.write_text(text.replace(load, stub), encoding="utf-8")
+    gradle(dst, java_home)
+    shutil.copy2(dst / "build" / "libs" / "thunderhack-1.7.jar", JARS)
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] == "thunderhack":
+        sys.path.insert(0, str(HERE.parent))
+        import run_tests as rt
+        TP.mkdir(exist_ok=True)
+        JARS.mkdir(exist_ok=True)
+        thunderhack(str(rt.find_java21().parent.parent))
+        return 0
     if len(sys.argv) > 1 and sys.argv[1] == "baritone":
         TP.mkdir(exist_ok=True)
         JARS.mkdir(exist_ok=True)
