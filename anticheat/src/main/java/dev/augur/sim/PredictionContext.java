@@ -39,6 +39,20 @@ public final class PredictionContext {
     /** Firework rockets that may have boosted the player at the end of the previous tick. */
     public int boostsMax;
 
+    /**
+     * Riptide (0.10.0): spin-attack strength of a riptide trident the client released this tick (0 =
+     * none). {@code TridentItem.releaseUsing} runs in {@code handleKeybinds}, before the player
+     * ticks: it adds {@code look * strength} to the velocity and, on the ground, moves the player
+     * up 1.2 blocks. Only when the player touches water or is rained on.
+     */
+    public float riptideStrength;
+    /** The client may have been rained on at the release (the boost may apply out of water). */
+    public boolean riptideRain;
+    /** The 0.6-high spin-attack pose may be active (the server's riptide flag may be applied). */
+    public boolean spinBoxPossible;
+    /** A spin attack may have hit an entity last tick, which multiplies the velocity by -0.2. */
+    public boolean riptideBouncePossible;
+
     /** This packet answers a server teleport. */
     public boolean teleport;
     /** For a teleport answer: axes (1 x, 2 y, 4 z) that were relative and so kept velocity. */
@@ -178,6 +192,10 @@ public final class PredictionContext {
         glideBoxPossible = false;
         normalBoxPossible = true;
         boostsMax = 0;
+        riptideStrength = 0.0F;
+        riptideRain = false;
+        spinBoxPossible = false;
+        riptideBouncePossible = false;
         selfFlagsUncertain = false;
     }
 }

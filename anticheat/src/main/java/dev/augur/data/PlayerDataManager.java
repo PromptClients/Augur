@@ -87,9 +87,11 @@ public final class PlayerDataManager {
                 reason = "vehicle";
             } else if (p.isDead()) {
                 reason = "dead";
-            } else if (p.isRiptiding()) {
-                reason = "riptide";
             }
+            // Riptide is simulated since 0.10.0 (it was exempt: trident fly hid any movement in it).
+            data.setRiptideState(dev.augur.world.NmsWeather.riptideStrength(p, p.getInventory().getItemInMainHand()),
+                    dev.augur.world.NmsWeather.riptideStrength(p, p.getInventory().getItemInOffHand()),
+                    dev.augur.world.NmsWeather.rainedOn(p));
             boolean exemptMovement = p.isInWater() || p.isInLava() || p.isClimbing() || p.isRiptiding() || p.isGliding()
                     || p.hasPotionEffect(PotionEffectType.LEVITATION)
                     || p.hasPotionEffect(PotionEffectType.SLOW_FALLING);

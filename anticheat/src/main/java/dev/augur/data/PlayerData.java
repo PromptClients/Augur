@@ -185,6 +185,19 @@ public final class PlayerData {
     private boolean useActive;
     private long useStartTick = Long.MIN_VALUE / 2;
 
+    // ---- riptide (0.10.0) ----
+    /** Main thread: spin-attack strength of the main-hand / offhand item (0 = not a usable riptide trident). */
+    private volatile float riptideMain;
+    private volatile float riptideOff;
+    /** Main thread: last time the player's feet or head cell was rained on ({@code Level.isRainingAt}). */
+    private volatile long rainedOnNanos = Long.MIN_VALUE / 2;
+    /** Strength of a riptide release in the current tick, for the movement packet that ends it. */
+    private float riptidePending;
+    /** Tick of the last riptide boost the engine applied (spin-attack pose and bounce window). */
+    private long riptideBoostTick = Long.MIN_VALUE / 2;
+    /** Last tick a 0.6-high pose (eye height 0.4) was possible: swimming, crawling, spin, gliding. */
+    private long lowPoseTick = Long.MIN_VALUE / 2;
+
     // ---- inventory ----
     private int openWindowId = -1;
     private boolean inventoryOpenGuess;
@@ -294,6 +307,8 @@ public final class PlayerData {
         this.aimProbeSuspectTicks = config.check("probe-aim").getInt("suspect-ticks", 6000);
         this.oreProbe = new dev.augur.probe.OreProbe(config.check("probe-ore"));
         this.totemProbe = new dev.augur.probe.TotemProbe(config.check("probe-totem"));
+        this.decoyProbe = new dev.augur.probe.DecoyProbe(config.check("probe-decoy"),
+                dev.augur.world.NmsEntityIds::next);
         this.guard = new dev.augur.guard.Guard(config.check("guard"));
         this.totemSuspectNanos = (long) (config.check("probe-totem").getDouble("suspect-seconds", 600.0) * 1.0E9);
         this.checks = CheckRegistry.create(this, config);
@@ -302,6 +317,13 @@ public final class PlayerData {
     // =====================================================================================
     // Totems: inventory state sampled on the main thread, and the totem probe
     // =====================================================================================
+
+    /** Decoy players behind the player's back (see {@link dev.augur.probe.DecoyProbe}). */
+    public final dev.augur.probe.DecoyProbe decoyProbe;
+    /** Decoys "sent" without a client (unit tests). */
+    public final java.util.ArrayList<dev.augur.probe.DecoyProbe.Spec> testDecoys = new java.util.ArrayList<>();
+    private final dev.augur.sim.CollisionSpace decoySpace = new dev.augur.sim.CollisionSpace();
+    private final dev.augur.world.RayCaster decoyRay = new dev.augur.world.RayCaster();
 
     /** Fake-empty-offhand rounds (see {@link dev.augur.probe.TotemProbe}). */
     public final dev.augur.probe.TotemProbe totemProbe;
@@ -422,6 +444,114 @@ public final class PlayerData {
         }
         user.sendPacket(new WrapperPlayServerPing(id));
         return false;
+    }
+
+    // ---- decoy probe (0.10.0) ----
+
+    private final dev.augur.probe.DecoyProbe.Sender decoySender = new dev.augur.probe.DecoyProbe.Sender() {
+        @Override
+        public void spawn(dev.augur.probe.DecoyProbe.Spec d) {
+            if (user == null) {
+                testDecoys.add(d);
+                return;
+            }
+            // Silently: Augur's own outgoing listeners must not track the decoy as an entity.
+            if (d.kind == dev.augur.probe.DecoyProbe.FIREBALL) {
+                user.sendPacketSilently(new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity(
+                        d.entityId, java.util.Optional.of(d.uuid), com.github.retrooper.packetevents.protocol.entity.type.EntityTypes.FIREBALL,
+                        new com.github.retrooper.packetevents.util.Vector3d(d.x, d.y, d.z), 0.0F, d.yaw, d.yaw, 0,
+                        java.util.Optional.of(new com.github.retrooper.packetevents.util.Vector3d(d.vx, d.vy, d.vz))));
+                return;
+            }
+            var profile = new com.github.retrooper.packetevents.protocol.player.UserProfile(d.uuid, d.name);
+            var info = new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate.PlayerInfo(
+                    profile, false, d.latency, com.github.retrooper.packetevents.protocol.player.GameMode.SURVIVAL, null, null);
+            user.sendPacketSilently(new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate(
+                    java.util.EnumSet.of(
+                            com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate.Action.ADD_PLAYER,
+                            com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_GAME_MODE,
+                            com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_LISTED,
+                            com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_LATENCY),
+                    info));
+            user.sendPacketSilently(new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity(
+                    d.entityId, java.util.Optional.of(d.uuid), com.github.retrooper.packetevents.protocol.entity.type.EntityTypes.PLAYER,
+                    new com.github.retrooper.packetevents.util.Vector3d(d.x, d.y, d.z), 0.0F, d.yaw, d.yaw, 0,
+                    java.util.Optional.empty()));
+        }
+
+        @Override
+        public void remove(dev.augur.probe.DecoyProbe.Spec d) {
+            if (user == null || user.getEncoderState() != ConnectionState.PLAY) {
+                return;
+            }
+            user.sendPacketSilently(new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities(d.entityId));
+            if (d.kind == dev.augur.probe.DecoyProbe.PLAYER) {
+                user.sendPacketSilently(new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoRemove(d.uuid));
+            }
+        }
+    };
+
+    /** Probe/Decoy in its default mode probes everyone eligible; in {@code suspects} mode, aim suspects. */
+    private void tickDecoyProbe() {
+        dev.augur.probe.DecoyProbe.Round round = decoyProbe.onMove(yaw);
+        if (round != null) {
+            dispatchDecoyRound(round);
+        }
+        int mode = clientState.latest().gameMode();
+        double speed = Math.hypot(x - prevX, z - prevZ);
+        boolean eligible = (user == null || user.getEncoderState() == ConnectionState.PLAY) && !exempt && hasPosition
+                && (mode == 0 || mode == 2) && !clientFlying && speed < 0.6 && lastGlideMode == dev.augur.sim.PredictionContext.GLIDE_NONE
+                && (decoyProbe.always() || tick < aimSuspectUntil);
+        decoyProbe.maybeStart(tick, eligible, tick < aimSuspectUntil, x, y, z, yaw, this::decoySpotOk,
+                transactions::sentSeq, decoySender);
+    }
+
+    /**
+     * A decoy spot: the player box there is free of blocks in both world views, stands within one
+     * block of a floor, and a ray from the eye to its chest hits no block.
+     */
+    private boolean decoySpotOk(double dx, double dy, double dz, int kind) {
+        BlockTable table = BlockTable.get();
+        if (table.size() <= 1) {
+            return false;
+        }
+        boolean fireball = kind == dev.augur.probe.DecoyProbe.FIREBALL;
+        double hw = fireball ? 0.5 : 0.3;
+        double top = fireball ? 1.0 : 1.8;
+        for (int v = 0; v < 2; v++) {
+            decoySpace.gather(world, table, v == 1, dx - 1.5, dy - 2.0, dz - 1.5, dx + 1.5, dy + 3.0, dz + 1.5,
+                    dx - 1.0, dy - 1.0, dz - 1.0, dx + 1.0, dy + 2.5, dz + 1.0);
+            if (decoySpace.unloaded
+                    || !decoySpace.noCollision(dx - hw, dy + 1.0E-4, dz - hw, dx + hw, dy + top, dz + hw)
+                    || (!fireball && decoySpace.noCollision(dx - hw, dy - 1.0, dz - hw, dx + hw, dy - 1.0E-4, dz + hw))) {
+                return false;
+            }
+        }
+        double ex = x;
+        double ey = y + (sneaking ? 1.27 : 1.62);
+        double ez = z;
+        double tx = dx - ex;
+        double ty = dy + (fireball ? 0.5 : 1.2) - ey;
+        double tz = dz - ez;
+        double len = Math.sqrt(tx * tx + ty * ty + tz * tz);
+        if (len < 1.0E-6) {
+            return false;
+        }
+        for (int v = 0; v < 2; v++) {
+            double hit = decoyRay.clip(world, table, v == 1, ex, ey, ez, tx / len, ty / len, tz / len, len);
+            if (hit >= 0.0 || decoyRay.hitUnloaded) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void dispatchDecoyRound(dev.augur.probe.DecoyProbe.Round r) {
+        for (Check check : checks) {
+            if (check.enabled()) {
+                check.onDecoyProbeRound(r);
+            }
+        }
     }
 
     private void dispatchTotemRound(dev.augur.probe.TotemProbe.Round r) {
@@ -753,6 +883,9 @@ public final class PlayerData {
                 dispatchTotemRound(round);
             }
         }
+        if (decoyProbe.enabled()) {
+            tickDecoyProbe();
+        }
         if (oreProbe.enabled() && hasPosition) {
             int mode = clientState.latest().gameMode();
             oreProbe.refresh(world, BlockTable.get(), tick, x, y, z, mode == 0 || mode == 2, blockSender);
@@ -910,7 +1043,26 @@ public final class PlayerData {
             }
         }
 
+        // Riptide: a release in this tick, the rain the client may have seen, the spin pose (the
+        // server's riptide flag arrives a round trip after the boost) and a spin-attack hit.
+        p.riptideStrength = riptidePending;
+        riptidePending = 0.0F;
+        if (p.riptideStrength > 0.0F) {
+            long rainWindow = (long) (transactions.medianRttMillis() * 1.0E6) + 300_000_000L;
+            p.riptideRain = System.nanoTime() - rainedOnNanos <= rainWindow;
+        }
+        long sinceBoost = tick - riptideBoostTick;
+        p.spinBoxPossible = spinPosePossible(transactions.ackedSeq());
+        p.riptideBouncePossible = sinceBoost >= 1L && sinceBoost <= 21L;
+
         PredictionResult r = engine.process(p);
+        if (r.riptideUsed) {
+            riptideBoostTick = tick;
+        }
+        if (r.swimming || r.crawl || r.fluid || r.glide || p.spinBoxPossible || "crawl".equals(r.exemptReason)
+                || "embedded".equals(r.exemptReason) || "fluid".equals(r.exemptReason)) {
+            lowPoseTick = tick;
+        }
         // Consume velocity events: the one used (and everything older), and any whose window closed.
         int consumeUpTo = -1;
         if (r.velocityUsed >= 0) {
@@ -1304,6 +1456,10 @@ public final class PlayerData {
         int before = transactions.outOfOrderCount();
         boolean matched = transactions.onPong(id, now);
         if (ours) {
+            dev.augur.probe.DecoyProbe.Round decoyRound = decoyProbe.onPong(transactions.ackedSeq(), now);
+            if (decoyRound != null) {
+                dispatchDecoyRound(decoyRound);
+            }
             dev.augur.probe.TotemProbe.Round totemRound = totemProbe.onPong(id, now);
             if (totemRound != null) {
                 dispatchTotemRound(totemRound);
@@ -1519,6 +1675,7 @@ public final class PlayerData {
         p.py = y;
         p.pz = z;
         p.ppx = prevX;
+        p.lowPose = tick - lowPoseTick <= 3L;
         p.ppy = prevY;
         p.ppz = prevZ;
         p.sneaking = sneaking;
@@ -1551,6 +1708,13 @@ public final class PlayerData {
     public void handleDig(int action, int bx, int by, int bz, int face, int sequence) {
         actionThisTick = action == Actions.DIG_START || action == Actions.DIG_FINISH || action == Actions.DIG_CANCEL;
         if (action == Actions.DIG_RELEASE_USE) {
+            // TridentItem.releaseUsing needs at least 10 ticks of use (the client's own count: a
+            // client standing still sends no movement packets, so real time counts as well).
+            float strength = useHandMain ? riptideMain : riptideOff;
+            boolean charged = tick - useStartTick >= 10L || System.nanoTime() - useArrivalNanos >= 450_000_000L;
+            if (useActive && strength > 0.0F && charged) {
+                riptidePending = strength;
+            }
             useActive = false;
             useEnded = true;
         }
@@ -1600,6 +1764,7 @@ public final class PlayerData {
         d.py = y;
         d.pz = z;
         d.ppx = prevX;
+        d.lowPose = tick - lowPoseTick <= 3L;
         d.ppy = prevY;
         d.ppz = prevZ;
         d.sneaking = sneaking;
@@ -1839,10 +2004,12 @@ public final class PlayerData {
         }
         pendingServerTeleports++;
         totemProbe.abort();
+        decoyProbe.abort();
         resetChecks();
     }
 
     public void onWorldChange() {
+        decoyProbe.abort();
         useActive = false;
         useEnded = true;
         entities.clear();
@@ -1880,6 +2047,38 @@ public final class PlayerData {
     /** Our own entity's metadata (shared flags) passed through the encoder. */
     /** Transaction tag of the last self shared-flags metadata (sprint / swim overwrite), or -1. */
     private long selfFlagsTag = -1L;
+
+    /** The server's riptide flag for this player (latest value sent) and its transaction tag. */
+    private boolean spinFlag;
+    private long spinFlagTag = -1L;
+    private long spinOffTick = Long.MIN_VALUE / 2;
+
+    /**
+     * Our own living-entity flags (0.10.0). The client takes the 0.6-high SPIN_ATTACK pose only
+     * from this flag ({@code useRiptide} sets it on the server alone), at the tick end after it
+     * processed the packet.
+     */
+    public void onSelfLivingFlags(boolean spin) {
+        if (spin != spinFlag) {
+            spinFlag = spin;
+            spinFlagTag = transactions.sentSeq();
+        }
+    }
+
+    /** The spin-attack pose may be the client's pose this tick. */
+    private boolean spinPosePossible(long acked) {
+        if (spinFlagTag < 0L) {
+            return false;
+        }
+        if (spinFlag) {
+            return acked >= spinFlagTag;            // on, possibly processed
+        }
+        if (acked <= spinFlagTag) {
+            spinOffTick = tick;                     // off, possibly not processed yet
+            return true;
+        }
+        return tick - spinOffTick <= 1L;            // the pose follows at the next tick end
+    }
 
     public void onSelfFlags(boolean sprintFlag, boolean fallFlyingFlag) {
         selfFlagsTag = transactions.sentSeq();
@@ -2277,6 +2476,18 @@ public final class PlayerData {
                                    double attackSpeed, int knockbackLevel, boolean handRaised, int foodLevel) {
         refreshBukkitState(exempt, exemptReason, exemptMovement, movementSpeed, serverSprinting, blockFriction,
                 entityReach, attackSpeed, knockbackLevel, handRaised, foodLevel, 0, true, false);
+    }
+
+    /**
+     * Main thread: riptide strengths of the held items and whether the player's feet or head cell is
+     * rained on (0.10.0).
+     */
+    public void setRiptideState(float mainHand, float offHand, boolean rainedOn) {
+        riptideMain = mainHand;
+        riptideOff = offHand;
+        if (rainedOn) {
+            rainedOnNanos = System.nanoTime();
+        }
     }
 
     /** Main thread: an elytra is in the main hand or offhand (it could be equipped by right-click). */

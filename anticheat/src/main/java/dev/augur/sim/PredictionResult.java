@@ -94,10 +94,16 @@ public final class PredictionResult {
     public boolean glide;
     public boolean glideUsed;
     public int boostsUsed;
+    /** The best hypothesis applied a riptide boost this tick (0.10.0). */
+    public boolean riptideUsed;
+    /** The best hypothesis crawled (forced swimming pose on land, 0.10.0). */
+    public boolean crawl;
     public int hypotheses;
     public double threshold;
 
     void clear() {
+        riptideUsed = false;
+        crawl = false;
         pushers = 0;
         startOnGround = false;
         startAlternative = "none";

@@ -33,6 +33,11 @@ public final class Actions {
         public double ppy;
         public double ppz;
         public boolean sneaking;
+        /**
+         * A 0.6-high pose (eye 0.4: swimming, crawling, the riptide spin, fall flying) was possible
+         * in the last ticks (0.10.0).
+         */
+        public boolean lowPose;
         /** Rotation of the last movement packet before the placement (the rotation of an idle tick). */
         public float preYaw;
         public float prePitch;
@@ -63,6 +68,8 @@ public final class Actions {
         public double ppy;
         public double ppz;
         public boolean sneaking;
+        /** See {@link Place#lowPose}. */
+        public boolean lowPose;
         public int blockId;
         /**
          * For STOP / ABORT: the client had an open dig at this block (a START with no STOP or ABORT

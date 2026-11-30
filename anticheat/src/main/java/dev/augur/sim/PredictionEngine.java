@@ -1,5 +1,6 @@
 package dev.augur.sim;
 
+import dev.augur.util.Mth;
 import dev.augur.world.BlockTable;
 
 /**
@@ -119,6 +120,25 @@ public final class PredictionEngine {
     private double velAltVz;
     private boolean velAltGround;
 
+    // Riptide (0.10.0): the boost is a hypothesis in the tick of a riptide release.
+    private boolean riptideNow;
+    private boolean riptideAllowed;
+    private boolean bestRiptide;
+    /** The start-of-tick box touched water last tick (the client's touchingWater at the release). */
+    private boolean prevWet;
+
+    /**
+     * Crawl (0.10.0): {@code updatePlayerPose} forces the swimming pose (0.6 high) where even a crouch
+     * does not fit; out of water that is crawling, which slows like sneaking. Forced in both world
+     * views, possible in one of them, or not at all.
+     */
+    private static final int CRAWL_NONE = 0;
+    private static final int CRAWL_FORCED = 1;
+    private static final int CRAWL_EITHER = 2;
+    private int crawlMode;
+    private boolean crawlNow;
+    private boolean bestCrawl;
+
     // Per-tick environment around the start position.
     private int crouchMode;
     /** Stuck modes (CollisionSpace.STUCK_*) possible for the standing [0] and crouching [1] box. */
@@ -213,6 +233,12 @@ public final class PredictionEngine {
             minVy = Math.min(minVy, vy);
             maxVy = Math.max(maxVy, vy);
         }
+        if (c.riptideStrength > 0.0F) {
+            // The boost (up to the strength in any direction) and the 1.2-block lift on the ground.
+            maxH += c.riptideStrength;
+            minVy -= c.riptideStrength;
+            maxVy += c.riptideStrength + 1.2;
+        }
         double h = Simulator.HEIGHT_STANDING;
         double grow = maxH + 0.75;
         double minX = state.x - Simulator.HALF_WIDTH - grow;
@@ -270,20 +296,36 @@ public final class PredictionEngine {
         boolean standFree = fits(early, sx, sy, sz, Simulator.HEIGHT_STANDING);
         boolean standFreeLate = !twoViews || fits(late, sx, sy, sz, Simulator.HEIGHT_STANDING);
         r.glide = c.glideMode != PredictionContext.GLIDE_NONE;
+        crawlMode = CRAWL_NONE;
         if (c.glideBoxPossible && !(standFree && standFreeLate)) {
             // Fall-flying pose (0.6 high) under a low ceiling: no standing/crouching pose to force.
             crouchMode = CROUCH_NORMAL;
         } else if (standFree && standFreeLate) {
             crouchMode = CROUCH_NORMAL;
         } else {
-            boolean crouchFree = fits(early, sx, sy, sz, Simulator.HEIGHT_CROUCHING)
-                    && (!twoViews || fits(late, sx, sy, sz, Simulator.HEIGHT_CROUCHING));
-            if (!crouchFree && !(state.swimming && !state.swimUnknown)) {
+            boolean crouchEarly = fits(early, sx, sy, sz, Simulator.HEIGHT_CROUCHING);
+            boolean crouchLate = !twoViews ? crouchEarly : fits(late, sx, sy, sz, Simulator.HEIGHT_CROUCHING);
+            crouchMode = standFree || standFreeLate ? CROUCH_EITHER : CROUCH_FORCED;
+            if (!crouchEarly && !crouchLate && !(state.swimming && !state.swimUnknown)
+                    && !fits(early, sx, sy, sz, Simulator.HEIGHT_GLIDING)
+                    && (!twoViews || !fits(late, sx, sy, sz, Simulator.HEIGHT_GLIDING))) {
+                // Not even the swimming pose fits: the box starts inside blocks, which a
+                // consistent world never shows (the client has not loaded those blocks yet, after
+                // a join or teleport). Exempt as 0.9.0 did; a real crawl always has room for 0.6.
                 resync(c);
-                r.exemptReason = "crawl";
+                r.exemptReason = "embedded";
                 return r;
             }
-            crouchMode = standFree || standFreeLate ? CROUCH_EITHER : CROUCH_FORCED;
+            if (!crouchEarly || !crouchLate) {
+                // Not even a crouch fits: the swimming pose (crawling). Since 0.10.0 simulated (0.6
+                // box, crawl slowdown) rather than exempted: a plugin that forces the pose with a
+                // client-side barrier over the head (GSit's /crawl) made every tick of it exempt.
+                // (No crouch fit means no standing fit either: the standing box contains it.)
+                crawlMode = !crouchEarly && !crouchLate ? CRAWL_FORCED : CRAWL_EITHER;
+                if (crawlMode == CRAWL_FORCED) {
+                    crouchMode = CROUCH_NORMAL;
+                }
+            }
         }
         // Stuck multiplier left by last tick's checkInsideBlocks (cobweb / berry bush).
         anyStuck = false;
@@ -327,6 +369,9 @@ public final class PredictionEngine {
         hasAltA = hasAltB = false;
         // Only fluid ticks have hidden swim state worth tracking (and pay for the full search).
         trackFits = wetTick;
+        // Riptide boosts only apply touching water (the client's touchingWater: this tick's start
+        // box, or last tick's) or rained on (TridentItem.releaseUsing checks isTouchingWaterOrRain).
+        riptideAllowed = c.riptideStrength > 0.0F && (c.riptideRain || wetTick || prevWet);
         double strict = search(c, twoViews);
         altScan = wetTick;
         if (!wetTick && strict <= threshold && best.backedOff) {
@@ -373,6 +418,37 @@ public final class PredictionEngine {
             } else {
                 strict = bestOffset;
                 r.startAlternative = "fluid";
+            }
+        }
+        if (strict > threshold && c.riptideBouncePossible) {
+            // LivingEntity.tickRiptide after last tick's move: a spin attack that touched a living
+            // entity attacks it (Player.attack: a sprint-hit or knockback weapon first slows the
+            // attacker to 0.6x horizontally, as real clients show with their STOP_SPRINTING), then
+            // multiplies the velocity by -0.2. Pushes come after (the push pass).
+            double vx = state.vx;
+            double vy = state.vy;
+            double vz = state.vz;
+            // Both variants (with the sprint-hit slowdown and without it), keeping the better one.
+            double keptSlow = 0.0;
+            for (int k = 0; k < 2; k++) {
+                double slow = k == 0 ? 0.6 : 1.0;
+                state.vx = vx * slow * -0.2;
+                state.vy = vy * -0.2;
+                state.vz = vz * slow * -0.2;
+                if (retainAlternative(c, twoViews, strict)) {
+                    strict = bestOffset;
+                    keptSlow = slow;
+                    r.startAlternative = "riptide-hit";
+                }
+            }
+            if (keptSlow == 0.0) {
+                state.vx = vx;
+                state.vy = vy;
+                state.vz = vz;
+            } else {
+                state.vx = vx * keptSlow * -0.2;
+                state.vy = vy * -0.2;
+                state.vz = vz * keptSlow * -0.2;
             }
         }
         velAlternative = false;
@@ -631,6 +707,9 @@ public final class PredictionEngine {
         r.predictedZ = best.z - state.z;
         r.fluid = best.inFluid;
         r.swimming = best.swimming;
+        r.riptideUsed = bestInput.riptide;
+        r.crawl = bestInput.crawl;
+        prevWet = wetTick;
         if (debugFluidCells && wetTick) {
             double dh = state.swimming ? Simulator.HEIGHT_GLIDING : Simulator.HEIGHT_STANDING;
             r.fluidCells = early.debugFluidCells(state.x - Simulator.HALF_WIDTH, state.y, state.z - Simulator.HALF_WIDTH,
@@ -787,7 +866,13 @@ public final class PredictionEngine {
         double ty = c.positionChanged ? c.y : state.y;
         double tz = c.positionChanged ? c.z : state.z;
         if (c.glideMode != PredictionContext.GLIDE_NONE) {
-            double g = searchGlide(c, twoViews, tx, ty, tz);
+            double g = Double.MAX_VALUE;
+            for (int rp = 0; rp < (riptideAllowed ? 2 : 1) && g >= 1.0E-9; rp++) {
+                // Riptide while gliding in rain is a vanilla boost too.
+                riptideNow = rp == 1;
+                g = Math.min(g, searchGlide(c, twoViews, tx, ty, tz));
+            }
+            riptideNow = false;
             if (g < 1.0E-9 || c.glideMode == PredictionContext.GLIDE_CERTAIN) {
                 return g;
             }
@@ -804,18 +889,31 @@ public final class PredictionEngine {
         int eyeTo = state.eyeUnknown && wetTick ? 1 : (eye0 ? 1 : 0);
         boolean sprintBaseBoth = wetTick && (c.sprintUncertain || prevSprintUncertain || c.selfFlagsUncertain);
         try {
-            for (int sw = swimFrom; sw <= swimTo; sw++) {
-                state.swimming = sw == 1;
-                for (int ey = eyeFrom; ey <= eyeTo; ey++) {
-                    state.eyeWater = ey == 1;
-                    for (int sb = 0; sb < (sprintBaseBoth ? 2 : 1); sb++) {
-                        curSprintBase = sprintBaseBoth ? sb == 1 : prevSprint;
-                        int heightOptions = state.swimming ? 1 : (c.glideBoxPossible ? 2 : 1);
-                        for (int ho = 0; ho < heightOptions; ho++) {
-                            heightOverride = state.swimming || ho == 1 ? Simulator.HEIGHT_GLIDING : 0.0;
-                            double off = searchNormal(c, twoViews, tx, ty, tz);
-                            if (off < 1.0E-9 && !trackFits) {
-                                return off;
+            for (int rp = 0; rp < (riptideAllowed ? 2 : 1); rp++) {
+                // A riptide release: the boost is tried after the plain hypotheses (a client may
+                // also release without the boost applying, e.g. at the edge of the rain).
+                riptideNow = rp == 1;
+                for (int sw = swimFrom; sw <= swimTo; sw++) {
+                    state.swimming = sw == 1;
+                    for (int ey = eyeFrom; ey <= eyeTo; ey++) {
+                        state.eyeWater = ey == 1;
+                        for (int sb = 0; sb < (sprintBaseBoth ? 2 : 1); sb++) {
+                            curSprintBase = sprintBaseBoth ? sb == 1 : prevSprint;
+                            // Pose boxes: the normal pose, a 0.6-high box that does not slow (fall
+                            // flying, the spin attack), and crawling (0.6 high, slowed like sneaking).
+                            boolean normalOpt = state.swimming || crawlMode != CRAWL_FORCED;
+                            boolean lowOpt = !state.swimming && (c.glideBoxPossible || c.spinBoxPossible);
+                            boolean crawlOpt = !state.swimming && crawlMode != CRAWL_NONE;
+                            for (int ho = 0; ho < 3; ho++) {
+                                if ((ho == 0 && !normalOpt) || (ho == 1 && !lowOpt) || (ho == 2 && !crawlOpt)) {
+                                    continue;
+                                }
+                                heightOverride = state.swimming || ho >= 1 ? Simulator.HEIGHT_GLIDING : 0.0;
+                                crawlNow = ho == 2;
+                                double off = searchNormal(c, twoViews, tx, ty, tz);
+                                if (off < 1.0E-9 && !trackFits) {
+                                    return off;
+                                }
                             }
                         }
                     }
@@ -825,6 +923,8 @@ public final class PredictionEngine {
             state.swimming = swim0;
             state.eyeWater = eye0;
             heightOverride = 0.0;
+            crawlNow = false;
+            riptideNow = false;
         }
         return bestOffset;
     }
@@ -875,12 +975,17 @@ public final class PredictionEngine {
                                     input.useItem = false;
                                     input.attackSlowdowns = ai;
                                     input.yaw = c.yaw;
+                                    input.crawl = false;
+                                    input.riptide = riptideNow;
                                     setStuck(input, CollisionSpace.STUCK_NONE, p);
                                     hypotheses++;
                                     trial.copyFrom(state);
                                     applyVelocity(c, p, vi);
                                     trial.vx += pushVX;
                                     trial.vz += pushVZ;
+                                    if (riptideNow) {
+                                        riptide(c, p, cs, h);
+                                    }
                                     sim.glideTick(trial, input, p, cs, h, c.pitch, bi, c.prevYaw, c.prevPitch);
                                     double dx = trial.x - tx;
                                     double dy = trial.y - ty;
@@ -1001,7 +1106,9 @@ public final class PredictionEngine {
                                                         input.yaw = c.yaw;
                                                         input.pitch = c.pitch;
                                                         input.sprintBase = curSprintBase;
-                                                        input.swimPose = state.swimming;
+                                                        input.swimPose = state.swimming || crawlNow;
+                                                        input.crawl = crawlNow;
+                                                        input.riptide = riptideNow;
                                                         setStuck(input, stuckMode, p);
                                                         double off = trial(c, cs, p, vi, sneakSlow, tx, ty, tz);
                                                         if (f == 0 && s == 0 && off < bestNoInput) {
@@ -1087,6 +1194,32 @@ public final class PredictionEngine {
         return cs.noCollision(x - hw + 1.0E-7, y + 1.0E-7, z - hw + 1.0E-7, x + hw - 1.0E-7, y + height - 1.0E-7, z + hw - 1.0E-7);
     }
 
+    /**
+     * {@code TridentItem.releaseUsing} on the client, in {@code handleKeybinds} before the player
+     * ticks: the velocity gains the look vector scaled to the spin-attack strength (float math with
+     * MathHelper's sine table, normalised by its own length), then a grounded player is moved up
+     * 1.1999999 blocks. The rotation is the tick's own: mouse turns happen in render frames, outside
+     * the client tick.
+     */
+    private void riptide(PredictionContext c, PhysicsParams p, CollisionSpace cs, double h) {
+        float yaw = c.yaw * Mth.DEG_TO_RAD;
+        float pitch = c.pitch * Mth.DEG_TO_RAD;
+        float j = -Mth.sin(yaw) * Mth.cos(pitch);
+        float k = -Mth.sin(pitch);
+        float l = Mth.cos(yaw) * Mth.cos(pitch);
+        float m = (float) Math.sqrt(j * j + k * k + l * l);
+        float f = c.riptideStrength;
+        j *= f / m;
+        k *= f / m;
+        l *= f / m;
+        trial.vx += j;
+        trial.vy += k;
+        trial.vz += l;
+        if (trial.onGround) {
+            sim.riptideLift(trial, input, p, cs, h, wetTick);
+        }
+    }
+
     private double trial(PredictionContext c, CollisionSpace cs, PhysicsParams p, int vi, boolean crouch,
                          double tx, double ty, double tz) {
         hypotheses++;
@@ -1106,6 +1239,9 @@ public final class PredictionEngine {
         trial.vx += pushVX;
         trial.vz += pushVZ;
         double h = heightOverride > 0.0 ? heightOverride : (crouch ? Simulator.HEIGHT_CROUCHING : Simulator.HEIGHT_STANDING);
+        if (riptideNow) {
+            riptide(c, p, cs, h);
+        }
         sim.tick(trial, input, p, cs, h);
         double dx = trial.x - tx;
         double dy = trial.y - ty;
@@ -1221,6 +1357,8 @@ public final class PredictionEngine {
         state.eyeUnknown = true;
         prevSprintUncertain = true;
         velAlternative = false;
+        // Unknown after a re-anchor: a riptide release right after it may be in water.
+        prevWet = true;
     }
 
     private static String environmentName(int env) {

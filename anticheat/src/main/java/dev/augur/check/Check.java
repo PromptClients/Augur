@@ -148,6 +148,10 @@ public abstract class Check {
     public void onTeleportSkipped(int pending) {
     }
 
+    /** A decoy-probe round finished (see {@link dev.augur.probe.DecoyProbe}). */
+    public void onDecoyProbeRound(dev.augur.probe.DecoyProbe.Round round) {
+    }
+
     /** A totem-probe round finished (see {@link dev.augur.probe.TotemProbe}). */
     public void onTotemProbeRound(dev.augur.probe.TotemProbe.Round round) {
     }

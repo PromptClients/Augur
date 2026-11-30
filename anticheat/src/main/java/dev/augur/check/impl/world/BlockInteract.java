@@ -28,6 +28,12 @@ import dev.augur.world.RayCaster;
  */
 public final class BlockInteract {
     private static final double[] EYE_HEIGHTS = {1.62F, 1.27F};
+    /** With the swimming, crawling, spin-attack or fall-flying pose possible (eye 0.4, 0.10.0). */
+    private static final double[] EYE_HEIGHTS_LOW = {1.62F, 1.27F, 0.4F};
+
+    private static double[] eyes(boolean lowPose) {
+        return lowPose ? EYE_HEIGHTS_LOW : EYE_HEIGHTS;
+    }
 
     private BlockInteract() {
     }
@@ -106,7 +112,7 @@ public final class BlockInteract {
             }
             double minEx = Math.min(p.px, p.ppx);
             double maxEx = Math.max(p.px, p.ppx);
-            double minEy = Math.min(p.py, p.ppy) + EYE_HEIGHTS[1];
+            double minEy = Math.min(p.py, p.ppy) + (p.lowPose ? EYE_HEIGHTS_LOW[2] : EYE_HEIGHTS[1]);
             double maxEy = Math.max(p.py, p.ppy) + EYE_HEIGHTS[0];
             double minEz = Math.min(p.pz, p.ppz);
             double maxEz = Math.max(p.pz, p.ppz);
@@ -182,7 +188,7 @@ public final class BlockInteract {
             double cz = p.z + 0.5;
             double[][] feet = {{p.px, p.py, p.pz}, {p.ppx, p.ppy, p.ppz}};
             for (double[] f : feet) {
-                for (double h : EYE_HEIGHTS) {
+                for (double h : eyes(p.lowPose)) {
                     double ex = f[0];
                     double ey = f[1] + h;
                     double ez = f[2];
@@ -217,7 +223,7 @@ public final class BlockInteract {
             double hy = p.y + p.cursorY;
             double hz = p.z + p.cursorZ;
             double best = Double.MAX_VALUE;
-            for (double eye : EYE_HEIGHTS) {
+            for (double eye : eyes(p.lowPose)) {
                 best = Math.min(best, dist(p.px, p.py + eye, p.pz, hx, hy, hz));
                 best = Math.min(best, dist(p.ppx, p.ppy + eye, p.ppz, hx, hy, hz));
             }
@@ -298,7 +304,7 @@ public final class BlockInteract {
             double cy = p.y + p.cursorY;
             double cz = p.z + p.cursorZ;
             BlockTable table = BlockTable.get();
-            for (double eye : EYE_HEIGHTS) {
+            for (double eye : eyes(p.lowPose)) {
                 for (int s = 0; s <= 4; s++) {
                     double f = s / 4.0;
                     double ex = p.ppx + (p.px - p.ppx) * f;
@@ -423,7 +429,7 @@ public final class BlockInteract {
             }
             double minEx = Math.min(d.px, d.ppx);
             double maxEx = Math.max(d.px, d.ppx);
-            double minEy = Math.min(d.py, d.ppy) + EYE_HEIGHTS[1];
+            double minEy = Math.min(d.py, d.ppy) + (d.lowPose ? EYE_HEIGHTS_LOW[2] : EYE_HEIGHTS[1]);
             double maxEy = Math.max(d.py, d.ppy) + EYE_HEIGHTS[0];
             double minEz = Math.min(d.pz, d.ppz);
             double maxEz = Math.max(d.pz, d.ppz);
@@ -436,7 +442,7 @@ public final class BlockInteract {
             }
             // Closest point of the block to the nearest eye.
             double best = Double.MAX_VALUE;
-            for (double eye : EYE_HEIGHTS) {
+            for (double eye : eyes(d.lowPose)) {
                 best = Math.min(best, boxDistance(d.px, d.py + eye, d.pz));
                 best = Math.min(best, boxDistance(d.ppx, d.ppy + eye, d.ppz));
             }

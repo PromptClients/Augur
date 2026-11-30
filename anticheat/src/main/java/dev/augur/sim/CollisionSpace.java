@@ -350,7 +350,7 @@ public final class CollisionSpace {
     }
 
     /** True if no gathered box intersects the given box (strict overlap, like {@code noCollision}). */
-    boolean noCollision(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+    public boolean noCollision(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         for (int i = 0, o = 0; i < count; i++, o += 6) {
             if (boxes[o] < maxX && boxes[o + 3] > minX && boxes[o + 1] < maxY && boxes[o + 4] > minY
                     && boxes[o + 2] < maxZ && boxes[o + 5] > minZ) {

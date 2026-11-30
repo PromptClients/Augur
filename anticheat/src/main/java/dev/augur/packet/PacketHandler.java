@@ -159,6 +159,13 @@ public final class PacketHandler extends PacketListenerAbstract {
                     rot, rot ? loc.getYaw() : 0.0F, rot ? loc.getPitch() : 0.0F, f.isOnGround(), now);
         } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
             WrapperPlayClientInteractEntity w = new WrapperPlayClientInteractEntity(event);
+            if (data.decoyProbe.isDecoy(w.getEntityId())) {
+                // A decoy (Probe/Decoy) exists only on this client: the server and the other checks
+                // never see an attack or interaction on it.
+                data.decoyProbe.onDecoyHit(w.getEntityId());
+                event.setCancelled(true);
+                return;
+            }
             dev.augur.record.Journal j = data.journal;
             if (w.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
                 if (j != null) {
@@ -628,6 +635,9 @@ public final class PacketHandler extends PacketListenerAbstract {
                 for (EntityData<?> d : w.getEntityMetadata()) {
                     if (d.getIndex() == 0 && d.getValue() instanceof Byte b) {
                         data.onSelfFlags((b & 0x08) != 0, (b & 0x80) != 0);
+                    } else if (d.getIndex() == 8 && d.getValue() instanceof Byte b) {
+                        // LivingEntity flags: 0x04 is the riptide spin attack (SPIN_ATTACK pose).
+                        data.onSelfLivingFlags((b & 0x04) != 0);
                     }
                 }
             }

@@ -204,6 +204,24 @@ public final class Simulator {
         landTravel(s, in, p, cs, height, vx, vy, vz, xxa, zza);
     }
 
+    /**
+     * Riptide lift ({@code TridentItem.releaseUsing}): a grounded player is moved up 1.1999999 blocks
+     * with {@code Entity.move(SELF)} right after the boost, before the player ticks. A full move: block
+     * collision (a ceiling stops it and zeroes the vertical velocity), the stuck multiplier, ground
+     * state, and the block speed factor on the horizontal velocity.
+     */
+    public void riptideLift(SimState s, TickInput in, PhysicsParams p, CollisionSpace cs, double height,
+                            boolean touchingWater) {
+        boolean water = moveWaterCheck;
+        // LivingEntity.fall re-checks water after the move unless the player already touches it.
+        moveWaterCheck = !touchingWater;
+        entityMove(s, in, p, cs, height, s.vx, s.vy, s.vz, 0.0, (double) 1.1999999F, 0.0);
+        moveWaterCheck = water;
+        s.vx = ovx;
+        s.vy = ovy;
+        s.vz = ovz;
+    }
+
     /** {@code LivingEntity.travel}, normal branch, from the post-input velocity. */
     private void landTravel(SimState s, TickInput in, PhysicsParams p, CollisionSpace cs, double height,
                             double vx, double vy, double vz, float xxa, float zza) {
@@ -550,10 +568,13 @@ public final class Simulator {
      */
     private void entityMove(SimState s, TickInput in, PhysicsParams p, CollisionSpace cs, double height,
                             double vx, double vy, double vz) {
+        entityMove(s, in, p, cs, height, vx, vy, vz, vx, vy, vz);
+    }
+
+    /** {@code Entity.move} by (mx, my, mz) with the entity's velocity (vx, vy, vz). */
+    private void entityMove(SimState s, TickInput in, PhysicsParams p, CollisionSpace cs, double height,
+                            double vx, double vy, double vz, double mx, double my, double mz) {
         BlockTable t = cs.table();
-        double mx = vx;
-        double my = vy;
-        double mz = vz;
         s.stuck = in.stuck();
         if (s.stuck) {
             // stuckSpeedMultiplier (cobweb / berry bush, set by last tick's checkInsideBlocks):

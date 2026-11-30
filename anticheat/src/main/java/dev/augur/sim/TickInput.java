@@ -26,6 +26,10 @@ public final class TickInput {
     public boolean sprintBase;
     /** The tick starts in the swimming pose (0.6 high): out of water that is crawling, which slows like sneaking. */
     public boolean swimPose;
+    /** Crawling: the swimming pose forced on land by a ceiling too low for a crouch (0.10.0). */
+    public boolean crawl;
+    /** A riptide boost (and the lift on the ground) was applied before this tick (0.10.0). */
+    public boolean riptide;
     /**
      * Stuck-in-block multiplier left by the previous tick's {@code checkInsideBlocks} (cobweb
      * 0.25/0.05/0.25, sweet berry bush 0.8/0.75/0.8); all zero when not stuck.
@@ -48,6 +52,8 @@ public final class TickInput {
         pitch = o.pitch;
         sprintBase = o.sprintBase;
         swimPose = o.swimPose;
+        crawl = o.crawl;
+        riptide = o.riptide;
         stuckX = o.stuckX;
         stuckY = o.stuckY;
         stuckZ = o.stuckZ;
@@ -66,6 +72,7 @@ public final class TickInput {
         return "f" + forward + " s" + strafe + (jump ? " jump" : "") + (sprint ? " sprint" : "")
                 + (sprintModifier != sprint ? " mod=" + sprintModifier : "") + (sneakSlow ? " sneak" : "")
                 + (shiftDown ? " shift" : "") + (useItem ? " use" : "")
-                + (attackSlowdowns > 0 ? " hit" + attackSlowdowns : "") + (stuck() ? " stuck" : "");
+                + (attackSlowdowns > 0 ? " hit" + attackSlowdowns : "") + (stuck() ? " stuck" : "")
+                + (crawl ? " crawl" : "") + (riptide ? " riptide" : "");
     }
 }

@@ -501,6 +501,25 @@ checks:
     alt-rate: 0.7           # sent fraction among reached decoys assumed for an X-ray user
     alpha: 1.0e-6           # a legitimate miner reaches on average 1/alpha decoys before a false alarm
 
+  probe-decoy:              # Probe/Decoy (0.10.0): show this client alone a player behind its back (two mirror
+    enabled: true           # spots, a coin picks one); a 360-degree kill aura turns to it or hits it at once, a
+    mode: suspects          # human cannot see it. suspects: only players an aim/combat check alerted on; always: everyone eligible
+    alert-vl: 1.0
+    decay-per-second: 0.005
+    spacing-min-ticks: 60   # movement packets between rounds (one round every ~5 s)
+    spacing-max-ticks: 140
+    suspect-spacing-min-ticks: 20  # for players another aim or combat-automation check alerted on (~1.5 s)
+    suspect-spacing-max-ticks: 40
+    window-moves: 2         # movement packets after the client provably processed the decoy (the answer to the next per-tick ping)
+    window-pings: 3         # ... or further ping answers (a still client sends no movement packets)
+    min-turn-degrees: 12.0  # a turn this large (either way) is the round's response; its direction is the bet
+    distance-min: 2.0       # blocks behind the player
+    distance-max: 2.9
+    side-angle-min: 25.0    # degrees off the back direction (left or right, by the coin)
+    side-angle-max: 55.0
+    fireball-fraction: 0.3  # rounds whose decoy is a fireball flying in from behind (AntiFireball) instead of a player
+    pong-timeout-ticks: 100
+    alpha: 1.0e-6           # anytime-valid false-positive bound of the whole session
   probe-totem:              # Probe/Totem: show this client alone an empty offhand (nothing changes on the
     enabled: true           # server); an AutoTotem refills it on its next tick, a hand cannot in ~150 ms
     mode: suspects          # suspects: only players an automation check alerted on (for suspect-seconds); always: anyone eligible

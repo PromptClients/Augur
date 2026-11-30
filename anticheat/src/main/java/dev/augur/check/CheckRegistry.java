@@ -128,6 +128,7 @@ public final class CheckRegistry {
             new dev.augur.check.impl.probe.ProbeAim(data, config.check("probe-aim")),
             new dev.augur.check.impl.probe.ProbeOre(data, config.check("probe-ore")),
             new dev.augur.check.impl.probe.ProbeTotem(data, config.check("probe-totem")),
+            new dev.augur.check.impl.probe.ProbeDecoy(data, config.check("probe-decoy")),
         };
     }
 }
