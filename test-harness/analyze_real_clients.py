@@ -52,9 +52,11 @@ def main() -> int:
     ap.add_argument("--context", type=int, default=6)
     ap.add_argument("--player", default="")
     ap.add_argument("--limit", type=int, default=50)
+    ap.add_argument("--dir", default="", help="a saved run folder (alerts.jsonl, telemetry.jsonl, <name>.trace)")
     args = ap.parse_args()
-    alerts = load_jsonl(OUT / "alerts.jsonl")
-    telemetry = load_jsonl(TELEMETRY)
+    out = Path(args.dir) if args.dir else OUT
+    alerts = load_jsonl(out / "alerts.jsonl")
+    telemetry = load_jsonl(out / "telemetry.jsonl" if args.dir else TELEMETRY)
     shown = 0
     cache: dict[str, tuple[list[dict], list[str]]] = {}
     for v in alerts:
@@ -64,7 +66,7 @@ def main() -> int:
         if args.player and player != args.player:
             continue
         if player not in cache:
-            trace = OUT / f"{player}.trace"
+            trace = out / f"{player}.trace"
             cache[player] = (sim_rows(telemetry, player),
                              trace.read_text(encoding="utf-8", errors="replace").splitlines() if trace.exists() else [])
         rows, lines = cache[player]

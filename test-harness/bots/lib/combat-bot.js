@@ -641,6 +641,21 @@ class CombatBot {
       sendPitch = am.pitch
       this.stats.cheatTicks++
     }
+    if (this.cheat.nearestAura) {
+      // A kill aura with 360-degree targeting: the nearest player in reach, the opponent or a
+      // newcomer behind us, gets the rotation this tick and an attack on cooldown.
+      const extra = this.bot.nearestEntity((e) => e.type === 'player' && e !== this.bot.entity &&
+        e.position.distanceTo(pos) < 3.6)
+      if (extra) {
+        sendYaw = this.mouse.yaw + geo.wrapDegrees(geo.yawTo(extra.position.x - ex, extra.position.z - ez) - this.mouse.yaw)
+        sendPitch = geo.pitchTo(extra.position.x - ex, extra.position.y + 1.0 - ey, extra.position.z - ez)
+        if (this.tickCount - (this.nearestAuraHit || 0) >= 10) {
+          this.nearestAuraHit = this.tickCount
+          this.bot.attack(extra, true)
+        }
+        this.stats.cheatTicks++
+      }
+    }
 
     // ---- clicks (written now, i.e. before this tick's movement packet) ----
     let clicks = this.clicker.tick(now, engaged)

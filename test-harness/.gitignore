@@ -19,6 +19,8 @@ client/cache/
 client/runtime/
 client/driver/build/
 client/driver/.gradle/
+# Windows Sandbox runs: generated .wsb, the in-VM script and the copied results
+client/sandbox/stage/
 __pycache__/
 # Real-player datasets and derived streams (see human-data/README.md)
 human-data/idx/

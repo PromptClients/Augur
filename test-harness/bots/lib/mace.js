@@ -28,6 +28,9 @@ const MACE = 2
 const WIND = 3
 const SNOW = 4
 const ELYTRA = 5
+// Cart PvP (0.10.0): rails and a minecart (plain, so nothing explodes in the arena).
+const RAIL = 6
+const CART = 7
 
 class Mace {
   constructor (cb) {
@@ -129,7 +132,8 @@ class Mace {
 
   anyCheat () {
     const c = this.cheat
-    return !!(c.stunSlamInstant || c.stunSlamPost || c.breachSilent || c.pearlCatch || c.windMacro || c.elytraSwap)
+    return !!(c.stunSlamInstant || c.stunSlamPost || c.breachSilent || c.pearlCatch || c.windMacro || c.elytraSwap ||
+      c.instaCart)
   }
 
   /** Called right before an attack packet. */
@@ -190,6 +194,25 @@ class Mace {
       } else if (c.windMacro) {
         this.rawSlot(WIND)
         this.use(yaw, 90)
+        this.rawSlot(back)
+        cb.stats.cheatTicks++
+      } else if (c.instaCart && near) {
+        // InstaCart (cart PvP): a rail on the ground in front, the cart key, the cart on that
+        // rail, back to the weapon, all inside one tick.
+        const r = yaw * Math.PI / 180
+        const gx = Math.floor(state.pos.x - Math.sin(r) * 2)
+        const gz = Math.floor(state.pos.z + Math.cos(r) * 2)
+        const gy = Math.floor(state.pos.y) - 1
+        const place = (y) => cb._write('block_place', {
+          hand: 0, location: { x: gx, y, z: gz }, direction: 1, cursorX: 0.5, cursorY: 1.0, cursorZ: 0.5,
+          insideBlock: false, sequence: ++this.seq
+        })
+        this.rawSlot(RAIL)
+        place(gy)
+        cb._write('arm_animation', { hand: 0 })
+        this.rawSlot(CART)
+        place(gy + 1)
+        cb._write('arm_animation', { hand: 0 })
         this.rawSlot(back)
         cb.stats.cheatTicks++
       } else if (c.elytraSwap && near) {

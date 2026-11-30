@@ -324,6 +324,7 @@ public final class Driver {
             case "ride" -> rideTick(mc, player);
             case "crystal" -> crystalTick(mc, player);
             case "mace" -> maceTick(mc, player);
+            case "riptide" -> riptideTick(mc, player);
             default -> { }
         }
     }
@@ -803,6 +804,10 @@ public final class Driver {
         }
     }
 
+    /** Tick each player was first seen in view (people notice someone only after seeing them). */
+    private final java.util.Map<java.util.UUID, Long> seenSince = new java.util.HashMap<>();
+    private java.util.UUID lastTarget;
+
     private AbstractClientPlayerEntity target(MinecraftClient mc, ClientPlayerEntity self) {
         AbstractClientPlayerEntity best = null;
         double bestD = Double.MAX_VALUE;
@@ -813,11 +818,27 @@ public final class Driver {
             if (!targetName.isEmpty() && !p.getName().getString().equals(targetName)) {
                 continue;
             }
+            // Perception: a player becomes a target after ~300 ms inside a 70-degree cone of the
+            // camera (unless it already is the target); one appearing behind us is not noticed.
+            double bearing = Math.toDegrees(Math.atan2(-(p.getX() - self.getX()), p.getZ() - self.getZ()));
+            boolean inView = Math.abs(wrap(bearing - self.getYaw())) < 70.0;
+            if (inView) {
+                seenSince.putIfAbsent(p.getUuid(), ticksInWorld);
+            } else if (!p.getUuid().equals(lastTarget)) {
+                seenSince.remove(p.getUuid());
+            }
+            Long since = seenSince.get(p.getUuid());
+            if (!p.getUuid().equals(lastTarget) && (since == null || ticksInWorld - since < 6)) {
+                continue;
+            }
             double d = p.squaredDistanceTo(self);
             if (d < bestD) {
                 bestD = d;
                 best = p;
             }
+        }
+        if (best != null) {
+            lastTarget = best.getUuid();
         }
         return best;
     }
@@ -826,8 +847,10 @@ public final class Driver {
         GameOptions o = mc.options;
         AbstractClientPlayerEntity t = target(mc, self);
         if (t == null) {
+            // Nobody noticed yet: look around for the opponent.
             releaseAll(o);
             targetHistory.clear();
+            moveMouse(8.0 + rng.nextGaussian() * 1.5, -self.getPitch() * 0.1 + rng.nextGaussian() * 0.4, 0.3);
             return;
         }
         double tx = t.getX();
@@ -931,6 +954,51 @@ public final class Driver {
         o.sprintKey.setPressed(wanderKeys[6]);
         moveMouse(wanderTurn + rng.nextGaussian() * 0.4, rng.nextGaussian() * 0.5
                 - (self.getPitch() - 10.0) * 0.05, 0.2);
+    }
+
+    private int ripPhase;
+    private int ripTicks = 30;
+    private double ripPitch;
+    private double ripTurn;
+
+    /**
+     * Riptide in rain and water (0.10.0): wander, then turn toward a random look (mostly back toward
+     * the arena centre), hold use with the trident for 11-20 ticks and let go; sometimes walk or jump
+     * while charging, sometimes chain a second boost in the air.
+     */
+    private void riptideTick(MinecraftClient mc, ClientPlayerEntity self) {
+        GameOptions o = mc.options;
+        self.getInventory().selectedSlot = 0;
+        double dx = self.getX() - Math.floor(self.getX() / 200.0 + 0.5) * 200.0;
+        double dz = self.getZ();
+        if (ripPhase == 0) {
+            wanderTick(mc, self);
+            if (--ripTicks <= 0) {
+                ripPhase = 1;
+                ripTicks = 11 + rng.nextInt(10);
+                double home = Math.toDegrees(Math.atan2(dx, -dz));
+                boolean far = dx * dx + dz * dz > 8.0 * 8.0;
+                ripTurn = far ? wrap(home - self.getYaw()) : rng.nextGaussian() * 60.0;
+                ripPitch = rng.nextDouble() < 0.3 ? -80.0 + rng.nextDouble() * 30.0 : -45.0 + rng.nextDouble() * 75.0;
+                if (rng.nextDouble() < 0.5) {
+                    releaseAll(o);
+                }
+            }
+            return;
+        }
+        // Charging: the use key is held; keys stay as they were (walking slowed by the item use).
+        o.useKey.setPressed(true);
+        o.sprintKey.setPressed(false);
+        moveMouse(ripTurn * 0.2 + rng.nextGaussian() * 0.4, (ripPitch - self.getPitch()) * 0.25
+                + rng.nextGaussian() * 0.4, 0.2);
+        ripTurn *= 0.8;
+        if (--ripTicks <= 0) {
+            o.useKey.setPressed(false);
+            ripPhase = 0;
+            ripTicks = rng.nextDouble() < 0.25 ? 12 + rng.nextInt(6) : 25 + rng.nextInt(50);
+            log("riptide release pitch=" + Math.round(self.getPitch()) + " ground=" + self.isOnGround()
+                    + " wet=" + self.isTouchingWaterOrRain());
+        }
     }
 
     private int rideJumpHold;

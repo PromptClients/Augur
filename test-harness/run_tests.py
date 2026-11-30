@@ -72,11 +72,13 @@ DEFAULT_PROFILES = ["legit", "legit_timed", "reach", "aimassist", "aimassist_str
                     "crystalaura_exact", "crystalaura_norot", "autototem_delay", "autodoublehand",
                     # mace PvP automation (0.9.0)
                     "legit_mace", "mace_spoof", "stunslam", "stunslam_post", "breachswap_silent",
-                    "pearlcatch", "windcharge_macro", "elytraswap"]
+                    "pearlcatch", "windcharge_macro", "elytraswap",
+                    # cart PvP automation (0.10.0)
+                    "instacart"]
 # Probe sessions: the randomized probes collect evidence over minutes, not seconds. Run them on
 # their own with a longer duration (--profiles legit,aimlock,aimassist_strong,legit_miner,xray
 # --duration 240); not part of the 60 s pass/fail gate.
-PROBE_PROFILES = ["legit_miner", "xray", "autototem_still", "legit_totemswap"]
+PROBE_PROFILES = ["legit_miner", "xray", "autototem_still", "legit_totemswap", "killaura_nearest"]
 # Run on request only (not part of the pass/fail gate): techniques Augur does not separate reliably.
 RESEARCH_PROFILES = ["clicker_lognormal", "jumpreset"]
 IS_WINDOWS = os.name == "nt"
@@ -224,6 +226,9 @@ def harness_plugin_config() -> str:
         text = re.sub(r"(\n  probe-aim:[^\n]*\n\s*enabled:\s*)true", r"\1false", text)
         text = re.sub(r"(\n  probe-ore:[^\n]*\n\s*enabled:\s*)true", r"\1false", text)
         text = re.sub(r"(\n  probe-totem:[^\n]*\n\s*enabled:\s*)true", r"\1false", text)
+    if os.environ.get("AUGUR_NO_PROBES") == "1" or os.environ.get("AUGUR_NO_DECOY") == "1":
+        # 0.10.0: Probe/Decoy runs for everyone by default.
+        text = re.sub(r"(\n  probe-decoy:[^\n]*\n\s*enabled:\s*)true", r"\1false", text)
     if os.environ.get("AUGUR_PROBE_ALWAYS") == "1":
         # Probe sessions: probe every fight, not only players another check alerted on.
         text = text.replace("    mode: suspects          #", "    mode: always            #")

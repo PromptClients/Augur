@@ -85,6 +85,8 @@ const ITEMS = {
     'hotbar.1 with minecraft:iron_axe',
     'hotbar.2 with minecraft:mace[minecraft:enchantments={levels:{"minecraft:wind_burst":1}}]',
     'hotbar.5 with minecraft:elytra',
+    'hotbar.6 with minecraft:rail 64',
+    'hotbar.7 with minecraft:minecart',
     'armor.chest with minecraft:iron_chestplate'
   ]
 }

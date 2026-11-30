@@ -182,6 +182,14 @@ const PROFILES = {
     needsArmorStand: true,
     expected: ['MultiAura/Targets', 'NoSwing/Attack', 'PacketOrder/Post', 'Hitbox/Aim']
   }),
+  killaura_nearest: Object.assign({}, legitBase, {
+    code: 'auraN',
+    legit: false,
+    // 0.10.0: targets the nearest player in reach, like real auras (Probe/Decoy shows it one behind it
+    // once another check made it a suspect)
+    cheat: { nearestAura: true },
+    expected: ['Probe/Decoy', 'Reach/A', 'Aim/Sensitivity']
+  }),
   silentaim2: {
     code: 'silent2',
     legit: false,
@@ -506,6 +514,11 @@ const PROFILES = {
     // Silent breach swap: mace in, hit, sword back, one tick.
     code: 'bswap', legit: false, arena: 'flat', items: 'mace', maceDrop: true, cheat: { breachSilent: true },
     expected: ['ActionOrder/Tick', 'AttributeSwap/RoundTrip']
+  }),
+  instacart: Object.assign({}, legitBase, {
+    // Cart PvP InstaCart (0.10.0): rail, cart key, cart on the rail, back, in one tick.
+    code: 'icart', legit: false, arena: 'flat', items: 'mace', maceDrop: true, cheat: { instaCart: true },
+    expected: ['ActionOrder/Tick', 'Place/Multi']
   }),
   pearlcatch: Object.assign({}, legitBase, {
     // Instant pearl catch macro: pearl (snowball), wind charge, swap back, one tick.

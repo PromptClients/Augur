@@ -86,7 +86,7 @@ def ensure_headlessmc() -> None:
     tmp.replace(HMC_JAR)
 
 
-def write_hmc_config(java: Path, workdir: Path) -> None:
+def write_hmc_config(java: Path, workdir: Path, mcdir: Path | None = None) -> None:
     """Each client gets its own HeadlessMC working directory: launches stage their files there and
     clean up after themselves, so parallel launches must not share it. Libraries and assets are
     shared (read-only after the first download)."""
@@ -96,7 +96,7 @@ def write_hmc_config(java: Path, workdir: Path) -> None:
         "hmc.offline=true",
         f"hmc.java.versions={java.as_posix()}",
         "hmc.auto.download.java=false",
-        f"hmc.mcdir={(CLIENT_RUNTIME / 'mc').as_posix()}",
+        f"hmc.mcdir={(mcdir or CLIENT_RUNTIME / 'mc').as_posix()}",
         "hmc.assets.dummy=true",
         "hmc.jline.enabled=false",
         "hmc.loglevel=WARNING",
@@ -112,13 +112,121 @@ def build_driver(java: Path) -> Path:
     return DRIVER_DIR / "build" / "libs" / "augur-driver-0.5.0.jar"
 
 
+class JailSetup:
+    """One client's process jail (client/appjail.py, Windows): an AppContainer with no network
+    capability, inside a job object, working on the jail drive (read-only copies of the JDK, the
+    launcher and the Minecraft libraries, plus a folder of its own that only its container may
+    open), with a named-pipe relay as its only way to the game server. Every other connection is
+    dropped by the operating system (and logged when it goes through Java's proxy settings)."""
+
+    drive = None  # appjail.JailDrive, shared by every client of a run
+    ro_java: Path
+    ro_hmc: Path
+    ro_mc: Path
+    ro_relay: Path
+
+    @classmethod
+    def prepare(cls, java: Path) -> None:
+        import appjail
+        t0 = time.time()
+        cls.drive = appjail.JailDrive()
+        cls.ro_java = cls.drive.sync(java.parent.parent, "jdk") / "bin" / "java.exe"
+        cls.ro_hmc = cls.drive.sync(HMC_JAR, "hmc.jar")
+        cls.ro_mc = cls.drive.sync(CLIENT_RUNTIME / "mc", "mc")
+        cls.ro_relay = cls.drive.sync(CLIENT_DIR / "jail" / "JailRelay.java", "relay/JailRelay.java")
+        # Fabric remaps the vanilla game jar on first launch, and its remapper refuses a target that
+        # Files.isWritable reports unwritable, which is what the JDK reports to an AppContainer
+        # process (its access check reads the ACL without the integrity label, so the file counts as
+        # medium integrity). The remapped vanilla jar from a client that only ever ran the input
+        # driver is copied in instead; nothing else in .fabric needs that check.
+        seed = CLIENT_RUNTIME / "game-wander_0"
+        mods = sorted(p.name for p in (seed / "mods").glob("*.jar")) if (seed / "mods").exists() else []
+        remapped = seed / ".fabric" / "remappedJars"
+        if mods and all(m.startswith("augur-driver") for m in mods) and remapped.exists():
+            cls.ro_remapped = cls.drive.sync(remapped, "fabric/remappedJars")
+        else:
+            cls.ro_remapped = None
+            rt.log("jail: no vanilla remapped game jar to seed (run one unjailed vanilla client first)")
+        rt.log(f"jail drive {cls.drive.root} ready in {time.time() - t0:.1f}s")
+
+    @classmethod
+    def finish(cls) -> None:
+        if cls.drive is not None:
+            cls.drive.close()
+
+    def __init__(self, name: str, server_port: int):
+        import appjail
+        self.jail_module = appjail
+        self.name = name
+        self.java = self.ro_java
+        self.jail = appjail.Jail(name)
+        self.base = self.drive.client_dir(name)
+        self.gamedir = self.base / "game"
+        self.workdir = self.base / "hmc"
+        self.tmpdir = self.base / "tmp"
+        for d in (self.gamedir, self.workdir, self.tmpdir):
+            d.mkdir(parents=True, exist_ok=True)
+        if self.ro_remapped is not None:
+            shutil.copytree(self.ro_remapped, self.gamedir / ".fabric" / "remappedJars", dirs_exist_ok=True)
+        self.relay = appjail.PipeRelay(self.jail.sid, server_port)
+        self.game_port = rt.free_port(26700 + (sum(map(ord, name)) % 400) * 2)
+        self.proxy_port = rt.free_port(self.game_port + 1)
+        self.relay_proc = None
+
+    def grant(self) -> None:
+        t0 = time.time()
+        self.jail.allow(self.base, "F")
+        rt.log(f"[{self.name}] jail {self.jail.name}: {self.base} granted in {time.time() - t0:.1f}s")
+
+    def env(self) -> dict[str, str]:
+        # System and profile variables only: tokens and credentials in the harness's environment
+        # must not be readable inside the jail.
+        return self.jail_module.minimal_env(self.tmpdir)
+
+    def start_relay(self) -> None:
+        self.relay_proc = self.jail.spawn(
+            [str(self.java), "-XX:-UsePerfData", "-Xmx48m", f"-Djava.io.tmpdir={self.tmpdir}",
+             f"-Duser.home={self.tmpdir}", str(self.ro_relay), self.relay.base, str(self.game_port),
+             str(self.proxy_port), str(self.gamedir / "jail-net.jsonl")],
+            cwd=self.tmpdir, env=self.env(), memory_mb=256, max_processes=2)
+        ready = threading.Event()
+
+        def pump() -> None:
+            for line in self.relay_proc.stdout:
+                if "ready" in line:
+                    ready.set()
+                if "stopped" in line or "Exception" in line:
+                    rt.log(f"[{self.name}] {line.rstrip()}")
+
+        threading.Thread(target=pump, daemon=True).start()
+        if not ready.wait(60):
+            rt.log(f"[{self.name}] jail relay did not start")
+
+    def close(self) -> None:
+        if self.relay_proc is not None:
+            self.relay_proc.close()
+        self.relay.close()
+        self.jail.release()
+
+
 class Client:
     def __init__(self, name: str, java: Path, driver: Path, port: int, props: dict[str, str],
-                 extra_mods: list[Path], memory: str = "1200M", extra_jvm: list[str] | tuple = ()):
+                 extra_mods: list[Path], memory: str = "1200M", extra_jvm: list[str] | tuple = (),
+                 jail: JailSetup | None = None):
         self.name = name
-        self.gamedir = CLIENT_RUNTIME / f"game-{name}"
-        self.workdir = CLIENT_RUNTIME / f"hmc-{name}"
-        write_hmc_config(java, self.workdir)
+        self.jail = jail
+        hmc_jar = HMC_JAR
+        if jail is not None:
+            # Everything the jailed launcher and game touch lives on the jail drive.
+            java = jail.java
+            hmc_jar = jail.ro_hmc
+            self.gamedir = jail.gamedir
+            self.workdir = jail.workdir
+            write_hmc_config(java, self.workdir, jail.ro_mc)
+        else:
+            self.gamedir = CLIENT_RUNTIME / f"game-{name}"
+            self.workdir = CLIENT_RUNTIME / f"hmc-{name}"
+            write_hmc_config(java, self.workdir)
         # The game splits JVM arguments on spaces, so file arguments are relative to the game dir
         # (the game's working directory) and copied there.
         self.gamedir.mkdir(parents=True, exist_ok=True)
@@ -143,17 +251,40 @@ class Client:
             shutil.copy2(m, mods / m.name)
         (self.gamedir / "options.txt").write_text(
             "".join(f"{k}:{v}\n" for k, v in OPTIONS.items()), encoding="utf-8")
+        self.tmpdir = jail.tmpdir if jail is not None else CLIENT_RUNTIME / f"tmp-{name}"
+        self.tmpdir.mkdir(parents=True, exist_ok=True)
+        (self.gamedir / "jail-net.jsonl").unlink(missing_ok=True)
+        jail_jvm: list[str] = []
+        launcher_jvm: list[str] = []
+        game_port = port
+        if jail is not None:
+            # Inside the jail: the game reaches the server through the relay's loopback port, its
+            # Java networking goes to the relay's refusing proxy, home and temp are its own (paths
+            # relative to the game directory, since the game splits JVM arguments on spaces).
+            game_port = jail.game_port
+            jail_jvm = ["-XX:-UsePerfData", "-Duser.home=.", f"-Djava.io.tmpdir={self.tmpdir.as_posix()}",
+                        "-Dhttp.proxyHost=127.0.0.1", f"-Dhttp.proxyPort={jail.proxy_port}",
+                        "-Dhttps.proxyHost=127.0.0.1", f"-Dhttps.proxyPort={jail.proxy_port}",
+                        "-DsocksProxyHost=127.0.0.1", f"-DsocksProxyPort={jail.proxy_port}",
+                        "-Djava.net.useSystemProxies=false"]
+            launcher_jvm = ["-XX:-UsePerfData", f"-Duser.home={self.workdir}", f"-Djava.io.tmpdir={self.tmpdir}"]
+            jail.grant()
         # JVM arguments are split on spaces: encode spaces in values (the driver decodes "~").
-        jvm = " ".join([f"-Xmx{memory}", "-Djava.awt.headless=true"] + list(extra_jvm) +
+        jvm = " ".join([f"-Xmx{memory}", "-Djava.awt.headless=true"] + list(extra_jvm) + jail_jvm +
                        [f"-D{k}={str(v).replace(' ', '~')}" for k, v in props.items()])
-        self.cmd = [str(java), f"-Dhmc.offline.username={name}", f"-Dhmc.gamedir={self.gamedir.as_posix()}",
-                    "-jar", str(HMC_JAR), "--command",
-                    f'launch {VERSION} -lwjgl --jvm "{jvm}" --game-args "--quickPlayMultiplayer 127.0.0.1:{port}"']
+        self.cmd = [str(java)] + launcher_jvm + [f"-Dhmc.offline.username={name}", f"-Dhmc.gamedir={self.gamedir.as_posix()}",
+                    "-jar", str(hmc_jar), "--command",
+                    f'launch {VERSION} -lwjgl --jvm "{jvm}" --game-args "--quickPlayMultiplayer 127.0.0.1:{game_port}"']
 
     def start(self) -> None:
-        self.proc = subprocess.Popen(self.cmd, cwd=self.workdir, stdout=subprocess.PIPE,
-                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
-                                     encoding="utf-8", errors="replace", bufsize=1)
+        if self.jail is not None:
+            self.jail.start_relay()
+            self.proc = self.jail.jail.spawn(self.cmd, cwd=self.workdir, env=self.jail.env(),
+                                             memory_mb=4096, max_processes=6)
+        else:
+            self.proc = subprocess.Popen(self.cmd, cwd=self.workdir, stdout=subprocess.PIPE,
+                                         stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
+                                         encoding="utf-8", errors="replace", bufsize=1)
         threading.Thread(target=self._pump, daemon=True).start()
 
     def _pump(self) -> None:
@@ -171,8 +302,15 @@ class Client:
         trace = self.gamedir / "augur-trace.log"
         if trace.exists():
             shutil.copy2(trace, OUT_DIR / f"{self.name}.trace")
+        net = self.gamedir / "jail-net.jsonl"
+        if net.exists():
+            shutil.copy2(net, OUT_DIR / f"{self.name}.jail-net.jsonl")
 
     def stop(self) -> None:
+        if self.jail is not None:
+            if self.proc is not None:
+                self.proc.close()  # ends every process in the client's job
+            return
         if self.proc and self.proc.poll() is None:
             if rt.IS_WINDOWS:
                 subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)],
@@ -242,6 +380,24 @@ def arena_commands(index: int, kind: str) -> list[str]:
             f"fill {x0 - 18} {y - 1} {-2} {x0 + 18} {y - 1} {2} blue_ice",
             f"fill {x0 + 6} {y} {6} {x0 + 14} {y + 1} {14} packed_ice",
             f"fill {x0 - 14} {y - 2} {6} {x0 - 6} {y - 1} {14} water",
+        ]
+    if kind == "riptide":
+        # Riptide (0.10.0): open sky (rain), a pool three deep, a wall and a roofed corner (a ceiling
+        # stops the 1.2-block lift; under a roof there is no rain).
+        cmds += [
+            f"fill {x0 + 4} {y - 3} {-5} {x0 + 12} {y - 1} {5} water",
+            f"fill {x0 - 12} {y} {-12} {x0 - 12} {y + 5} {12} stone",
+            f"fill {x0 - 8} {y + 2} {6} {x0 - 3} {y + 2} {11} stone",
+        ]
+    if kind == "tunnel":
+        # Crawling (0.10.0): a field with a ceiling one block above the floor (only the 0.6-high
+        # swimming pose fits), openings to stand up in, a 1.5-high strip (forced crouch), and slabs.
+        cmds += [
+            f"fill {x0 - 14} {y + 1} {-14} {x0 + 14} {y + 1} {14} stone",
+            f"fill {x0 - 14} {y + 1} {-3} {x0 - 6} {y + 1} {-1} smooth_stone_slab[type=top]",
+            f"fill {x0 + 3} {y + 1} {3} {x0 + 4} {y + 1} {4} air",
+            f"fill {x0 - 9} {y + 1} {7} {x0 - 8} {y + 1} {8} air",
+            f"fill {x0 + 8} {y} {-9} {x0 + 10} {y} {-7} smooth_stone_slab",
         ]
     if kind in ("course", "replay"):
         cmds += [
@@ -363,7 +519,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--accept-eula", action="store_true")
     p.add_argument("--scenario", default="duel,wander,crowd,replay",
-                   help="comma list: duel, wander, crowd, replay, swim, crystal, mace")
+                   help="comma list: duel, wander, crowd, replay, swim, crystal, mace, riptide, crawl")
     p.add_argument("--duration", type=int, default=120, help="seconds every client plays")
     p.add_argument("--replays", type=int, default=4, help="clients replaying recorded players")
     p.add_argument("--seed", type=int, default=1)
@@ -371,6 +527,9 @@ def main() -> int:
     p.add_argument("--third-party", default="", help="json file describing third-party client tests")
     p.add_argument("--memory", default="3G")
     p.add_argument("--sim-trace", action="store_true", help="log every movement packet's prediction to telemetry")
+    p.add_argument("--jail", action="store_true",
+                   help="run every client inside its own AppContainer and job object (files, network, "
+                        "clipboard, processes); the game reaches the server only through a pipe relay")
     p.add_argument("--netjail", action="store_true",
                    help="route every client's Java networking into a local jail that logs and refuses it")
     p.add_argument("--vehicle-trace", action="store_true", help="log every VEHICLE_MOVE the vehicle checks see")
@@ -425,6 +584,8 @@ def main() -> int:
     if args.animals:
         server.command("gamerule doMobSpawning false")
         server.command("kill @e[type=!minecraft:player]")
+    if "riptide" in args.scenario:
+        server.command("weather rain 1000000")
     if "crystal" in args.scenario or args.third_party:
         # Explosions do no damage on peaceful, and crystal auras compute the damage before they
         # act (Meteor's min-damage): crystal PvP needs a real difficulty. No hostile mobs spawn
@@ -477,6 +638,20 @@ def main() -> int:
                           [], {"legit": True, "scenario": "swim" + ("+strider" if i == 1 else "+dolphin" if i == 2 else ""),
                                "arena": arena, "kind": "pool", "extra": extra}))
         arena += 1
+    if "riptide" in scenarios:
+        # Riptide (0.10.0) in rain and water: riptide I and III, charged 11-20 ticks at random looks.
+        for i, level in enumerate((3, 1, 3)):
+            specs.append((f"riptide_{i}", {"augur.driver.mode": "riptide", "augur.driver.seed": str(rng.randrange(1 << 30))},
+                          [], {"legit": True, "scenario": f"riptide{level}", "arena": arena, "kind": "riptide",
+                               "extra": [f"item replace entity {{n}} hotbar.0 with minecraft:trident"
+                                         f"[enchantments={{levels:{{riptide:{level},unbreaking:3}}}}]"]}))
+        arena += 1
+    if "crawl" in scenarios:
+        # Crawling (0.10.0): walking, strafing, jumping and sprint attempts in a one-block gap.
+        for i in range(2):
+            specs.append((f"crawl_{i}", {"augur.driver.mode": "wander", "augur.driver.seed": str(rng.randrange(1 << 30))},
+                          [], {"legit": True, "scenario": "crawl", "arena": arena, "kind": "tunnel"}))
+        arena += 1
     if "replay" in scenarios:
         csvs = sorted(glob.glob(str(REPLAY_DIR / "*.csv")))
         if not csvs:
@@ -523,9 +698,14 @@ def main() -> int:
         (OUT_DIR / "netjail.jsonl").unlink(missing_ok=True)
     clients: list[Client] = []
     meta: dict[str, dict] = {}
+    if args.jail and jail is not None:
+        sys.exit("--jail and --netjail are exclusive: the AppContainer jail has its own refusing proxy")
     for name, props, mods, m in specs:
         jail_args = NetJail.jvm_args(jail.listen(name)) if jail is not None else []
-        c = Client(name, java, driver, port, props, mods, extra_jvm=jail_args)
+        if args.jail and JailSetup.drive is None:
+            JailSetup.prepare(java)
+        setup = JailSetup(name, port) if args.jail else None
+        c = Client(name, java, driver, port, props, mods, extra_jvm=jail_args, jail=setup)
         clickcrystals_config(c.gamedir, cc_modules.get(name, []))
         clients.append(c)
         meta[name] = m
@@ -615,6 +795,10 @@ def main() -> int:
                 for name, m in meta.items():
                     x = m["arena"] * 200 + (0.5 if m.get("stack") else rng.uniform(-3, 3))
                     z = 0.5 if m.get("stack") else rng.uniform(-3, 3)
+                    if m.get("kind") == "tunnel":
+                        # Back into the one-block gap (players walk out at the openings).
+                        server.command(f"tp {name} {m['arena'] * 200 + rng.uniform(-12, 12):.3f} -60 {rng.uniform(-12, 12):.3f}")
+                        continue
                     # (a console "tp name ~ ~ ~" is relative to the console's origin, not the player)
                     cmd = [f"execute as {name} at @s run tp @s ~ ~ ~", f"tp {name} {x:.3f} -60 {z:.3f}",
                            f"tp {name} {x:.3f} -60 {z:.3f} {rng.uniform(-180, 180):.2f} {rng.uniform(-30, 30):.2f}"][kind % 3]
@@ -628,7 +812,10 @@ def main() -> int:
         for c in clients:
             c.stop()
             c.collect()
+            if c.jail is not None:
+                c.jail.close()
         server.stop()
+        JailSetup.finish()
 
     rec = rt.SERVER_DIR / "plugins" / "Augur" / "recordings"
     if args.record and rec.exists():
@@ -644,6 +831,21 @@ def main() -> int:
         print(f"{n:16s} {'legit' if r['legit'] else 'CHEAT'} {r['scenario'][:40]:40s} "
               f"{'ALERT' if r['alerted'] else 'clean'}{first} {r['violations']}")
     print(f"legit clients with an alert: {len(legit_flagged)} of {sum(1 for r in result.values() if r['legit'])}")
+    if args.jail:
+        print("process jail (AppContainer): outbound attempts refused through the proxy, per client:")
+        for c in clients:
+            path = OUT_DIR / f"{c.name}.jail-net.jsonl"
+            lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+            targets: dict[str, int] = {}
+            for line in lines:
+                try:
+                    t = json.loads(line)["target"]
+                except (ValueError, KeyError):
+                    continue
+                targets[t] = targets.get(t, 0) + 1
+            relay = c.jail.relay
+            print(f"  {c.name:16s} relay connections {relay.connections}, up {relay.bytes_up} B, "
+                  f"down {relay.bytes_down} B; refused: {', '.join(f'{t} x{n}' for t, n in sorted(targets.items())) or 'none'}")
     if jail is not None:
         jail.close()
         print("network jail (outbound attempts refused, per client and host):")
