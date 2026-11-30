@@ -7,7 +7,56 @@ counts as caught when one of the profile's expected checks alerts. A legit sessi
 subjects plus every opponent) fails on *any* alert. In 0.3.0 and 0.4.0 that gives 114 cheat
 sessions and 192 legit sessions per run (38 cheat and 13 legit profiles); 0.5.0 adds three water
 profiles (120 and 204), 0.6.0 four more (132 and 216), 0.7.0 five more (141 and 237), 0.8.0 four
-cheat profiles (153 and 249), 0.9.0 seven cheat profiles and one legit (174 and 276).
+cheat profiles (153 and 249), 0.9.0 seven cheat profiles and one legit (174 and 276), 0.10.0 one cheat profile (177 and 279).
+
+## 0.10.0 (2026-11-29)
+
+### Bot harness
+
+77 gated profiles (one new: `instacart`), so 177 cheat sessions and 279 legit sessions per run.
+Default configuration, phases in two batches.
+
+| seed | cheat sessions caught | within 30 s | time to flag | legit sessions with an alert | legit sessions with a refused packet |
+|---|---|---|---|---|---|
+| 1337 | **176/177** | 174/177 | mean 7.0 s, max 40.6 s | **0/279** (57 sub-threshold violations) | **0/279** |
+| 9001 | **177/177** | 174/177 | mean 7.2 s, max 44.7 s | 1/279 (60 sub-threshold violations) | **0/279** |
+
+The legit alert on seed 9001 is an opponent at 120 ms: a pre-1.21 step-up followed by a 0.5-block
+rise and a few unexplained ticks, the bot-side world desync class of earlier rounds (nothing in it
+involves riptide, crawling or the decoy probe). The one cheat session not caught on seed 1337 is `aimassist` at 200 ms (AutoClicker needs 400 clicks
+of stationary tempo; its other two sessions took 37.1 and 40.6 s, as in 0.9.0). `instacart` was
+caught in all three phases (Place/Exact 4.9-6.2 s, ActionOrder/Tick and Place/Multi 7.0-13.3 s).
+
+**Probe/Decoy and the timer checks.** The first two full runs had Probe/Decoy on for every player
+(`mode: always`): 41 and then 102 of 279 legit sessions alerted, every one on Timer/Clock or
+Timer/Balance, in bursts where nearly every bot of a phase flagged in the same minute (1,108 Timer/Clock
+alerts in one minute of the second run). The first run's decoy rounds sent a ping of their own in the
+middle of a tick, which Timer/Clock does not expect; the second run used the next per-tick ping
+instead and was worse. An A/B of the 50 ms phase with only the decoy probe switched off had 0 of 93.
+The real vanilla clients (835 decoy rounds) had no Timer violation, the bots' alerts were synchronised
+across all of them, and all bots run in one Node process: the evidence points at that process
+stalling and catching up, but the mechanism was not found. Probe/Decoy therefore runs on suspects by
+default (the third run above). In a probe session (`killaura_nearest` against three legit profiles,
+240 s per phase), the aura bot was caught by Reach/A and Aim/Sensitivity within 9 s, and Probe/Decoy
+confirmed it at 91.8 s at 50 ms but not within 240 s at 200 ms, where its real opponent was often
+the nearer target; the legit sessions were clean (0 of 14).
+
+### Real clients
+
+Real vanilla clients, 1.21.1, headless, the driver's model input (details in
+[research/real-clients.md](research/real-clients.md#round-10-riptide-crawling-the-decoy-probe-and-the-jail)):
+
+| run | clients | legit alerts |
+|---|---|---|
+| duel + riptide (rain, pool; riptide I and III), jailed, 240 s | 5 | 1 (Place/Rotation: eye 0.4 missing, fixed) |
+| crawl + crowd, 180 s | 6 | 0 |
+| mace + crystal + wander, 180 s | 6 | 0 |
+| swim + 2 replays, 180 s | 6 | 0 |
+| duel + riptide, jailed, 300 s, after the eye fix | 5 | 1 (Simulation: spin window, fixed) |
+| duel + riptide, jailed, 300 s, final | 5 | **0** |
+
+Probe/Decoy ran for every client in these runs: 835 rounds, 138 with a response, 64 matching the
+decoy's side (46%; the null is 50%), highest log-wealth 1.16 against the alert at 13.8.
 
 ## 0.9.0 (2026-11-29)
 

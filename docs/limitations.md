@@ -107,13 +107,37 @@
   rules as a legitimate alternative (older clients via ViaVersion use them, and so does
   prismarine), so collision-order differences never flag.
 - **Not modelled by the engine** (those ticks are exempted and re-anchored, not flagged): powder
-  snow, scaffolding, bubble columns, riptide (a trident-fly technique for 2b2t's Grim was posted on
-  UnknownCheats in November 2026; riptide is the next movement item), vehicles (ridden mobs get
+  snow, scaffolding, bubble columns, vehicles (ridden mobs get
   the Vehicle/Speed and Vehicle/Fly bounds since 0.7.0, boats the separate gravity check),
-  creative flight, entity scale ≠ 1, crawling through one-block gaps on land, trapdoor ladders,
+  creative flight, entity scale ≠ 1, boxes that start inside blocks (`embedded`: the client has not
+  loaded those blocks yet after a join or teleport), collisions with entities (boats, shulkers: a
+  plugin that forces the crawl pose with shulker boxes instead of a barrier block), trapdoor ladders,
   context-dependent block shapes, and the 0.05/tick push from overlapping mobs (players' pushes
   are modelled exactly since 0.3.0; in a crowd of two or more the summed push is bounded rather
   than exact, which leaves a cheat standing in a crowd some slack away from it).
+- **Riptide** is simulated since 0.10.0 (exempt before). The boost is only a hypothesis in the tick
+  of a riptide release; the server decides "touching water or rain" from this tick's or the last
+  tick's start box and from rain at the feet or head cell during the last round trip plus 300 ms
+  (lenient around the start and end of rain), and accepts a release after 10 movement packets or
+  450 ms of use. The client-side spin-attack hit (x-0.2, after the attack's own sprint-hit slowdown)
+  is an alternative start for the next tick. Validated on real clients in rain and water with
+  riptide I and III; riptide with elytras was not tested.
+- **Crawling** is simulated since 0.10.0. A crawl forced by shulker boxes (an entity) instead of a
+  block is not, since entity collisions are not modelled.
+- **The decoy probe shows a fake player or fireball** behind a player for one round trip plus about
+  100 ms, to that player only: every 1-2 seconds for players another aim or combat-automation check
+  alerted on (the default `mode: suspects`), every 3-7 seconds for everyone in `mode: always`.
+  **Open item:** in `mode: always` the bot harness's Mineflayer bots (all in one Node process) got
+  server-wide bursts of Timer/Clock and Timer/Balance alerts (41-102 of 279 legit sessions per run,
+  0 of 93 with the probe off). Removing the probe's own ping did not change it. 23 real vanilla
+  clients played with it on and showed nothing, so it is probably the bot process, but the
+  mechanism was not found; until it is, the probe only runs on suspects. In first person it is behind the camera; in third
+  person, on minimaps with entity radar and to ESP mods it can be seen briefly. Its assumption: no
+  legitimate client turns toward an entity behind its camera within ~100 ms of first being able
+  to draw it (mods that turn the camera to new players by themselves are automation in this
+  sense). Kill auras limited to a field of view in front of the player, and auras with an anti-bot
+  filter that recognises the decoy, are not separated by it. Turn it off with
+  `probe-decoy.enabled`, or limit it to aim suspects with `mode: suspects`.
 - **Fluids** are simulated since 0.5.0 for 1.21 clients; older clients behind ViaVersion have
   other water physics (no swimming before 1.13, other contact boxes) and stay exempt there. The
   model was validated against real vanilla clients (still and flowing water, waterfalls,

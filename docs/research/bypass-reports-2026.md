@@ -80,3 +80,24 @@ separated. Details: [real-clients.md](real-clients.md).
 | [Grim #3035](https://github.com/GrimAnticheat/Grim/issues/3035) (2026-11-23) | Rise client scaffold | Closed-source client; not run. |
 | [UnknownCheats 784661](https://www.unknowncheats.me/forum/minecraft/784661-trident-fly-2b2t-grim-ac.html) "Trident Fly for 2b2t grim ac" (2026-11-28, source of a "Storm client" module, read as text) | Rocketless elytra flight with a Riptide trident anywhere: it sends placements of a block and water under the player that the anticheat records as client predictions but the server rejects ("fake block and water only the anticheat sees"), holds ping answers back (`PongHold`, up to 1 s) so the anticheat keeps them, and starts a spyglass or shield use before swapping the trident in, because newer Grim only accepts a riptide after a use | Not run (it needs a 1.21.2+ client). By its mechanism it should not work: Augur exempts riptide only when the *server* reports the spin attack, which needs real water or rain on the server, and it predicts only block items, never water; an ungranted push is unexplained movement for Simulation/Offset, and a held ping answer counts toward Disabler/Transaction. Riptide itself stays exempt (open since round 7). Unverified. |
 | [LiquidBounce #9113](https://github.com/CCBlueX/LiquidBounce/issues/9113) (2026-08..11) | A bypass of the "MaceGuard" anti-macekill plugin | MaceKill's fake fall is an unexplained move; since 0.9.0 the move guard refuses the hit that follows ([mace-pvp.md](mace-pvp.md)). |
+
+## Reports up to 2026-11-29 (round 10)
+
+| report | what it claims | Augur |
+|---|---|---|
+| [Grim #2843](https://github.com/GrimAnticheat/Grim/issues/2843) (2026-08, open) | GSit's `/crawl` puts the player in the swimming pose on dry land (`setSwimming(true)` plus a client-side barrier over the head, or shulker boxes); Grim trusts the pose and grants swimming movement in the open | **Real gap in Augur up to 0.9.0, by code reading** (not reproduced with GSit): every tick in which not even a crouch fits was exempt as `crawl`, so with a barrier carried over the head a cheat could move freely. Fixed in 0.10.0: the forced crawl is simulated (0.6 box, crawl slowdown); only a box that starts inside blocks (a world desync) stays exempt, as `embedded`. Shulker-box crawls (entity collision) are still not modelled. |
+| Grim #3039 (see above) | Cobweb NoSlow by breaking webs | Already covered: the `noweb_break` bot is caught by NoWeb/Stuck in 0.4-7 s in every gate since it was added; the web stays in Augur's view of the client's world until the client's own valid dig finishes. |
+| [Grim #2802](https://github.com/GrimAnticheat/Grim/issues/2802) (open) | Hitbox expanders pass ~5% of hits within the interpolation uncertainty on 1.9-1.21.1 | Same class for Augur (Hitbox/Aim accepts every box the client could have rendered); the tick-proven segments narrow it where the client sends a packet every tick. |
+| [Grim #3038](https://github.com/GrimAnticheat/Grim/issues/3038) | Ely bounce | Vanilla mechanics (see round 9). |
+| UnknownCheats 784661 trident fly (round 9) | Riptide anywhere via fake water | **Riptide is simulated since 0.10.0**: the boost is a hypothesis only in the tick of a riptide release with a riptide trident in the used hand, at least 10 ticks of use, and water at the start box or rain at the feet or head (`Level.isRainingAt`). Movement on top of a boost, and boosts without water or rain, are unexplained. Validated on real clients (218 releases). |
+| [WurstForum 1601](https://wurstforum.net/d/1601-what-does-wurst-do-vs-translation-exploits) (2026-05) | Servers detect mods through the sign/anvil translation-key exploit; Wurst and others defend against it | **Not adopted.** It reads what a player's client has installed through a vanilla data leak that Wurst's developer calls a security hole; clients already defeat it or make its filtering detectable. Augur stays behavioural. |
+
+Clients surveyed this round (read as text only): **Marlow Client** (all-rights-reserved licence,
+Minecraft 26.3 with a 1.21.11 branch, so not runnable here). Its 109 modules map what is popular
+in late 2026: crystal (AutoHitCrystal, AutoPlaceCrystal, Surround), mace (AutoMace, LungeSwap,
+PearlCatch, AutoWindcharge), **cart PvP** (InstaCart, XbowCart, CartRefill), UHC keybinds (lava,
+water, web), HitSelect, STap/WTap, KBDisplacement, FakeLag, Blink, ShieldDrain, WebStun. The
+same-tick ones (InstaCart's rail-cart-shot, keybind macros) fall under ActionOrder/Tick, Place/Multi
+and HotbarMacro. **Meteor Rejects** (GPL-3.0, has a 1.21 build) was audited for a later run in the
+VM ([jail.md](jail.md)). Leaked or decompiled builds of closed clients (several "Argon" repositories)
+were not used.

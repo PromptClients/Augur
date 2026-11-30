@@ -80,6 +80,33 @@ among the rock: 20 per chunk column of solid rock at ore depth, about one block 
 and proportionally fewer in columns with less hidden rock (a built block of stone in a test arena
 would otherwise be ten times as dense as natural terrain).
 
+**Probe/Decoy (0.10.0).** Probe/Aim needs a fight, but most kill auras pick targets in every
+direction and act the tick a target becomes valid. Every few seconds the server shows one client,
+and only that client, a decoy behind its back: a player (an unlisted tab entry, a fresh random UUID,
+a plausible name, an entity id from the server's own counter) or, in 30% of rounds, a fireball
+flying in (bed wars' AntiFireball hits every incoming fireball). There are two mirror-image spots,
+25-55 degrees to the left or right of the back direction; both are checked first (free of blocks,
+standing on a floor, in plain view from the eye), and only then does a coin pick one, so whether a
+round happens never depends on the coin. The response is read from the spawn until two movement
+packets after the client answers the first per-tick ping sent after it (which proves the decoy was
+processed; the probe sends no ping of its own, because extra mid-tick pings disturbed Timer/Clock): the direction of the first turn of at least 12
+degrees from the yaw at the answer, or an attack on the decoy. The decoy is behind the camera,
+there is no sound, and the window closes ~100 ms after the client could first draw it, so a human's
+turn direction is independent of the coin and matches the decoy's side with probability exactly
+1/2. An attack without such a turn would need a crosshair on an entity behind the camera, which
+vanilla cannot produce. A betting martingale on responding rounds (wealth x 2q or x 2(1-q), q
+estimated from earlier rounds) alerts at 10^6. Attacks on a decoy are cancelled before the server
+and the other checks see them, and the decoy is removed when the window closes. By default only
+players another aim or combat-automation check has alerted on are probed, a round every 1-2 s
+(`mode: always`, everyone every 3-7 s, gave the bot harness Timer bursts that are not explained yet;
+see the limitations).
+
+What it does not catch: auras limited to a field of view in front of the player (ghost clients),
+which never see the decoy; anti-bot filters that recognise it (tab-list absence is covered by the
+unlisted entry; a filter on entity age or on players that never moved would see through it); and
+modules that only act during combat with a chosen target. Its cost: a player or fireball behind the
+player for a round trip plus ~100 ms, visible only in third person, on entity radars and to ESP.
+
 ### 2. Input forensics: what the recovered keys say
 
 The engine does not only accept or reject a tick: it recovers which keys were pressed. Those keys

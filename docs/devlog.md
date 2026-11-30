@@ -3,6 +3,54 @@
 How Augur got built, round by round: what was tried, what broke, and what the numbers said. The
 [changelog](../CHANGELOG.md) lists the changes; this file explains them.
 
+## Round 10: 2026-11-29, a real jail, riptide and crawling, decoys (v0.10.0)
+
+**Goal.** Keep researching bypasses, test more clients "verified and kept in a jail, not just a
+network jail, like a VM", find PvP data for more modes, and go beyond simulation and the existing
+probes: new detections for minigames (bed wars), mace and crystal PvP.
+
+**The jail.** The network jail of round 7 only redirected Java's proxy settings. The new jail runs
+every client as a Windows AppContainer inside a job object, without administrator rights: the
+processes inside could not read the repository, the Desktop or `.ssh`, could not reach the internet,
+DNS, the host's own server port, other processes, the registry or the clipboard. The game reaches the
+server only through a relay over two named pipes that only its container may open. Getting a real
+game to run inside took three fixes: Java's `toRealPath` lists every parent folder and an
+AppContainer may not list `C:\` (so the jail has its own `subst` drive), the JDK's `Files.isWritable`
+lies to low-integrity processes (Fabric's remapper believed it), and an environment block without the
+profile variables makes `CreateProcess` fail. It also exposed that the jailed process inherited the
+harness's whole environment; it now gets system variables only. Two vanilla clients played jailed,
+and the jail log shows what an offline vanilla client tries to reach by itself (Mojang's session and
+services hosts). The user wants a virtual machine before any cheat client runs, so a Windows Sandbox
+runner (Hyper-V, networking off) is ready for when that feature is enabled, and Meteor Rejects was
+only audited this round.
+
+**Two exemptions turned out to be holes.** Riptide had been fully exempt since round 5, and every tick
+in which not even a crouch fits was exempt as "crawl". A Grim issue about GSit's `/crawl` (a
+client-side barrier carried over the player's head) showed what the second one means: a crawl that a
+plugin forces in open air made every tick of movement exempt. Both are now simulated from the
+decompiled client. Riptide is a hypothesis in the tick of a release (vanilla's own enchantment strength
+and rain test, the 1.2-block lift on the ground with collision); crawling is the 0.6 box with the
+sneak slowdown. On real clients the boost was exact from the first run; the misses were a spin attack
+hitting another player (the attack's sprint-hit slowdown comes before the bounce) and teleports into
+chunks the client had not loaded yet, now exempt as `embedded`.
+
+**Decoys.** Probe/Aim needs a fight; most kill auras target in every direction. Probe/Decoy shows one
+client a player standing behind it (or a fireball flying in, for bed wars' AntiFireball), at one of
+two mirror spots a coin picks after both were checked, and reads the direction of the first turn in
+the ~100 ms after the client could first draw it. A human cannot see it, so the direction matches
+the coin half of the time whatever the player does; an aura matches every time. The legit test
+driver turned out to be an aura in this sense: it switched to any nearer player at once. It now
+notices players only after they have been in view for 300 ms, as a person does.
+
+**What the gate said.** Run for every player, the decoy probe gave the bot harness bursts of Timer
+alerts: 41 legit sessions in the first full run, 102 in the second (after the probe's own ping was
+removed, which was the first suspect), 0 of 93 in an A/B with the probe off. All bots flagged in the
+same minute, the signature of the one Node process that runs them stalling and catching up. Real
+vanilla clients had shown nothing in 835 rounds. The cause was not found, so the probe now runs on
+suspects only, as the other probes do.
+
+**Numbers.** Seed 1337: 176/177 cheat sessions caught, 0/279 legit flagged; seed 9001: 177/177, 1/279 (a bot desync). Real vanilla clients: no legit alert in the final runs, two new false-positive classes found and fixed (clicks from a 0.6-high pose, the spin-pose window). No cheat client ran: the virtual-machine layer waits for the user.
+
 ## Round 9: 2026-11-29, mace PvP automation and mitigation (v0.9.0)
 
 **Goal.** Keep expanding and optimizing: research anticheats, bypasses and clients with the research

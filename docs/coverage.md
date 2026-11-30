@@ -103,3 +103,13 @@ means the Guard layer stops the effect of the packets as well as the checks flag
 | Movement | NoWeb by breaking webs | NoWeb/Stuck | H (`noweb_break` 1-7 s) |
 | Combat | ThunderHack Aura (Grim rotations), Criticals Grim | Simulation/Offset, Reach/A, Hitbox/Aim, Aim/Snap, Backtrack/Stale, Timer | T (1.4 s, 3.9 s) |
 | Movement | ThunderHack Velocity GrimNew, Speed GrimEntity2 | Simulation/Offset, Dig/Sequence | T (2.9 s, 13.6 s) |
+
+**Round 10 additions** (0.10.0):
+
+| category | module | how Augur sees it | status |
+|---|---|---|---|
+| Combat | KillAura with 360-degree targeting (also packet-only auras that attack without turning) | Reach/A, Aim/Sensitivity, Aim/Smooth; Probe/Decoy (a player shown behind the client at a coin-chosen mirror spot) confirms suspects | H (`killaura_nearest`: Reach/A 0.3-1.4 s, Aim/Sensitivity 8.2 s; Probe/Decoy 91.8 s at 50 ms, not within 240 s at 200 ms, in the default suspects mode; 124-157 s with every player probed) |
+| Combat (bed wars) | AntiFireball (hits every incoming fireball) | Probe/Decoy (fireball decoys, 30% of rounds) | U |
+| Movement | Trident fly (riptide boosts without water or rain, speed on top of a boost) | Simulation/Offset (riptide simulated since 0.10.0, exempt before) | U; vanilla riptide on real clients explained (0 legit alerts in the final run) |
+| Movement | Movement cheats in a plugin-forced crawl (GSit `/crawl`, Grim #2843) | Simulation/Offset (crawling simulated since 0.10.0, exempt before) | U |
+| Combat (cart PvP) | InstaCart (rail, cart and shot in one tick) | ActionOrder/Tick (use, slot, use), Place/Multi, Place/Exact (the macro builds its clicks from the block) | H (`instacart`: Place/Exact 4.9-6.2 s, ActionOrder/Tick and Place/Multi 7.0-13.3 s) |

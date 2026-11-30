@@ -81,6 +81,8 @@ longer duration (`--profiles legit,aimlock,aimassist_strong,movefix,legit_miner,
 | `pearlcatch` | pearl (a snowball: no teleport), swap, wind charge, swap back, one tick | ActionOrder/Tick, HotbarMacro/Interact |
 | `windcharge_macro` | swap to the wind charge, use it with a silent pitch of 90, swap back, one tick | UseRotation/Mismatch, ActionOrder/Tick, HotbarMacro/Interact |
 | `elytraswap` | swap to the elytra, right-click (equip swap), swap back near the target, one tick | ActionOrder/Tick, HotbarMacro/Interact |
+| `instacart` *(0.10.0)* | cart PvP InstaCart: a rail on the ground in front, the cart key, a minecart on that rail, back to the weapon, one tick | ActionOrder/Tick, Place/Multi |
+| `killaura_nearest` *(0.10.0, probe session)* | kill aura that targets the nearest player in reach (a decoy behind it included), rotation and attack on cooldown | Probe/Decoy (Aim/Sensitivity first) |
 
 The mace loadout (`items: 'mace'`, see `bots/lib/mace.js`): sword, axe, a Wind Burst mace, wind
 charges, snowballs, an elytra, an iron chestplate worn. Explosion packets keep their blocks for the
@@ -238,6 +240,30 @@ Third-party specs with `"arena": "mace"` get the same loadout and a legit mace o
 connection attempt, per client, to `results/real-clients/netjail.jsonl`. The game's own netty
 connection to the localhost server is unaffected. It is a logging barrier, not a sandbox: code with
 its own sockets would bypass it, which is why third-party clients are also source-audited.
+`--jail` (0.10.0) replaces it: every client (the launcher and the game) runs inside its own
+Windows AppContainer and job object, on a jail drive (`C:\AugurJail` mapped with `subst`, read-only
+copies of the JDK, the launcher and the libraries, a fresh folder per client and run), with no
+network capability; a relay inside the container (`client/jail/JailRelay.java`) carries the game's
+connection over two named pipes only that container may open, and logs and refuses what the
+client's Java proxy settings send it (`results/real-clients/<name>.jail-net.jsonl`). What it was
+verified to block, and the problems found getting a real game to run inside, are in
+[research/jail.md](research/jail.md). `client/sandbox/run_in_sandbox.py` runs the whole real-client
+harness inside Windows Sandbox (a disposable Hyper-V VM, networking off, results in one mapped
+folder), once an administrator has enabled that feature; cheat clients are only to be built and
+run there.
+
+Riptide and crawling (0.10.0): `--scenario riptide` turns rain on and gives three clients a riptide
+trident (levels III, I, III) in a field with a pool three deep, a wall and a roofed corner; the
+driver's `riptide` mode wanders, turns to a random look (mostly back toward the arena centre),
+holds use for 11-20 ticks and lets go, sometimes chaining a second boost in the air.
+`--scenario crawl` teleports two clients into a field with a ceiling one block above the floor
+(openings to stand up in, a 1.5-high strip, slabs) every 20 s and lets them wander.
+
+The driver's `fight` target (0.10.0) is the nearest player it has *seen*: a player becomes a target
+after six ticks inside a 70-degree cone of the camera, as a person notices someone, and with no
+target the driver looks around. Before, it switched at once to any nearer player, which is what a
+kill aura does and what Probe/Decoy tests.
+
 Clients start every run with their modules off (Wurst's `enabled-hacks.json` and Meteor's settings
 are removed first), so a chat toggle switches a module on.
 

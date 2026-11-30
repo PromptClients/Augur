@@ -10,7 +10,19 @@ reproducible test harness: one command starts a Paper server, makes scripted leg
 mine and glide under simulated latency, and scores detection rate, time to flag and false
 positives.
 
-> **Latest: v0.9.0, mace PvP automation and mitigation.** About a dozen open-source mace mods
+> **Latest: v0.10.0, riptide and crawling simulated, decoys, and a real client jail.** Two
+> exemptions turned out to be holes: riptide (trident fly hid any movement in it) and crawling (a
+> plugin that forces the crawl pose, like GSit's `/crawl`, made every tick exempt). Both are now
+> simulated from the decompiled client and validated on real vanilla clients (218 riptide releases
+> in rain and water). New: **Probe/Decoy**, which shows one client a player (or, for bed wars'
+> AntiFireball, a fireball) behind its back at a coin-chosen spot and bets on which way it turns,
+> with the same proven false-positive bound as the other probes; the client jail, which runs every
+> third-party client in a Windows AppContainer with a pipe relay as its only connection, and a
+> Windows Sandbox (Hyper-V) runner for cheat clients. 176/177 cheat sessions caught on seed 1337 with
+> 0/279 legit sessions flagged; the final real-client runs had no legit alert.
+> [Jail](docs/research/jail.md) · [Changelog](CHANGELOG.md) · [devlog](docs/devlog.md)
+>
+> v0.9.0, mace PvP automation and mitigation. About a dozen open-source mace mods
 > (BetterMaceSwap, duelkit, stun-slam mods), Meteor, Wurst and LiquidBounce were read for how auto
 > stun slam, breach swap, pearl catch, wind-charge and elytra macros and fake-fall "MaceKill" work.
 > New: **ActionOrder/Tick**, the order of a vanilla client tick as a check (hotbar keys are applied
@@ -48,8 +60,10 @@ fails on *any* alert.
 
 | version | seed | cheat sessions caught | within 30 s | legit sessions flagged |
 |---|---|---|---|---|
-| **0.9.0** | 1337 | **174/174** | 170/174 (mean 7.4 s, max 49.4 s) | **0/276** alerts |
-| **0.9.0** | 9001 | **174/174** | 171/174 (mean 7.0 s, max 40.8 s) | 3/276 alerts |
+| **0.10.0** | 1337 | **176/177** | 174/177 (mean 7.0 s, max 40.6 s) | **0/279** alerts |
+| **0.10.0** | 9001 | **177/177** | 174/177 (mean 7.2 s, max 44.7 s) | 1/279 alerts |
+| 0.9.0 | 1337 | 174/174 | 170/174 (mean 7.4 s, max 49.4 s) | 0/276 alerts |
+| 0.9.0 | 9001 | 174/174 | 171/174 (mean 7.0 s, max 40.8 s) | 3/276 alerts |
 | 0.9.0 confirmation | 9001 | 33/33 | 33/33 | 0/63 (no alert, no refused packet) |
 | 0.8.0 | 1337 / 9001 | 153/153 · 153/153 | 150/153 · 150/153 | 0/249 · 2/249 |
 | 0.7.0 | 1337 / 9001 | 141/141 · 140/141 | 138/141 · 137/141 | 0/237 · 0/237 |
@@ -193,7 +207,7 @@ A full run takes about 35 minutes (3 phases × 51 profiles × 2 bots). `--accept
 [docs/harness.md](docs/harness.md).
 
 To build only the plugin: `cd anticheat && ./gradlew test shadowJar`, which produces
-`build/libs/Augur-0.9.0.jar`. Put it in a Paper 1.21.1 server's `plugins/` folder; PacketEvents is
+`build/libs/Augur-0.10.0.jar`. Put it in a Paper 1.21.1 server's `plugins/` folder; PacketEvents is
 shaded in, so nothing else is needed. Configuration is in `plugins/Augur/config.yml`. Alerts go to the
 console, to staff with `augur.alerts`, and to `alerts.jsonl`. Punishments are off by default.
 

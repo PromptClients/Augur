@@ -4,6 +4,54 @@ All notable changes to Augur. Format: [Keep a Changelog](https://keepachangelog.
 Each release lists the harness results it was validated with. The full scorecards are in
 [docs/results.md](docs/results.md), and the story of each round is in [docs/devlog.md](docs/devlog.md).
 
+## [0.10.0] - 2026-11-29: riptide and crawling simulated, Probe/Decoy, the client jail
+
+Validated: bot harness (two batches) **176/177 cheat sessions caught on seed 1337 and 177/177 on seed 9001**, 174 within 30 s on both (the miss and the slow ones are `aimassist`, by design); legit sessions with an alert **0/279** and 1/279 (a bot-side world desync), no legit packet refused. `instacart` caught in every phase. Real vanilla clients: duels, riptide in rain and water (jailed), crawling, crowds, crystal and mace PvP, wandering, swimming and replays; the two false-positive classes they found (eye height 0.4, the spin-pose window) are fixed and the final runs had no legit alert. Probe/Decoy confirmed the `killaura_nearest` bot at 91.8 s at 50 ms in its default suspects mode. See docs/results.md and docs/research/jail.md.
+
+### Added
+- **Probe/Decoy**: a randomized experiment on kill auras and AntiFireball. Every few seconds the
+  server shows one client, and only that client, a player (an unlisted tab entry with a plausible
+  name and an id from the server's own entity counter) or a fireball flying in, behind its back
+  at one of two mirror-image spots. Both spots are checked first (free of blocks, in plain view
+  from the eye) and a cryptographic coin picks one. The response is the direction of the first
+  turn of 12 degrees or more from the spawn until two movement packets after the client answers the
+  first per-tick ping sent after it, or an attack on the decoy (cancelled before the server or the other checks see
+  it). A human cannot see the decoy and cannot react within that window, so the response's direction
+  matches the coin with probability exactly 1/2 whatever the player does; a betting martingale
+  (alpha 1e-6, Ville) alerts on clients that keep matching. Catches 360-degree auras out of combat,
+  packet-only auras that attack without turning, smoothed auras and AntiFireball modules; auras
+  limited to a field of view in front never see the decoy. On by default in `mode: suspects`
+  (players an aim or combat-automation check alerted on, a round every 1-2 s), like Probe/Aim and
+  Probe/Totem: run for every player (`mode: always`, a round every 3-7 s), it gave the harness's
+  Mineflayer bots server-wide Timer bursts whose cause is not understood yet (real vanilla clients
+  showed none). The probe sends no ping of its own: the first per-tick ping after the spawn proves the
+  client processed it (an extra mid-tick ping disturbed Timer/Clock).
+- Harness: `real_clients.py --jail` runs every client inside its own Windows AppContainer and job
+  object, on a jail drive, with a named-pipe relay as its only connection (see
+  docs/research/jail.md); `client/sandbox/run_in_sandbox.py` runs the real-client harness inside
+  Windows Sandbox (a disposable Hyper-V VM, networking off) once that feature is enabled;
+  `riptide` and `crawl` scenarios; driver `riptide` mode, perception delay before a player becomes a
+  target, looking around without one; bot profile `killaura_nearest` (an aura that targets the
+  nearest player, as real ones do).
+
+### Changed
+- **Riptide is simulated** instead of exempt. `TridentItem.releaseUsing` runs in the client's
+  `handleKeybinds`: the boost (the look vector scaled to the trident's spin-attack strength, from
+  vanilla's own `EnchantmentHelper`) is a hypothesis only in the tick of a riptide release after at
+  least 10 ticks of use, touching water or rained on (vanilla's `Level.isRainingAt` at the feet or
+  head cell), followed on the ground by vanilla's 1.2-block lift with full collision. The 0.6-high
+  spin-attack pose is possible while the server's riptide flag (the player's own living-entity
+  flags) may be applied on the client, and a spin attack that hits an entity (with or without the
+  sprint-hit slowdown, then x-0.2) is an alternative start for the next tick. Trident fly no longer
+  hides other movement.
+- **Place/Rotation, Place/Face, Place/Reach and Dig/Geometry try the 0.4 eye height** when a 0.6-high
+  pose (swimming, crawling, the riptide spin, fall flying) was possible in the last three ticks.
+  Underwater and spin-pose clicks false-flagged on real clients.
+- **Crawling is simulated** instead of exempt: where not even a crouch fits, the swimming pose is
+  forced (0.6 box, crawl slowdown). A plugin forcing the pose with a client-side barrier over the
+  head (GSit's `/crawl`, Grim #2843) made every such tick exempt up to 0.9.0. A box that starts
+  inside blocks (a world desync after a join or teleport) is still exempt, as `embedded`.
+
 ## [0.9.0] - 2026-11-29: mace PvP automation, ActionOrder, the Guard mitigation layer
 
 Validated: bot harness (two batches) **174/174 cheat sessions caught on both seeds**, 170 and 171 within 30 s (the rest `aimassist`, by design, and one `tickbase` at 33 s); legit sessions with an alert 0/276 on seed 1337 and 3/276 on seed 9001 (the bot-side desync class at 200 ms); the full runs' five legit sessions with a refused packet came from a first move-guard threshold of 0.02, raised to 1.0, and the confirmation run with the final build had 33/33 caught, 0/63 legit flagged, 0 legit refusals. Real clients: **0 of 22 legit vanilla clients alerted**, none with an ActionOrder violation or a refused packet (mace PvP, crystal PvP, duels, crowds, replays); Wurst MaceDMG and Meteor Criticals' smash option caught with their smashes refused; ThunderHack AutoCrystal caught, ActionOrder/Tick on its break-and-place ticks. See docs/results.md and docs/research/mace-pvp.md.

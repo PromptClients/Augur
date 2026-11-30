@@ -420,6 +420,54 @@ or a refused packet:
 The network jail again refused ThunderHack's calls to its telemetry API (`api.thunderhack.net`) and
 to GitHub.
 
+## Round 10: riptide, crawling, the decoy probe and the jail
+
+**Riptide on vanilla clients.** `--scenario riptide` (rain, a pool three deep, riptide I and III,
+the driver's `riptide` mode charging 11-20 ticks at random looks). The first run (180 s, 218
+releases in water and in rain, on the ground and in the air) explained every boost to the
+engine's precision from the first tick it was simulated. What it found:
+
+- a spin attack that touches another player bounces the attacker (x-0.2 of its velocity) at the end
+  of the tick, after `Player.attack`, so a sprinting attacker is first slowed to 0.6x horizontally
+  (the client's STOP_SPRINTING in that tick shows it); a walking one is not, and the engine now tries
+  both;
+- the 0.6-high spin pose follows the server's riptide flag (living-entity flags, bit 0x04, in the
+  player's own metadata), not the boost: the spin ends early on a hit or a wall, and a fixed window
+  after every boost let a 0.6 box explain a water-edge tick the standing client never had (one legit
+  alert, kind `vertical`);
+- **Place/Rotation and Dig/Geometry only tried the standing and crouching eye heights.** Clicks in a
+  0.6-high pose (swimming, crawling, the spin attack, fall flying: eye 0.4) failed the view-ray test:
+  one legit riptide client alerted with 9 violations, the other two had 8 and 9. The 0.4 eye is now
+  tried when the engine says such a pose was possible in the last three ticks;
+- a teleport into chunks the client had not loaded yet left it falling through blocks Augur had,
+  which the old crawl exemption had hidden; such ticks are now `embedded` (exempt).
+
+**Crawling.** `--scenario crawl` (a field with a one-block ceiling, openings, a 1.5-high strip,
+teleports back into the gap every 20 s): 0 legit alerts; the only offsets were the post-teleport
+transients every scenario with test teleports has.
+
+**The decoy probe on legit clients.** Probe/Decoy ran in `mode: always` (everyone) in every run:
+835 rounds on 23 legit real clients (478 player decoys, 357 fireballs). 138 rounds had a response
+and 64 of them matched the decoy's side (46%, the null's 50%); the highest log-wealth any client
+reached was 1.16 against the alert at 13.8. The input driver's own `fight` mode had to change first:
+it switched to any nearer player at once, which is exactly what a kill aura does; it now notices a
+player after 300 ms in view.
+
+**The final round-10 runs** (`--jail` where marked):
+
+| run | clients | legit alerts | notes |
+|---|---|---|---|
+| duel + riptide, jailed, 240 s | 5 | 1 (Place/Rotation, fixed) | the eye-height class above |
+| crawl + crowd, 180 s | 6 | 0 | |
+| mace + crystal + wander, 180 s | 6 | 0 | |
+| swim + 2 replays, 180 s | 6 | 0 | |
+| duel + riptide, jailed, 300 s (eye fix) | 5 | 1 (Simulation, fixed) | the spin-window class above |
+| duel + riptide, jailed, 300 s (spin flag) | 5 | **0** | |
+
+**The jail.** Every run marked jailed had all its clients in AppContainers on the jail drive, with the
+pipe relay as their only connection ([jail.md](jail.md)). No cheat client ran this round: the user
+wants the virtual-machine layer (Windows Sandbox) enabled first.
+
 ## Limits
 
 - The legit real clients are driven by a model (the `fight` and `wander` modes) or by recorded
