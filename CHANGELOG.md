@@ -4,6 +4,72 @@ All notable changes to Augur. Format: [Keep a Changelog](https://keepachangelog.
 Each release lists the harness results it was validated with. The full scorecards are in
 [docs/results.md](docs/results.md), and the story of each round is in [docs/devlog.md](docs/devlog.md).
 
+## [0.11.0] - 2026-11-30: no more exempt plants, scaffolding, powder snow or bubble columns; Probe/Lag
+
+Validated: seed 1337: 186/186 cheat sessions caught (182 within 30 s, mean 7.0 s), 0/294 legit
+sessions alerted, 0/294 with a refused packet; seed 9001: 186/186 (183 within 30 s, mean 6.8 s), 0/294,
+0/294 (the slow sessions are the aim-assist bots, as in every round, and one fastbreak at 30.5 s).
+Real vanilla clients teleported through plants, bamboo, dripstone, scaffolding, bubble columns and
+powder snow: 23,057 movement packets, none over the threshold; in shallow water and on staircases
+14,026, no alert. Meteor in Windows Sandbox: Jesus on powder snow, Collisions, Spider and Speed
+caught in that arena. Ten hours of real survival play in natural terrain replayed through the
+engine (92.4% of ticks exact) and the rotation checks (no alert). See docs/results.md and
+docs/research/exemptions-and-lag.md.
+
+### Added
+
+- **Probe/Lag**: fake lag that holds everything the client sends while an enemy is near (a common
+  client's "Dynamic" mode: 2-5 blocks, 300-600 ms). Every other player round of Probe/Decoy (every
+  round for a "lag suspect", whose ping answer came 250 ms or more late with a player within 6
+  blocks) is a lag round, run only while no real player is within 6.5 blocks: a second coin, drawn
+  after all four candidate spots passed the spot test, puts the decoy near (3.0-3.8 blocks) or far
+  (7-8.5 blocks), and it stays until the client answered ten per-tick pings. The response is the
+  slowest answer's excess round trip over the player's median, from 80 ms; a network cannot know
+  where an unseen entity stands, so an anytime-valid martingale on near minus far has an exact
+  false-positive bound (alpha 1e-6). About 26 near rounds against a 300-600 ms hold.
+- Harness: `--scenario env` for real clients (plants, bamboo, dripstone, scaffolding with a hanging
+  bridge, up and down bubble shafts, a powder snow pit; two clients in leather boots; teleports
+  rotate through the features); bot profiles `legit_meadow`, `speed_meadow`, `fly_meadow` (in the
+  gate), `fakelag` and `legit_kite`; `thirdparty/env-cheats.json` (Meteor Jesus on powder snow,
+  Collisions, FastClimb, Spider and Speed in the env arena, Windows Sandbox only).
+
+### Changed
+
+- **Plants and other blocks with a random render offset are no longer exempt.** Short grass, ferns,
+  flowers, tall grass, bamboo, pointed dripstone and the rest were "dynamic" up to 0.10.0, and the
+  engine skipped every tick within about 0.7 blocks of one: a speed module in a meadow took 32.5 s
+  to flag (it was caught only when it left the plants) instead of 1.0 s. The offset is now computed
+  as vanilla does (checked against the server's shapes when the plugin loads), for collision and
+  for the interaction shapes the ray traces use (short grass keeps its outline in place, flowers move
+  theirs).
+- **Scaffolding, powder snow and bubble columns are simulated** instead of exempt: the collision
+  shape the player's own context gives (scaffolding: feet height and the shift key; powder snow: fall
+  distance and leather boots), powder snow's slowdown, its climb in leather boots and the freezing
+  slowdown, and bubble columns' pushes, cell by cell.
+- The engine keeps up to six alternative end states per box height (was two in all) when several
+  inputs explain a tick with different velocities, near-exact fits only, within a hypothesis budget;
+  also in the grace ticks after a teleport.
+- Held jump during the jump delay (on the ground) is an invisible climb alternative, as in the air.
+- A stuck multiplier (powder snow, cobweb, berry bush) carries over a teleport into the next move.
+- A start box that only overlaps scaffolding or powder snow boxes keeps its pose instead of being
+  exempted as embedded.
+- Simulation keeps full weight (0.5) for upward violations while climbing, also right after another
+  violation: a real Meteor FastClimb cancels the same gravity every tick but stayed below the alert
+  level over six-tick scaffolding climbs with the follow-up cap of 0.25.
+- A pose forced to swimming by a low ceiling is not crouching: holding shift does not slow it (in
+  water nothing does; out of water the crawl does). Real clients wading under a carpet over shallow
+  water were flagged.
+- Harness and data tools: the plugin writes its block table to `block-table.tsv` when
+  `plugins/Augur/dump-block-table` exists (`BlockTableDump`); `human-data/gamecrate_convert.py`,
+  `gamecrate_to_ticks.py` and `GamecrateReplayTest` replay GamingDatasets' survival recordings (every
+  tick's position, keys, chunks and block changes) through the engine and the rotation checks;
+  `--scenario shallow` (a lake one and two blocks deep, staircases).
+
+### Fixed
+
+- A legit player in a meadow could be flagged: knockback that arrived during an exempt tick was
+  dropped before the next simulated one (the exemption is gone).
+
 ## [0.10.0] - 2026-11-30: riptide and crawling simulated, Probe/Decoy, the client jail and the client sandbox
 
 ### Round 11 (2026-11-30, same version)

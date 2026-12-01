@@ -160,6 +160,14 @@ the server's `plugins/Augur/recordings`), for offline replays such as the quanti
 | `criticals_packet` | +0.003 / +0.001 hops with onGround=false while standing | Simulation/Offset, GroundSpoof/NoGround |
 | `clicker_lognormal` (research) | i.i.d. log-normal clicks, σ 0.45, 11–14 CPS | not detected |
 
+| 0.11.0 profile | technique | expected detection |
+|---|---|---|
+| `legit_meadow` | legit, fights in a meadow of short grass, ferns and flowers (plants with a render offset) | none |
+| `speed_meadow` | 8% more horizontal movement among the plants (exempt up to 0.10.0) | Simulation/Offset |
+| `fly_meadow` | hovers at the jump apex among the plants | Simulation/Offset, Fly/AirJump |
+| `fakelag` (probe) | holds everything it sends for 300-600 ms while a player is 2-5 blocks away, 250 ms recoil, flush on attacks (a public client's documented Dynamic fake lag); keeps 6-10 blocks from its opponent | Probe/Lag |
+| `legit_kite` (probe) | the same spacing without the cheat | none |
+
 The earlier profiles are described in `bots/profiles.js`.
 
 ## Real-player replay
@@ -282,6 +290,14 @@ driver's `riptide` mode wanders, turns to a random look (mostly back toward the 
 holds use for 11-20 ticks and lets go, sometimes chaining a second boost in the air.
 `--scenario crawl` teleports two clients into a field with a ceiling one block above the floor
 (openings to stand up in, a 1.5-high strip, slabs) every 20 s and lets them wander.
+
+Environments (0.11.0): `--scenario env` puts four clients (two in leather boots, one of them
+swimming) in an arena with plants everywhere (short grass, ferns, flowers, tall grass), a bamboo
+grove, pointed dripstone, a scaffolding tower with a bridge hanging over air, a down (magma) and an
+up (soul sand) bubble-column shaft in glass and a powder snow pit two deep, and teleports them into
+one feature after another (`--teleport-every 7`). `thirdparty/env-cheats.json` runs Meteor's
+Jesus (powder snow walk), Collisions (solid powder snow), FastClimb, Spider and Speed in the same
+arena (Windows Sandbox only).
 
 The driver's `fight` target (0.10.0) is the nearest player it has *seen*: a player becomes a target
 after six ticks inside a 70-degree cone of the camera, as a person notices someone, and with no

@@ -8,7 +8,59 @@ subjects plus every opponent) fails on *any* alert. In 0.3.0 and 0.4.0 that give
 sessions and 192 legit sessions per run (38 cheat and 13 legit profiles); 0.5.0 adds three water
 profiles (120 and 204), 0.6.0 four more (132 and 216), 0.7.0 five more (141 and 237), 0.8.0 four
 cheat profiles (153 and 249), 0.9.0 seven cheat profiles and one legit (174 and 276), 0.10.0 one cheat profile (177 and 279),
-0.10.0 round 11 one more (180 and 282).
+0.10.0 round 11 one more (180 and 282), 0.11.0 two cheat profiles and one legit among plants (186 and 294).
+
+## 0.11.0 (2026-11-30)
+
+### Bot harness
+
+79 gated profiles (three new, in a meadow of short grass, ferns and flowers: `legit_meadow`,
+`speed_meadow`, `fly_meadow`), so 186 cheat sessions and 294 legit sessions per run. Default
+configuration, phases in two batches.
+
+| seed | cheat sessions caught | within 30 s | time to flag | legit sessions with an alert | legit sessions with a refused packet |
+|---|---|---|---|---|---|
+| 1337 | **186/186** | 182/186 | mean 7.0 s, max 50.8 s | **0/294** (57 sub-threshold violations) | **0/294** |
+| 9001 | **186/186** | 183/186 | mean 6.8 s, max 42.4 s | **0/294** (66 sub-threshold violations) | **0/294** |
+
+The slow sessions are `aimassist` on both seeds (37.3-50.8 s: AutoClicker needs 400 clicks of
+stationary tempo, as in every round) and `fastbreak` at 200 ms on seed 1337 (30.5 s). On the 0.10.0 build the
+meadow speed bot took 32.5 s at 50 ms (it was caught only when it wandered off the plants) and a legit
+bot in the meadow drew an alert; on 0.11.0 the meadow profiles flagged in 0.7-1.6 s.
+
+### Real clients
+
+- Environments (`--scenario env`, four vanilla clients, two in leather boots, teleported through
+  plants, bamboo, dripstone, scaffolding with a hanging bridge, up and down bubble shafts and a
+  powder snow pit every 7 s): the first runs drew alerts, each an engine gap (see the changelog); the
+  last run had 23,057 movement packets, none over the threshold, and no alert.
+- Shallow water and staircases (`--scenario shallow`, three clients wading and sprint-swimming in a
+  lake one and two blocks deep, sprinting up four-block staircases): no alert in 14,026 movement
+  packets after the forced-crawl fix (the run before it had two clients alerted under a carpet over
+  the water).
+- Windows Sandbox, `thirdparty/env-cheats.json` (Meteor 0.5.8 in the env arena): Jesus walking on
+  powder snow without boots 69.6 s, Collisions (solid powder snow) 38.9 s, Spider 26.5 s, Speed 0.3 s;
+  FastClimb reached violation level 2.48 over each short climb without an alert (Simulation now keeps
+  full weight for climbing violations; see below); the vanilla client in the same arena stayed clean.
+  The monitor found nothing new (Meteor contacts meteorclient.com, as before).
+- Windows Sandbox, `thirdparty/env-fastclimb.json` (after the climbing-weight change): one of two
+  FastClimb clients alerted (219 s). Every climbing tick is flagged (0.08-0.17 blocks over the
+  vanilla climb), and the alert needs about five consecutive climbing ticks (1.4 blocks at FastClimb's
+  speed); the driver mostly climbed two or three ticks at a time. The vanilla client stayed clean.
+- Probes on for everyone (`AUGUR_PROBE_ALWAYS=1`, duel, wander and crowd, eight vanilla clients,
+  300 s): 235 Probe/Lag rounds (104 near, 131 far), one far round with a held answer, no Probe/Lag
+  or other alert.
+- Probe/Lag against the harness bot `fakelag` (default configuration, 420 s): 22 lag rounds, near
+  decoys held 9 of 10, far 3 of 12; not enough rounds for an alert (about 26 near rounds are needed
+  against a 300-600 ms hold, as in the unit tests), and the bot's packet bursts stall the Node
+  process all bots share, which other checks flag.
+
+### Real survival recordings
+
+GamingDatasets' ten hours of survival with world state (see [human data](research/human-data.md)):
+665,175 predicted ticks in the players' own worlds, 92.4% exact, 1.38% over the threshold (mostly in
+water and on stairs; real 1.21.1 clients doing the same were exact, so most likely a later 1.21
+client); 363,288 rotations through the rotation checks with no alert.
 
 ## 0.10.0 (2026-11-29)
 

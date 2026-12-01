@@ -387,6 +387,46 @@ attacks**, 4.7 times round 7's set. Through the current build:
   The tick-rate checks (Timer/Clock, Timer/Balance, now Timer/Drift) are excluded from replay
   reports; Timer/Drift is validated on real network clients instead (Windows Sandbox runs, bot gate).
 
+## Round 12: real survival movement in natural terrain (Augur 0.11.0)
+
+GamingDatasets' "10 hours of Minecraft gameplay with time-aligned world state" (Hugging Face,
+gated, open evaluation licence: internal inspection and pipeline tests, no redistribution; recorded
+16-23 November 2026 by three paid adult contractors who consented) is the first public data with
+everything a movement replay needs: every client tick's exact position (doubles) and rotation, the
+keys of that tick (forward, strafe, jump, sneak, sprint, attack, use), the chunks around the player
+with full block palettes, and every block change. Ten one-hour survival sessions, 723,330 ticks. No
+block in them is missing from 1.21.1's registry, and the recorded keybinds have none of 1.21.6's,
+so the client is 1.21.x; the exact version is not recorded.
+
+`human-data/gamecrate_convert.py` turns the MCAP state logs into compact streams;
+`GamecrateReplayTest` rebuilds each world from them with the server's own block table (the plugin
+writes it to `block-table.tsv` when `plugins/Augur/dump-block-table` exists) and feeds every tick
+to the prediction engine. What the recordings do not contain is left open (the sprint state,
+item use) or reported apart (riding and gliding: flat movement faster than any player on foot, or
+anything over 0.7 blocks per tick; knockback is not recorded at all).
+
+| | ticks |
+|---|---|
+| predicted | 665,175 (plus 55,254 riding or gliding, left out) |
+| exact (offset below 1e-9) | 614,679 (92.4%) |
+| over the 0.003 threshold | 9,202 (1.38%) |
+| ... of which in water | 6,172 |
+| ... beside stairs, slabs and other partial shapes | 1,825 |
+
+The two large groups did not reproduce on real 1.21.1 clients: a lake one and two blocks deep
+(`real_clients.py --scenario shallow`, wading and sprint-swimming) gave 12,407 movement packets
+with none over the threshold, and four-block cobblestone staircases climbed at a sprint 70 times
+gave none either. The recording client is probably a later 1.21 release whose water and step-up
+code differs slightly; the replay is a survey, not a verdict on the engine. It found one real gap on
+the way (a client wading under a low ceiling is forced into the swimming pose, which is not
+crouching, so holding shift does not slow it; fixed in 0.11.0).
+
+The same ticks through the rotation checks (`HumanReplayTest`, every tick judged as combat, the
+recorded sensitivity where the options carry it): 363,288 rotation packets, no alert in any of the ten
+sessions, one sub-threshold Aim/Linear violation, every rotation on the sensitivity grid. It is the
+first check of Aim/Sensitivity, Aim/Linear and the rotation invariants on a current client (the VPT
+data is from 2021).
+
 ## What is still uncalibrated
 
 These checks have only seen bots and need real PvP players (enable `telemetry.enabled: true`):

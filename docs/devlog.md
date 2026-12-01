@@ -3,6 +3,56 @@
 How Augur got built, round by round: what was tried, what broke, and what the numbers said. The
 [changelog](../CHANGELOG.md) lists the changes; this file explains them.
 
+## Round 12: 2026-11-30, where the engine was not looking, and fake lag (v0.11.0)
+
+**Goal.** Keep improving toward 0.11: new clients and modules, new ideas against bypasses, more PvP
+data, and the limitations list.
+
+**The exemption surface.** The limitations list said powder snow, scaffolding and bubble columns
+were exempt. Reading the code showed how wide that was: any "dynamic" block within about 0.7 blocks
+of the player exempted the whole tick, and "dynamic" included every block with a random render
+offset, which is every short grass, fern and flower. The harness world is a superflat, so no test
+had ever stood in grass. A meadow arena confirmed it: an 8% speed module took 32.5 s to flag among
+plants against 1.0 s on the bare floor, and a legit bot drew an alert there (knockback that arrived
+in an exempt tick was dropped).
+
+**Closing it.** The render offset is a pure function of the position; Augur now computes it as
+vanilla does and checks it against the server's own shapes when it loads (it caught a protected
+method and the fact that short grass keeps its outline in place while flowers move theirs).
+Scaffolding and powder snow get the collision their context gives the player (feet height, sneaking,
+fall distance, leather boots); powder snow's slowdown, climb and freezing, and bubble columns' pushes
+are simulated cell by cell. One trap: the shapes recorded with vanilla's empty context include
+scaffolding's full stable shape, so real clients walked into ghost legs until that was removed.
+
+**Real clients as the reference.** A new `env` scenario teleports four vanilla clients through
+plants, bamboo, dripstone, a scaffolding tower with a hanging bridge, both kinds of bubble shaft and
+a powder snow pit. Each alert in the first runs was a real gap: a jump held during the jump delay
+still climbs; sneaking on a scaffolding bridge makes all nine key combinations fit with different
+velocities (the engine kept two); a swimmer teleported into a bubble shaft fits two box heights that
+overlap a different number of bubble cells; the first tick after a teleport is ambiguous between
+resting and hovering; and a powder-snow slowdown survives a teleport. The final run: 23,057 movement
+packets, none over the threshold.
+
+**Fake lag.** A dynamic fake lag (hold everything while an enemy is 2-5 blocks away) looks like a lag
+spike to the server, so it had been left out: telling it from real network trouble seemed to need
+real network data. A probe needs none. Probe/Lag puts the decoy of a decoy round near or far by a
+coin and measures how late the next ten ping answers come: a network cannot know where an unseen
+entity stands, so lateness that follows the coin is evidence with an exact false-positive bound.
+Lag rounds only run while no real player is close (a real enemy triggers the module by itself).
+
+**Data.** The user asked for more PvP data; the one new candidate turned out to be survival, not
+PvP, but better than expected: GamingDatasets' ten hours record every client tick's exact position
+and keys plus the chunks around the player. Replayed through the engine in the players' own worlds,
+92.4% of ticks were exact; the misses clustered in water and on stairs, which real 1.21.1 clients
+did not reproduce (a later 1.21 client, most likely), and the replay's own "wading under a carpet"
+geometry found a real gap (a forced swimming pose is not crouching). The same ticks through the
+rotation checks: no alert in 363,288 rotations.
+
+**Numbers.** 186/186 cheat sessions caught on both seeds (182 and 183 within 30 s), 0/294 legit
+sessions alerted and 0/294 with a refused packet on both. Real clients: no alert in the env,
+shallow-water and probes-always runs. Meteor in Windows Sandbox: Jesus on powder snow, Collisions,
+Spider and Speed caught in the new arena; FastClimb caught once its climbs are long enough.
+
 ## Round 11: 2026-11-30, the virtual machine, closet settings, malware (v0.10.0 continued)
 
 **Goal.** The user enabled Windows Sandbox and asked to keep expanding 0.10 rather than push it:

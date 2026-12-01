@@ -92,9 +92,15 @@
   WallHit, Hitbox and Place/* still apply to it. Crystal macros that only rewrite the player's own
   clicks (ClickCrystals) are caught when they build their placement from the block (Place/Rotation,
   Place/Exact) and not otherwise.
-- **Fake lag is still not detected as such.** A lag spike timed to the moment a player enters an
-  opponent's reach (a "micro-blink" idea from another anticheat) would separate fake-lag modules, but real clients
-  also stall during crystal fights (explosion particles), so the null needs real network data.
+- **Fake lag is detected only when it reacts to someone nearby (0.11.0).** Probe/Lag separates
+  modules that hold the client's packets while an enemy is within a few blocks, using decoys near
+  or far by a coin, so it needs no network calibration; it runs in Probe/Decoy's rounds (suspects
+  by default, plus "lag suspects": a ping answer 250 ms or more late with a player within 6 blocks)
+  and only while no real player is within 6.5 blocks, since a real enemy in range already triggers
+  the module. Fake lag that is always on looks like a slow connection and is not separated; its
+  effect on reach and knockback is still neutralised by the transaction-ordered checks. The only
+  open-source 1.21.1 client with such a module (LiquidBounce) publishes no 1.21.1 build, so the
+  probe was validated with unit tests and a harness bot that mirrors its documented behaviour.
 - **Probe/Aim needs aim that responds within the window.** Kill auras, aimbots and aim locks
   follow the shift at once; a rotation-smoothed aura (half the error per tick) takes a few
   thousand probes; a 15%-per-tick mouse-level assist (Wurst's AimAssist) barely moves within
@@ -110,15 +116,28 @@
   (0.003 blocks) leaves margin for that. The engine also accepts the pre-1.21 collision and step-up
   rules as a legitimate alternative (older clients via ViaVersion use them, and so does
   prismarine), so collision-order differences never flag.
-- **Not modelled by the engine** (those ticks are exempted and re-anchored, not flagged): powder
-  snow, scaffolding, bubble columns, vehicles (ridden mobs get
+- **Not modelled by the engine** (those ticks are exempted and re-anchored, not flagged): vehicles (ridden mobs get
   the Vehicle/Speed and Vehicle/Fly bounds since 0.7.0, boats the separate gravity check),
   creative flight, entity scale ≠ 1, boxes that start inside blocks (`embedded`: the client has not
   loaded those blocks yet after a join or teleport), collisions with entities (boats, shulkers: a
   plugin that forces the crawl pose with shulker boxes instead of a barrier block), trapdoor ladders,
-  context-dependent block shapes, and the 0.05/tick push from overlapping mobs (players' pushes
+  shulker boxes and moving pistons, and the 0.05/tick push from overlapping mobs (players' pushes
   are modelled exactly since 0.3.0; in a crowd of two or more the summed push is bounded rather
   than exact, which leaves a cheat standing in a crowd some slack away from it).
+- **Plants, scaffolding, powder snow and bubble columns** are simulated since 0.11.0 (every tick
+  within about 0.7 blocks of one was exempt before, so a movement module in a meadow or beside
+  scaffolding was unchecked). Plants and other blocks with a random render offset (short grass,
+  flowers, bamboo, pointed dripstone) use vanilla's own offset function, checked against the
+  server's shapes when the plugin loads; scaffolding and powder snow get the collision shape the
+  player's own context gives (feet height, sneaking, fall distance, leather boots); powder snow's
+  0.9/1.5/0.9 slowdown, its climb with leather boots and the freezing slowdown (from the frozen-ticks
+  values the server sent during the last round trip) and bubble columns' pushes are applied as
+  vanilla does. Validated against real vanilla clients (23,057 movement packets in the env arena,
+  none over the threshold); elytra landings in powder snow and riding through these blocks were not
+  tested.
+- **FastClimb needs a few ticks of climbing.** Every climbing tick faster than vanilla's is flagged,
+  but the alert needs about five consecutive ones (about 1.4 blocks at a common module's speed): a
+  module used only for one-block hops onto ladders stays below it.
 - **Riptide** is simulated since 0.10.0 (exempt before). The boost is only a hypothesis in the tick
   of a riptide release; the server decides "touching water or rain" from this tick's or the last
   tick's start box and from rain at the feet or head cell during the last round trip plus 300 ms
