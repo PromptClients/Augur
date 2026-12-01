@@ -81,6 +81,7 @@ public final class PlayerData {
     private final int[] containerItems = new int[256];
     private int containerSize;
     private long containerOpenSeq = -1;
+    private int containerMenuType = SlotLayout.UNKNOWN;
     private long containerVisibleNanos;
     private int previousWindowId = -1;
     private boolean containerClicked;
@@ -533,7 +534,7 @@ public final class PlayerData {
             }
         }
         double ex = x;
-        double ey = y + (sneaking ? 1.27 : 1.62);
+        double ey = y + (sneaking ? 1.27 : 1.62) * eyeScale();
         double ez = z;
         double tx = dx - ex;
         double ty = dy + (fireball ? 0.5 : 1.2) - ey;
@@ -676,6 +677,11 @@ public final class PlayerData {
         if (!teleport) {
             tick++;
         }
+        double confirmedScale = clientState.confirmed().scale();
+        if (confirmedScale != lastConfirmedScale) {
+            lastConfirmedScale = confirmedScale;
+            scaleChangedTick = tick;
+        }
         FlyingContext c = ctx;
         boolean hadPosition = hasPosition;
 
@@ -754,7 +760,7 @@ public final class PlayerData {
         boolean engaged = false;
         if (c.targetViewKnown) {
             double ex = x;
-            double ey = y + 1.62;
+            double ey = y + 1.62 * eyeScale();
             double ez = z;
             double dx = c.targetViewX - ex;
             double dy = c.targetViewY - ey;
@@ -1173,9 +1179,10 @@ public final class PlayerData {
                 // BoatEntity.tick pushes entities beside it (its box grown 0.2 sideways, 0.01 in from
                 // top and bottom) whose feet are not above its bottom: Entity.pushAwayFrom, the same
                 // 0.05 push as between players, applied before our next move whatever the tick order.
-                if (boat && oy <= e.y() && ox + 0.3 > e.x() - hw - 0.2 && ox - 0.3 < e.x() + hw + 0.2
-                        && oz + 0.3 > e.z() - hw - 0.2 && oz - 0.3 < e.z() + hw + 0.2
-                        && oy + 1.8 > e.y() + 0.01 && oy < e.y() + e.height - 0.01 && boatPush(e.x(), e.z(), ox, oz)) {
+                double shw = 0.3 * eyeScale();
+                if (boat && oy <= e.y() && ox + shw > e.x() - hw - 0.2 && ox - shw < e.x() + hw + 0.2
+                        && oz + shw > e.z() - hw - 0.2 && oz - shw < e.z() + hw + 0.2
+                        && oy + 1.8 * eyeScale() > e.y() + 0.01 && oy < e.y() + e.height - 0.01 && boatPush(e.x(), e.z(), ox, oz)) {
                     p.addPush(pushTmp[0], pushTmp[1]);
                     sumX += pushTmp[0];
                     sumZ += pushTmp[1];
@@ -1221,6 +1228,9 @@ public final class PlayerData {
         pushOx = ctx.lastX;
         pushOy = ctx.lastY;
         pushOz = ctx.lastZ;
+        // 0.13.0: both boxes at their real size (the player's own scale, the other's tracked box).
+        pushSelfHw = 0.3 * eyeScale();
+        pushSelfH = 1.8 * eyeScale();
         int next = 0;
         sumBothX = sumBothZ = sumCurX = sumCurZ = sumPrvX = sumPrvZ = 0.0;
         for (int i = 0; i < entities.size(); i++) {
@@ -1234,7 +1244,10 @@ public final class PlayerData {
             double ex = e.earlyViewX();
             double ey = e.earlyViewY();
             double ez = e.earlyViewZ();
-            if (Math.min(Math.abs(lx - pushOx), Math.abs(ex - pushOx)) > 2.0 || Math.min(Math.abs(lz - pushOz), Math.abs(ez - pushOz)) > 2.0) {
+            pushOtherHw = Math.max(0.3, e.width / 2.0);
+            pushOtherH = Math.max(1.8, e.height);
+            double reach = 1.4 + pushSelfHw + pushOtherHw;
+            if (Math.min(Math.abs(lx - pushOx), Math.abs(ex - pushOx)) > reach || Math.min(Math.abs(lz - pushOz), Math.abs(ez - pushOz)) > reach) {
                 continue;
             }
             if (next < PUSH_TRACK) {
@@ -1365,12 +1378,18 @@ public final class PlayerData {
         pusherMaxZ = Math.max(pusherMaxZ, z);
     }
 
+    private double pushSelfHw = 0.3;
+    private double pushSelfH = 1.8;
+    private double pushOtherHw = 0.3;
+    private double pushOtherH = 1.8;
+
     /** Push on us from a player standing at (ox, oy, oz), into pushTmp; false if the boxes do not intersect. */
     private boolean pushVector(double ox, double oy, double oz) {
         double dx = ox - pushOx;
         double dz = oz - pushOz;
-        // Player boxes are 0.6 wide and at most 1.8 high (1/4096 position grid slack).
-        if (Math.abs(dx) >= 0.6 + 2.5E-4 || Math.abs(dz) >= 0.6 + 2.5E-4 || oy >= pushOy + 1.8 || oy + 1.8 <= pushOy) {
+        // Player boxes: 0.6 x 1.8 at scale 1, standing at most (1/4096 position grid slack).
+        double w = pushSelfHw + pushOtherHw + 2.5E-4;
+        if (Math.abs(dx) >= w || Math.abs(dz) >= w || oy >= pushOy + pushSelfH || oy + pushOtherH <= pushOy) {
             return false;
         }
         double m = Math.max(Math.abs(dx), Math.abs(dz));
@@ -1516,7 +1535,9 @@ public final class PlayerData {
             return;
         }
         double closest = Double.MAX_VALUE;
-        for (double eye : new double[] {1.62, 1.27, 0.4}) {
+        double eyeScale = eyeScale();
+        for (double eye0 : new double[] {1.62, 1.27, 0.4}) {
+            double eye = eye0 * eyeScale;
             for (int s = 0; s <= 4; s++) {
                 double g = s / 4.0;
                 closest = Math.min(closest, dev.augur.util.RayTrace.distanceToBox(prevX + (x - prevX) * g,
@@ -1791,6 +1812,18 @@ public final class PlayerData {
         p.preYaw = yaw;
         p.prePitch = pitch;
         p.clickedId = world.id(bx, by, bz);
+        // 0.13.0: anchor and bed optimizers (HCsCR, and by its account the others) drop the player's
+        // collision with a charged anchor or a bed it detonates on the click, before the server's
+        // explosion arrives. The server removes that block anyway; until it has answered this action
+        // the block may already be air for the client.
+        BlockTable bt = BlockTable.get();
+        if (bt.anchorCharge(p.clickedId) > 1 && world.anchorExplodes()) {
+            world.predict(bx, by, bz, 0, tick + 20 + rttTicks(), sequence);
+        } else if (bt.bedConnected(p.clickedId) > 0 && world.bedExplodes()) {
+            int d = bt.bedConnected(p.clickedId) - 1;
+            world.predict(bx, by, bz, 0, tick + 20 + rttTicks(), sequence);
+            world.predict(bx + FACE_X[d], by, bz + FACE_Z[d], 0, tick + 20 + rttTicks(), sequence);
+        }
         // The client predicts its own placement immediately: treat the neighbouring cell as
         // possibly solid until the server's answer (or a timeout).
         if (face >= 0 && face < 6 && (BlockTable.get().flags(p.clickedId) & BlockTable.REPLACEABLE) == 0
@@ -1837,7 +1870,7 @@ public final class PlayerData {
             miningActive = true;
             miningUntilTick = tick + 6L;
             int digMode = clientState.latest().gameMode();
-            oreProbe.onDigStart(bx, by, bz, x, y + (sneaking ? 1.27 : 1.62), z, digMode == 0 || digMode == 2, blockSender);
+            oreProbe.onDigStart(bx, by, bz, x, y + (sneaking ? 1.27 : 1.62) * eyeScale(), z, digMode == 0 || digMode == 2, blockSender);
         } else if (action == Actions.DIG_FINISH || action == Actions.DIG_CANCEL) {
             miningActive = false;
             miningUntilTick = tick + 6L;
@@ -1983,6 +2016,7 @@ public final class PlayerData {
         c.firstInContainer = container && !containerClicked;
         c.containerVisibleNanos = container ? containerVisibleNanos : 0L;
         c.windowIdReused = container && windowId == previousWindowId;
+        c.menuType = windowId == 0 ? SlotLayout.PLAYER_INVENTORY : container ? containerMenuType : SlotLayout.UNKNOWN;
         if (container) {
             containerClicked = true;
         }
@@ -2211,7 +2245,13 @@ public final class PlayerData {
     }
 
     public void onOpenWindow(int windowId) {
+        onOpenWindow(windowId, SlotLayout.UNKNOWN);
+    }
+
+    /** OPEN_WINDOW with its menu type (registry id, {@link SlotLayout}). */
+    public void onOpenWindow(int windowId, int menuType) {
         totemProbe.abort();
+        containerMenuType = menuType;
         previousWindowId = openWindowId;
         openWindowId = windowId;
         containerOpenSeq = transactions.sentSeq();
@@ -2788,6 +2828,27 @@ public final class PlayerData {
 
     public boolean isExempt() {
         return exempt;
+    }
+
+    /**
+     * The player's own scale attribute as its client has it (0.13.0): its box and eye heights scale
+     * with it. NaN while a change is still in flight (the client may have either value).
+     */
+    public double ownScale() {
+        double a = clientState.confirmed().scale();
+        double b = clientState.latest().scale();
+        // The client resizes itself after the first tick's move (LivingEntity.tick refreshes dirty
+        // attributes after aiStep), and attacks are picked before that tick: one more tick of doubt.
+        return a == b && tick - scaleChangedTick > 1 ? a : Double.NaN;
+    }
+
+    private double lastConfirmedScale = 1.0;
+    private long scaleChangedTick = Long.MIN_VALUE / 2;
+
+    /** Eye-height factor for geometry: {@link #ownScale()}, or the newest scale while one is in flight. */
+    public double eyeScale() {
+        double s = ownScale();
+        return Double.isNaN(s) ? clientState.latest().scale() : s;
     }
 
     /**

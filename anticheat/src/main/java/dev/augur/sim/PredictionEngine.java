@@ -50,6 +50,8 @@ public final class PredictionEngine {
     private final PredictionResult result = new PredictionResult();
     private final double threshold;
     private boolean legacyCollision = true;
+    /** The confirmed scale at the previous movement packet (the client's box follows one tick late). */
+    private double lastScale = Double.NaN;
     /** Extra tolerance on ticks explained with an entity push (interpolation uncertainty of the pusher). */
     private double pushTolerance = 0.01;
     /** Push added to every trial's start velocity during the push pass. */
@@ -205,6 +207,22 @@ public final class PredictionEngine {
         r.actualX = c.positionChanged ? c.x - state.x : 0.0;
         r.actualY = c.positionChanged ? c.y - state.y : 0.0;
         r.actualZ = c.positionChanged ? c.z - state.z : 0.0;
+        // 0.13.0: the player's own scale attribute is simulated (every box and eye height scales);
+        // only the ticks of a change still in flight (old and new scale both possible) are exempt.
+        boolean scaleInFlight = false;
+        double scale = c.versionCount > 0 ? c.versions[0].scale : 1.0;
+        for (int i = 1; i < c.versionCount; i++) {
+            scaleInFlight |= c.versions[i].scale != scale;
+        }
+        // The client applies a new scale to its box one tick late: LivingEntity.tick runs aiStep (the
+        // move) before refreshDirtyAttributes (which calls refreshDimensions), so the first tick after
+        // the attribute packet still moves with the old box. That tick is exempt too (a real client
+        // shrunk from 1.6x to 0.6x hit a wall its old box reached, round 14).
+        if (!scaleInFlight && !Double.isNaN(lastScale) && scale != lastScale) {
+            scaleInFlight = true;
+        }
+        lastScale = scale; // versions[0] is the confirmed version
+        sim.setScale(scale);
 
         if (!initialised) {
             if (c.positionChanged) {
@@ -226,12 +244,12 @@ public final class PredictionEngine {
             // The stuck multiplier the last tick before the teleport left (cobweb, berry bush,
             // powder snow) is only consumed by the next move: it carries over the teleport
             // (0.11.0; a real client teleported out of powder snow moved 0.9x and stopped dead).
-            double hw0 = Simulator.HALF_WIDTH;
+            double hw0 = sim.halfWidth();
             carriedStuck[0] = early.size() >= 0 && early.table() != null
-                    ? early.stuckAt(state.x - hw0, state.y, state.z - hw0, state.x + hw0, state.y + Simulator.HEIGHT_STANDING,
+                    ? early.stuckAt(state.x - hw0, state.y, state.z - hw0, state.x + hw0, state.y + sim.heightStanding(),
                     state.z + hw0, 1.0E-7) : CollisionSpace.STUCK_NONE;
             carriedStuck[1] = early.table() != null
-                    ? early.stuckAt(state.x - hw0, state.y, state.z - hw0, state.x + hw0, state.y + Simulator.HEIGHT_CROUCHING,
+                    ? early.stuckAt(state.x - hw0, state.y, state.z - hw0, state.x + hw0, state.y + sim.heightCrouching(),
                     state.z + hw0, 1.0E-7) : CollisionSpace.STUCK_NONE;
             carryStuck = carriedStuck[0] != CollisionSpace.STUCK_NONE || carriedStuck[1] != CollisionSpace.STUCK_NONE;
             anchor(c, (c.teleportRelative & 1) != 0 ? state.vx : 0.0, (c.teleportRelative & 2) != 0 ? state.vy : 0.0,
@@ -246,6 +264,11 @@ public final class PredictionEngine {
         if (c.exempt) {
             resync(c);
             r.exemptReason = c.exemptReason;
+            return r;
+        }
+        if (scaleInFlight) {
+            resync(c);
+            r.exemptReason = "scale-change";
             return r;
         }
 
@@ -270,19 +293,19 @@ public final class PredictionEngine {
             minVy -= c.riptideStrength;
             maxVy += c.riptideStrength + 1.2;
         }
-        double h = Simulator.HEIGHT_STANDING;
+        double h = sim.heightStanding();
         double grow = maxH + 0.75;
-        double minX = state.x - Simulator.HALF_WIDTH - grow;
-        double maxX = state.x + Simulator.HALF_WIDTH + grow;
-        double minZ = state.z - Simulator.HALF_WIDTH - grow;
-        double maxZ = state.z + Simulator.HALF_WIDTH + grow;
+        double minX = state.x - sim.halfWidth() - grow;
+        double maxX = state.x + sim.halfWidth() + grow;
+        double minZ = state.z - sim.halfWidth() - grow;
+        double maxZ = state.z + sim.halfWidth() + grow;
         double minY = state.y - Math.max(0.0, -minVy) - 0.8;
         double maxY = state.y + h + Math.max(0.0, maxVy) + 1.2;
         double touch = maxH + 0.4;
-        double tMinX = state.x - Simulator.HALF_WIDTH - touch;
-        double tMaxX = state.x + Simulator.HALF_WIDTH + touch;
-        double tMinZ = state.z - Simulator.HALF_WIDTH - touch;
-        double tMaxZ = state.z + Simulator.HALF_WIDTH + touch;
+        double tMinX = state.x - sim.halfWidth() - touch;
+        double tMaxX = state.x + sim.halfWidth() + touch;
+        double tMinZ = state.z - sim.halfWidth() - touch;
+        double tMaxZ = state.z + sim.halfWidth() + touch;
         double tMinY = state.y - Math.max(0.0, -minVy) - 0.1;
         double tMaxY = state.y + h + Math.max(0.0, maxVy) + 0.1;
         early.gather(c.world, c.table, false, minX, minY, minZ, maxX, maxY, maxZ, tMinX, tMinY, tMinZ, tMaxX, tMaxY, tMaxZ);
@@ -329,14 +352,14 @@ public final class PredictionEngine {
             r.exemptReason = environmentName(env);
             return r;
         }
-        double hw = Simulator.HALF_WIDTH;
+        double hw = sim.halfWidth();
         double sx = state.x;
         double sy = state.y;
         double sz = state.z;
         if ((env & (BlockTable.WATER | BlockTable.LAVA)) != 0) {
             // Fluid physics apply when the start-of-tick box (baseTick) touches a fluid surface.
-            boolean wet = early.inFluid(sx - hw, sy, sz - hw, sx + hw, sy + Simulator.HEIGHT_STANDING, sz + hw)
-                    || (twoViews && late.inFluid(sx - hw, sy, sz - hw, sx + hw, sy + Simulator.HEIGHT_STANDING, sz + hw));
+            boolean wet = early.inFluid(sx - hw, sy, sz - hw, sx + hw, sy + sim.heightStanding(), sz + hw)
+                    || (twoViews && late.inFluid(sx - hw, sy, sz - hw, sx + hw, sy + sim.heightStanding(), sz + hw));
             if (wet && (!c.fluidPhysics || c.glideMode != PredictionContext.GLIDE_NONE)) {
                 resync(c);
                 r.exemptReason = "fluid";
@@ -352,8 +375,8 @@ public final class PredictionEngine {
         // crawl (swimming pose) where even a crouch does not fit. Its collision context (0.11.0:
         // scaffolding, powder snow) is the player at the end of last tick.
         poseContext(c, twoViews);
-        boolean standFree = fits(early, sx, sy, sz, Simulator.HEIGHT_STANDING);
-        boolean standFreeLate = !twoViews || fits(late, sx, sy, sz, Simulator.HEIGHT_STANDING);
+        boolean standFree = fits(early, sx, sy, sz, sim.heightStanding());
+        boolean standFreeLate = !twoViews || fits(late, sx, sy, sz, sim.heightStanding());
         r.glide = c.glideMode != PredictionContext.GLIDE_NONE;
         crawlMode = CRAWL_NONE;
         if (c.glideBoxPossible && !(standFree && standFreeLate)) {
@@ -362,12 +385,12 @@ public final class PredictionEngine {
         } else if (standFree && standFreeLate) {
             crouchMode = CROUCH_NORMAL;
         } else {
-            boolean crouchEarly = fits(early, sx, sy, sz, Simulator.HEIGHT_CROUCHING);
-            boolean crouchLate = !twoViews ? crouchEarly : fits(late, sx, sy, sz, Simulator.HEIGHT_CROUCHING);
+            boolean crouchEarly = fits(early, sx, sy, sz, sim.heightCrouching());
+            boolean crouchLate = !twoViews ? crouchEarly : fits(late, sx, sy, sz, sim.heightCrouching());
             crouchMode = standFree || standFreeLate ? CROUCH_EITHER : CROUCH_FORCED;
             if (!crouchEarly && !crouchLate && !(state.swimming && !state.swimUnknown)
-                    && !fits(early, sx, sy, sz, Simulator.HEIGHT_GLIDING)
-                    && (!twoViews || !fits(late, sx, sy, sz, Simulator.HEIGHT_GLIDING))) {
+                    && !fits(early, sx, sy, sz, sim.heightLow())
+                    && (!twoViews || !fits(late, sx, sy, sz, sim.heightLow()))) {
                 // Not even the swimming pose fits: the box starts inside blocks, which a
                 // consistent world never shows (the client has not loaded those blocks yet, after
                 // a join or teleport). Exempt as 0.9.0 did; a real crawl always has room for 0.6.
@@ -376,8 +399,8 @@ public final class PredictionEngine {
                 // top within 1e-5 of the feet): collisions ignore a box the player already
                 // overlaps, and updatePlayerPose keeps the pose when none fits.
                 if ((early.contextBlocks() || twoViews && late.contextBlocks())
-                        && fitsIgnoringContext(early, sx, sy, sz, Simulator.HEIGHT_GLIDING)
-                        && (!twoViews || fitsIgnoringContext(late, sx, sy, sz, Simulator.HEIGHT_GLIDING))) {
+                        && fitsIgnoringContext(early, sx, sy, sz, sim.heightLow())
+                        && (!twoViews || fitsIgnoringContext(late, sx, sy, sz, sim.heightLow()))) {
                     crouchMode = CROUCH_EITHER;
                     crawlMode = CRAWL_EITHER;
                 } else {
@@ -402,7 +425,7 @@ public final class PredictionEngine {
         carryStuck = false;
         for (int hc = 0; hc < 2; hc++) {
             stuckCount[hc] = 0;
-            double bh = hc == 0 ? Simulator.HEIGHT_STANDING : Simulator.HEIGHT_CROUCHING;
+            double bh = hc == 0 ? sim.heightStanding() : sim.heightCrouching();
             if (carried) {
                 // First tick after a teleport: the multiplier from before it, or none.
                 stuckModes[hc][stuckCount[hc]++] = CollisionSpace.STUCK_NONE;
@@ -426,9 +449,9 @@ public final class PredictionEngine {
         // and a climbable block near the player was exempt before.
         for (int i = 0; i < c.versionCount; i++) {
             PhysicsParams p = c.versions[i];
-            if (p.scale != 1.0 || p.flying || p.gameMode == 1 || p.gameMode == 3) {
+            if (p.flying || p.gameMode == 1 || p.gameMode == 3) {
                 resync(c);
-                r.exemptReason = p.flying ? "flying" : (p.scale != 1.0 ? "scale" : "gamemode");
+                r.exemptReason = p.flying ? "flying" : "gamemode";
                 return r;
             }
         }
@@ -809,9 +832,9 @@ public final class PredictionEngine {
             r.fluidCells = bestSpace.debugBoxes(state.x - 1.0, state.y - 1.0, state.z - 1.0, state.x + 1.0, state.y + 2.5, state.z + 1.0);
         }
         if (debugFluidCells && wetTick) {
-            double dh = state.swimming ? Simulator.HEIGHT_GLIDING : Simulator.HEIGHT_STANDING;
-            r.fluidCells = early.debugFluidCells(state.x - Simulator.HALF_WIDTH, state.y, state.z - Simulator.HALF_WIDTH,
-                    state.x + Simulator.HALF_WIDTH, state.y + dh, state.z + Simulator.HALF_WIDTH);
+            double dh = state.swimming ? sim.heightLow() : sim.heightStanding();
+            r.fluidCells = early.debugFluidCells(state.x - sim.halfWidth(), state.y, state.z - sim.halfWidth(),
+                    state.x + sim.halfWidth(), state.y + dh, state.z + sim.halfWidth());
         }
         if (altScan && bestOffset <= threshold) {
             velAltCount = 0;
@@ -1011,7 +1034,7 @@ public final class PredictionEngine {
                                 if ((ho == 0 && !normalOpt) || (ho == 1 && !lowOpt) || (ho == 2 && !crawlOpt)) {
                                     continue;
                                 }
-                                heightOverride = state.swimming || ho >= 1 ? Simulator.HEIGHT_GLIDING : 0.0;
+                                heightOverride = state.swimming || ho >= 1 ? sim.heightLow() : 0.0;
                                 crawlNow = ho == 2;
                                 double off = searchNormal(c, twoViews, tx, ty, tz);
                                 if (off < 1.0E-9 && !trackFits) {
@@ -1053,7 +1076,7 @@ public final class PredictionEngine {
                                     if (!c.glideBoxPossible) {
                                         continue;
                                     }
-                                    h = Simulator.HEIGHT_GLIDING;
+                                    h = sim.heightLow();
                                 } else {
                                     if (!c.normalBoxPossible) {
                                         continue;
@@ -1062,7 +1085,7 @@ public final class PredictionEngine {
                                     if (crouch != c.shiftPrevious && !c.shiftUncertain) {
                                         continue;
                                     }
-                                    h = crouch ? Simulator.HEIGHT_CROUCHING : Simulator.HEIGHT_STANDING;
+                                    h = crouch ? sim.heightCrouching() : sim.heightStanding();
                                 }
                                 for (int ji = 0; ji < 2; ji++) {
                                     if (ji == 1 && !state.onGround) {
@@ -1304,15 +1327,15 @@ public final class PredictionEngine {
     }
 
     /** {@link #fits} against ordinary blocks only (no scaffolding or powder snow boxes). */
-    private static boolean fitsIgnoringContext(CollisionSpace cs, double x, double y, double z, double height) {
-        double hw = Simulator.HALF_WIDTH;
+    private boolean fitsIgnoringContext(CollisionSpace cs, double x, double y, double z, double height) {
+        double hw = sim.halfWidth();
         return cs.noCollisionIgnoringContext(x - hw + 1.0E-7, y + 1.0E-7, z - hw + 1.0E-7, x + hw - 1.0E-7,
                 y + height - 1.0E-7, z + hw - 1.0E-7);
     }
 
     /** {@code canPlayerFitWithinBlocksAndEntitiesWhen}: no block collision for the pose box (deflated 1e-7). */
-    private static boolean fits(CollisionSpace cs, double x, double y, double z, double height) {
-        double hw = Simulator.HALF_WIDTH;
+    private boolean fits(CollisionSpace cs, double x, double y, double z, double height) {
+        double hw = sim.halfWidth();
         return cs.noCollision(x - hw + 1.0E-7, y + 1.0E-7, z - hw + 1.0E-7, x + hw - 1.0E-7, y + height - 1.0E-7, z + hw - 1.0E-7);
     }
 
@@ -1401,7 +1424,7 @@ public final class PredictionEngine {
         }
         trial.vx += pushVX;
         trial.vz += pushVZ;
-        double h = heightOverride > 0.0 ? heightOverride : (crouch ? Simulator.HEIGHT_CROUCHING : Simulator.HEIGHT_STANDING);
+        double h = heightOverride > 0.0 ? heightOverride : (crouch ? sim.heightCrouching() : sim.heightStanding());
         if (riptideNow) {
             riptide(c, p, cs, h);
         }
@@ -1504,8 +1527,8 @@ public final class PredictionEngine {
     }
 
     private boolean groundAt(CollisionSpace cs, double x, double y, double z) {
-        double top = cs.groundBelow(x - Simulator.HALF_WIDTH, z - Simulator.HALF_WIDTH,
-                x + Simulator.HALF_WIDTH, z + Simulator.HALF_WIDTH, y, 1.0E-5);
+        double top = cs.groundBelow(x - sim.halfWidth(), z - sim.halfWidth(),
+                x + sim.halfWidth(), z + sim.halfWidth(), y, 1.0E-5);
         return !Double.isNaN(top);
     }
 

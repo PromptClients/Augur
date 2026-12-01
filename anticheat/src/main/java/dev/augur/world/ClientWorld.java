@@ -113,6 +113,25 @@ public final class ClientWorld {
         return ultraWarm;
     }
 
+    private volatile boolean bedWorks = true;
+    private volatile boolean anchorWorks;
+
+    /** The dimension type's {@code bed_works} and {@code respawn_anchor_works} (0.13.0). */
+    public void setSpawnBlocks(boolean bedWorks, boolean anchorWorks) {
+        this.bedWorks = bedWorks;
+        this.anchorWorks = anchorWorks;
+    }
+
+    /** Beds explode when used here (the Nether and the End in vanilla). */
+    public boolean bedExplodes() {
+        return !bedWorks;
+    }
+
+    /** Charged respawn anchors explode when used here (everywhere but the Nether in vanilla). */
+    public boolean anchorExplodes() {
+        return !anchorWorks;
+    }
+
     public int maxY() {
         return minY + height;
     }

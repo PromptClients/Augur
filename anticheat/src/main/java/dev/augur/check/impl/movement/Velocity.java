@@ -91,9 +91,18 @@ public final class Velocity extends Check {
      */
     private boolean engineExplained;
 
+    /**
+     * The previous tick was stuck (cobweb, berry bush, powder snow). Vanilla consumes the multiplier
+     * one move after the tick that set it, so a web broken just as knockback arrives still slows the
+     * next move although neither of the engine's views has the web any more (0.13.0; the bots'
+     * cobweb-arena alerts of 0.8.0 and round 13).
+     */
+    private boolean prevStuck;
+
     @Override
     public void onPrediction(dev.augur.sim.PredictionResult r, FlyingContext c) {
-        modelledElsewhere = r.stuck || r.glide || r.fluid;
+        modelledElsewhere = r.stuck || prevStuck || r.glide || r.fluid;
+        prevStuck = r.stuck;
         engineExplained = r.predicted && r.velocityUsed >= 0 && r.offset <= r.threshold
                 && r.relaxation == dev.augur.sim.PredictionResult.Relaxation.NONE;
     }

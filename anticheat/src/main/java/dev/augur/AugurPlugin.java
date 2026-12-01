@@ -85,6 +85,7 @@ public final class AugurPlugin extends JavaPlugin implements Listener {
 
     /** Block shapes and entity sizes straight from the server registry (prediction, ray traces). */
     private void loadWorldTables() {
+        getLogger().info("Inventory slot layouts: " + dev.augur.data.SlotLayout.verify());
         try {
             BlockTable.install(NmsBlockTableLoader.load(getLogger()));
             java.nio.file.Path trigger = getDataFolder().toPath().resolve("dump-block-table");

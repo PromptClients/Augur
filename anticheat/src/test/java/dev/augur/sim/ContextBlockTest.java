@@ -69,6 +69,17 @@ class ContextBlockTest {
         boolean engineSeesSolids = true;
         /** Solid boxes the engine gets as unsettled (a moving boat). */
         boolean solidsUnsettled;
+        /** 0.13.0: the client's physics parameters (its own scale attribute among them). */
+        PhysicsParams params = PhysicsParams.DEFAULT;
+        /** A second params version the engine also gets (a change in flight), or null. */
+        PhysicsParams pendingParams;
+
+        /** The player's own scale attribute, on the client and as the engine learns it. */
+        void scale(double v) {
+            params = params.withAttribute("scale", v);
+            sim.setScale(v);
+            ctx.versions[0] = params;
+        }
 
         Client(BlockTable table, ClientWorld world, double x, double y, double z) {
             this.table = table;
@@ -89,16 +100,16 @@ class ContextBlockTest {
             cs.gather(world, table, false, s.x - 3, s.y - 3, s.z - 3, s.x + 3, s.y + 5, s.z + 3,
                     s.x - 1, s.y - 1, s.z - 1, s.x + 1, s.y + 3, s.z + 1);
             cs.addEntityBoxes(solids, solidCount);
-            double hw = Simulator.HALF_WIDTH;
+            double hw = sim.halfWidth();
             in.sneakSlow = shiftPrev;
             in.powderWalk = boots;
-            double h = in.sneakSlow ? Simulator.HEIGHT_CROUCHING : Simulator.HEIGHT_STANDING;
+            double h = in.sneakSlow ? sim.heightCrouching() : sim.heightStanding();
             int stuck = cs.stuckAt(s.x - hw, s.y, s.z - hw, s.x + hw, s.y + h, s.z + hw, 1.0E-7);
             in.stuckX = stuck == CollisionSpace.STUCK_POWDER ? (double) 0.9F : 0.0;
             in.stuckY = stuck == CollisionSpace.STUCK_POWDER ? 1.5 : 0.0;
             in.stuckZ = in.stuckX;
             in.sprintModifier = in.sprint;
-            sim.tick(s, in, PhysicsParams.DEFAULT, cs, h);
+            sim.tick(s, in, params, cs, h);
             if (cheat != null) {
                 cheat.accept(s);
             }
@@ -143,7 +154,12 @@ class ContextBlockTest {
             ctx.powderWalk = boots;
             ctx.modifiers[0] = in.sprint;
             ctx.modifierCount = 1;
+            ctx.versions[0] = params;
             ctx.versionCount = 1;
+            if (pendingParams != null) {
+                ctx.versions[1] = pendingParams;
+                ctx.versionCount = 2;
+            }
             return engine.process(ctx);
         }
 

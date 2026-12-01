@@ -72,11 +72,12 @@ public final class AttackGeometry {
         private void castWith(AttackRecord a, float yaw, float pitch, boolean checkWalls) {
             RayCaster.viewVector(yaw, pitch, look);
             BlockTable table = BlockTable.get();
+            double sc = data.eyeScale();
             for (double eye : EYE_HEIGHTS) {
                 for (int s = 0; s <= 2; s++) {
                     double f = s / 2.0;
                     double ex = a.px + (a.x - a.px) * f;
-                    double ey = a.py + (a.y - a.py) * f + eye;
+                    double ey = a.py + (a.y - a.py) * f + eye * sc;
                     double ez = a.pz + (a.z - a.pz) * f;
                     double t = ray.intersect(ex, ey, ez, look.x, look.y, look.z,
                             box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
@@ -119,7 +120,7 @@ public final class AttackGeometry {
             // the rotation was unchanged (then the previous one is the tick's rotation).
             cast(a, c, false);
             if (hits == 0 && !Backtrack.explains(this, a, c, data)) {
-                double angle = dev.augur.util.MathUtil.angleTo(c.yaw, c.pitch, a.x, a.y + 1.62, a.z,
+                double angle = dev.augur.util.MathUtil.angleTo(c.yaw, c.pitch, a.x, a.y + 1.62 * data.eyeScale(), a.z,
                         a.candidateBox.centerX(), a.candidateBox.centerY(), a.candidateBox.centerZ());
                 flag(angle > 30.0 ? 1.0 : 0.5, json.begin().put("angle", angle, 2).put("expand", expand, 2).end());
             }
@@ -255,7 +256,7 @@ public final class AttackGeometry {
                 for (double[] e : eyes) {
                     for (double h : EYES) {
                         for (int point = 0; point < 3; point++) {
-                            double ang = angle(look, cx - e[0], base + point - (e[1] + h), cz - e[2]);
+                            double ang = angle(look, cx - e[0], base + point - (e[1] + h * data.eyeScale()), cz - e[2]);
                             if (ang < best) {
                                 best = ang;
                                 bestPoint = point;

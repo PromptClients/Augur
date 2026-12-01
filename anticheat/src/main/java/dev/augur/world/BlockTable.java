@@ -132,6 +132,8 @@ public final class BlockTable {
     private final byte[] offsetShapes;
     private final byte[] contextKind;
     private final byte[] ladderFacing;
+    private final byte[] anchorCharge;
+    private final byte[] bedConnected;
     private final byte[] trapdoorFacing;
     private final byte[] shulkerFacing;
 
@@ -155,6 +157,8 @@ public final class BlockTable {
         this.ladderFacing = b.ladderFacing;
         this.trapdoorFacing = b.trapdoorFacing;
         this.shulkerFacing = b.shulkerFacing;
+        this.anchorCharge = b.anchorCharge;
+        this.bedConnected = b.bedConnected;
         int cube = -1;
         for (int i = 0; i < size && cube < 0; i++) {
             if ((flags[i] & (FULL_COLLISION | DYNAMIC)) == FULL_COLLISION) {
@@ -281,6 +285,23 @@ public final class BlockTable {
      */
     public byte shulkerFacing(int id) {
         return known(id) ? shulkerFacing[id] : 0;
+    }
+
+    /**
+     * 0.13.0: a respawn anchor's charge plus one (1-5), 0 for every other state. A charged anchor
+     * explodes when used where anchors do not work (everywhere but the Nether), and anchor optimizers
+     * (HCsCR and others) drop the player's collision with it on the click, before the server answers.
+     */
+    public byte anchorCharge(int id) {
+        return known(id) ? anchorCharge[id] : 0;
+    }
+
+    /**
+     * 0.13.0: for a bed half, the direction of the other half ({@code Direction.ordinal() + 1},
+     * {@code BedBlock.getConnectedDirection}), 0 for every other state.
+     */
+    public byte bedConnected(int id) {
+        return known(id) ? bedConnected[id] : 0;
     }
 
     /** {@code LivingEntity.onClimbable} for the cell holding {@code id} with {@code below} under it. */
@@ -427,6 +448,8 @@ public final class BlockTable {
         private final byte[] ladderFacing;
         private final byte[] trapdoorFacing;
         private final byte[] shulkerFacing;
+        private final byte[] anchorCharge;
+        private final byte[] bedConnected;
 
         private Builder(int size, String source) {
             this.size = size;
@@ -447,6 +470,8 @@ public final class BlockTable {
             this.ladderFacing = new byte[size];
             this.trapdoorFacing = new byte[size];
             this.shulkerFacing = new byte[size];
+            this.anchorCharge = new byte[size];
+            this.bedConnected = new byte[size];
             Arrays.fill(friction, 0.6F);
             Arrays.fill(speedFactor, 1.0F);
             Arrays.fill(jumpFactor, 1.0F);
@@ -531,6 +556,18 @@ public final class BlockTable {
         /** An open trapdoor state facing {@code ordinal} ({@code Direction.ordinal()}). */
         public Builder openTrapdoor(int id, int ordinal) {
             trapdoorFacing[id] = (byte) (ordinal + 1);
+            return this;
+        }
+
+        /** A respawn anchor state with {@code charge} (0-4). */
+        public Builder anchor(int id, int charge) {
+            anchorCharge[id] = (byte) (charge + 1);
+            return this;
+        }
+
+        /** A bed half whose other half lies toward {@code ordinal} ({@code Direction.ordinal()}). */
+        public Builder bed(int id, int ordinal) {
+            bedConnected[id] = (byte) (ordinal + 1);
             return this;
         }
 

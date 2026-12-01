@@ -7,7 +7,9 @@ import dev.augur.data.AttackRecord;
 import dev.augur.data.FlyingContext;
 import dev.augur.data.PacketKind;
 import dev.augur.data.PlayerData;
+import dev.augur.data.SlotLayout;
 import dev.augur.sim.PredictionResult;
+import dev.augur.util.BettingMartingale;
 
 /**
  * Inventory automation.
@@ -461,19 +463,144 @@ public final class Inventory {
     }
 
     /**
+     * Inventory/Fitts (0.13.0): clicks whose pace ignores how far apart the slots are.
+     *
+     * <p>A hand needs longer to reach a slot further away: Fitts's law, T = a + b log2(D/W + 1), with
+     * D the cursor's travel and W the 16-pixel slot. Over 10,750 click pairs of real players (VPT
+     * recordings, 1,110 episodes) the slope is 150 ms per bit: an adjacent slot takes a median 400 ms,
+     * a slot across the screen 750 ms. A stealer, cleaner or auto-armour that waits a fixed or random
+     * delay between clicks (the "humanised" modes of public clients: 2-4 ticks, 100 ms plus a random
+     * part) clicks a far slot exactly as fast as a near one.</p>
+     *
+     * <p>Each click is placed on its screen ({@link SlotLayout}: player inventory, chests, shulker boxes,
+     * crafting table, furnaces, hopper, dispenser, brewing stand). For two consecutive moves between
+     * different slots (each 20-1000 ms; a longer gap is a pause and starts over) whose difficulty
+     * differs by at least {@code min-bits}, y = sign(dID) * dT / (scale * |dID|), clipped to [-1, 1],
+     * is near +1 for a hand and near 0 for a delay that ignores distance. The test bets that its mean is
+     * below {@code null-mean}: real players' means were 0.41 overall and 0.21 or more for every player
+     * with 50 or more moves (the lowest: a noisy hand, 93 ms per bit), so the null is that a hand's
+     * mean is at least 0.15. The bets follow {@link BettingMartingale} (adaptive: they shrink while
+     * the evidence is against them), and an alert needs the wealth to reach 1/alpha; typical stealers
+     * need about 110 judged moves (270 clicks, a dozen loot chests). Same-frame bursts
+     * (shift + double-click, drags) are not moves and are left to ChestStealer/Burst.</p>
+     */
+    public static final class Fitts extends Check {
+        private static final double SLOT = 16.0;
+        private final double nullMean;
+        private final double scaleMs;
+        private final double minBits;
+        private final double minGapMs;
+        private final double maxGapMs;
+        private final double threshold;
+        private final BettingMartingale test;
+        private int window = Integer.MIN_VALUE;
+        private int lastPos = -1;
+        private long lastNanos;
+        private boolean havePrevMove;
+        private double prevBits;
+        private double prevMs;
+        private int moves;
+
+        public Fitts(PlayerData data, CheckConfig config) {
+            super(data, "Inventory", "Fitts", config, 1.0, 0.0);
+            this.nullMean = config.getDouble("null-mean", 0.15);
+            this.scaleMs = config.getDouble("ms-per-bit", 150.0);
+            this.minBits = config.getDouble("min-bits", 0.75);
+            this.minGapMs = config.getDouble("min-gap-ms", 20.0);
+            this.maxGapMs = config.getDouble("max-gap-ms", 1000.0);
+            this.threshold = BettingMartingale.threshold(config.getDouble("alpha", 1.0E-4));
+            this.test = new BettingMartingale(config.getDouble("max-bet", 0.7), 5, 0.3);
+        }
+
+        @Override
+        public void onClick(Actions.Click c) {
+            int pos = SlotLayout.position(c.menuType, c.slot);
+            if (c.windowId != window || pos < 0) {
+                // Another screen, an unknown screen or a click outside the window: start a new chain.
+                window = c.windowId;
+                lastPos = pos;
+                lastNanos = c.nanos;
+                havePrevMove = false;
+                return;
+            }
+            if (pos == lastPos) {
+                // Same slot again (pick up and put back, a double click): the next move starts now.
+                lastNanos = c.nanos;
+                return;
+            }
+            double ms = (c.nanos - lastNanos) / 1.0E6;
+            double bits = Math.log(SlotLayout.distance(pos, lastPos) / SLOT + 1.0) / Math.log(2.0);
+            lastPos = pos;
+            lastNanos = c.nanos;
+            if (ms < minGapMs) {
+                // Same frame (a double click, a drag), or clicks a network stall delivered together:
+                // not a movement of the hand, and the next move is not comparable to the last one.
+                havePrevMove = false;
+                return;
+            }
+            if (ms > maxGapMs) {
+                havePrevMove = false; // a pause (reading, deciding) is not a movement time
+                return;
+            }
+            if (havePrevMove && Math.abs(bits - prevBits) >= minBits) {
+                double dBits = bits - prevBits;
+                double y = Math.signum(dBits) * (ms - prevMs) / (scaleMs * Math.abs(dBits));
+                y = Math.max(-1.0, Math.min(1.0, y));
+                double logK = test.observe(nullMean - y);
+                moves++;
+                if (telemetryEnabled()) {
+                    telemetry(json.begin().put("y", y, 3).put("ms", ms, 1).put("bits", bits, 2)
+                            .put("logK", logK, 2).put("n", test.count()).end());
+                }
+                if (logK >= threshold && !data.isExempt()) {
+                    flag(1.0, json.begin().put("logK", logK, 2).put("n", test.count())
+                            .put("meanY", nullMean - test.mean(), 3).put("window", c.windowId).end());
+                    test.reset();
+                }
+            }
+            havePrevMove = true;
+            prevBits = bits;
+            prevMs = ms;
+        }
+
+        @Override
+        public void onCloseWindow(int windowId) {
+            window = Integer.MIN_VALUE;
+            havePrevMove = false;
+        }
+
+        /** Moves judged so far (tests). */
+        public int moves() {
+            return moves;
+        }
+
+        public double logWealth() {
+            return test.logWealth();
+        }
+    }
+
+    /**
      * Click pacing inside inventories: auto-armor / stealers / cleaners quick-move a different slot
      * on every single client tick. Humans move the mouse between slots. Same-tick bursts are
      * ignored: vanilla shift + double-click quick-moves every matching slot in one frame.
+     *
+     * <p>0.13.0: the ticks must also be consecutive in time (at most {@code max-gap-ms} apart). Augur
+     * counts client ticks by movement packets, and a 1.21.1 client standing still with a screen open
+     * sends one only every 20 ticks, so a hand clicking about once a second could land every click
+     * just after a new "tick" (a legit looter in round 14 did).</p>
      */
     public static final class ClickSpeed extends Check {
         private final int minRun;
+        private final long maxGapNanos;
         private long lastTick = Long.MIN_VALUE;
+        private long lastNanos;
         private int lastSlot = Integer.MIN_VALUE;
         private int run;
 
         public ClickSpeed(PlayerData data, CheckConfig config) {
             super(data, "Inventory", "ClickSpeed", config, 4.0, 0.05);
             this.minRun = config.getInt("min-run", 8);
+            this.maxGapNanos = (long) (config.getDouble("max-gap-ms", 80.0) * 1.0E6);
         }
 
         @Override
@@ -481,7 +608,9 @@ public final class Inventory {
             if (c.tick == lastTick) {
                 return;
             }
-            boolean consecutive = c.tick - lastTick == 1 && c.slot != lastSlot && c.mode == 1;
+            boolean consecutive = c.tick - lastTick == 1 && c.nanos - lastNanos <= maxGapNanos
+                    && c.slot != lastSlot && c.mode == 1;
+            lastNanos = c.nanos;
             run = consecutive ? run + 1 : 0;
             lastTick = c.tick;
             lastSlot = c.slot;

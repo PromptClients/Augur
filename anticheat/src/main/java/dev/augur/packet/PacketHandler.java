@@ -581,6 +581,9 @@ public final class PacketHandler extends PacketListenerAbstract {
             data.world.setDimension(user.getMinWorldHeight(), user.getTotalWorldHeight());
             try {
                 data.world.setUltraWarm(user.getDimensionType() != null && user.getDimensionType().isUltraWarm());
+                if (user.getDimensionType() != null) {
+                    data.world.setSpawnBlocks(user.getDimensionType().isBedWorking(), user.getDimensionType().isRespawnAnchorWorking());
+                }
             } catch (RuntimeException ignored) {
                 // dimension type unknown: keep the previous value
             }
@@ -686,7 +689,8 @@ public final class PacketHandler extends PacketListenerAbstract {
                 }
             }
         } else if (type == PacketType.Play.Server.OPEN_WINDOW) {
-            data.onOpenWindow(new WrapperPlayServerOpenWindow(event).getContainerId());
+            WrapperPlayServerOpenWindow open = new WrapperPlayServerOpenWindow(event);
+            data.onOpenWindow(open.getContainerId(), open.getType());
         } else if (type == PacketType.Play.Server.CLOSE_WINDOW) {
             data.onServerCloseWindow();
         } else if (type == PacketType.Play.Server.HELD_ITEM_CHANGE) {

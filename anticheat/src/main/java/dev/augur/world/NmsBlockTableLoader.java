@@ -135,6 +135,12 @@ public final class NmsBlockTableLoader {
         Object trapdoorOpen = trapdoorCls.getField("OPEN").get(null);
         Object trapdoorFacingProp = trapdoorCls.getField("FACING").get(null);
         Class<?> shulkerBoxCls = Class.forName("net.minecraft.world.level.block.ShulkerBoxBlock");
+        // 0.13.0: respawn anchors (charge) and beds (the connected half), for anchor/bed optimizers.
+        Class<?> anchorCls = Class.forName("net.minecraft.world.level.block.RespawnAnchorBlock");
+        Object anchorChargeProp = anchorCls.getField("CHARGE").get(null);
+        Class<?> bedCls = Class.forName("net.minecraft.world.level.block.BedBlock");
+        Class<?> blockStateCls = Class.forName("net.minecraft.world.level.block.state.BlockState");
+        java.lang.reflect.Method bedConnected = bedCls.getMethod("getConnectedDirection", blockStateCls);
         Object shulkerFacingProp = shulkerBoxCls.getField("FACING").get(null);
         BlockTable.installContextShapes(
                 staticShape(scaffoldingCls, "STABLE_SHAPE", toAabbs, minX, minY, minZ, maxX, maxY, maxZ),
@@ -388,6 +394,12 @@ public final class NmsBlockTableLoader {
             }
             if (shulkerOrdinal >= 0) {
                 builder.shulkerBox(id, shulkerOrdinal);
+            }
+            if (anchorCls.isInstance(block)) {
+                builder.anchor(id, (Integer) getValue.invoke(state, anchorChargeProp));
+            }
+            if (bedCls.isInstance(block)) {
+                builder.bed(id, ((Enum<?>) bedConnected.invoke(null, state)).ordinal());
             }
             if (fluidHeight > 0.0F) {
                 builder.fluidHeight(id, fluidHeight);

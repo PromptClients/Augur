@@ -396,6 +396,218 @@ class NewChecksTest {
         assertEquals(0, sink.count("Inventory/Unseen"), sink.violations.toString());
     }
 
+    /** Loots three-row chests: each move takes {@code ms(bits)} milliseconds; returns Inventory/Fitts flags. */
+    private long lootChests(Sink sink, PlayerData d, int chests, java.util.Random rng,
+                            java.util.function.DoubleUnaryOperator ms, boolean slotOrder) {
+        for (int open = 0; open < chests; open++) {
+            int wid = 1 + open % 99;
+            int pid = TransactionTracker.TAG | (++pingId);
+            d.onTransactionSent(pid, nanos);
+            d.onOpenWindow(wid, 2); // generic_9x3
+            d.handlePong(pid, nanos);
+            long t = nanos + 400_000_000L;
+            java.util.List<Integer> slots = new java.util.ArrayList<>();
+            for (int s0 = 0; s0 < 27; s0++) {
+                if (rng.nextDouble() < 0.45) {
+                    slots.add(s0); // a scattered loot chest
+                }
+            }
+            if (!slotOrder) {
+                java.util.Collections.shuffle(slots, rng);
+            }
+            int last = -1;
+            for (int slot : slots) {
+                if (last >= 0) {
+                    double dist = dev.augur.data.SlotLayout.distance(dev.augur.data.SlotLayout.position(2, slot),
+                            dev.augur.data.SlotLayout.position(2, last));
+                    double bits = Math.log(dist / 16.0 + 1) / Math.log(2);
+                    t += (long) (ms.applyAsDouble(bits) * 1.0E6);
+                }
+                d.handleClick(wid, slot, 0, 1, false, 2, t);
+                last = slot;
+            }
+            d.handleCloseWindow(wid);
+            nanos = t + 2_000_000_000L;
+            tick(d);
+        }
+        return sink.count("Inventory/Fitts");
+    }
+
+    private static java.util.Random rngFor(String key) {
+        return new java.util.Random(key.hashCode());
+    }
+
+    @Test
+    void handsThatObeyFittsAreNotFlagged() {
+        for (int seed = 0; seed < 20; seed++) {
+            Sink sink = new Sink();
+            PlayerData d = player(sink);
+            warmUp(d);
+            java.util.Random rng = new java.util.Random(seed);
+            // A fast looter: 120 ms + 90 ms per bit (half the slope real players showed), log-normal noise.
+            long flags = lootChests(sink, d, 60, rng,
+                    bits -> (120 + 90 * bits) * Math.exp(0.35 * rng.nextGaussian()), seed % 2 == 0);
+            assertEquals(0, flags, "seed " + seed + ": " + sink.violations);
+        }
+    }
+
+    @Test
+    void distanceBlindDelaysAreFlagged() {
+        int caught = 0;
+        long chestsNeeded = 0;
+        for (int seed = 0; seed < 10; seed++) {
+            Sink sink = new Sink();
+            PlayerData d = player(sink);
+            warmUp(d);
+            java.util.Random rng = new java.util.Random(100 + seed);
+            int chests = 0;
+            while (chests < 60 && sink.count("Inventory/Fitts") == 0) {
+                // 2-4 ticks like a public client's "humanised" stealer, plus network jitter
+                lootChests(sink, d, 1, rng, bits -> 100 + 100 * rng.nextDouble() + 12 * rng.nextGaussian(), seed % 2 == 0);
+                chests++;
+            }
+            if (sink.count("Inventory/Fitts") > 0) {
+                caught++;
+                chestsNeeded += chests;
+            }
+        }
+        assertEquals(10, caught);
+        assertTrue(chestsNeeded / 10.0 <= 30, "mean chests " + chestsNeeded / 10.0);
+    }
+
+    /**
+     * Real players' inventory click pairs (human-data/fitts_vpt.py output), replayed per player
+     * through the check: none may alert. Runs with -Daugur.fittsReplay=human-data/fitts-vpt.json.
+     */
+    @Test
+    void realPlayersInventoryClicksAreClean() throws Exception {
+        String path = System.getProperty("augur.fittsReplay");
+        org.junit.jupiter.api.Assumptions.assumeTrue(path != null && new java.io.File(path).isFile(), "no replay file");
+        String text = java.nio.file.Files.readString(java.nio.file.Path.of(path));
+        // Minimal parse of {"sequences": [{"player": "...", "pairs": [[d, t, k], ...]}, ...]}
+        java.util.Map<String, java.util.List<double[]>> perPlayer = new java.util.LinkedHashMap<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "\"player\":\\s*\"([^\"]+)\",\\s*\"pairs\":\\s*\\[(.*?)\\]\\s*\\}").matcher(text);
+        java.util.regex.Pattern pair = java.util.regex.Pattern.compile("\\[([0-9.]+),\\s*([0-9.]+),\\s*[0-9]+\\]");
+        while (m.find()) {
+            java.util.List<double[]> list = perPlayer.computeIfAbsent(m.group(1), k -> new java.util.ArrayList<>());
+            java.util.regex.Matcher p = pair.matcher(m.group(2));
+            while (p.find()) {
+                list.add(new double[] {Double.parseDouble(p.group(1)), Double.parseDouble(p.group(2))});
+            }
+            list.add(null); // episode boundary
+        }
+        assertTrue(perPlayer.size() > 20, "parsed " + perPlayer.size() + " players");
+        int judged = 0;
+        for (var e : perPlayer.entrySet()) {
+            Sink sink = new Sink();
+            PlayerData d = player(sink);
+            warmUp(d);
+            // Lay each recorded move out on the player inventory: the next slot is the one whose distance
+            // from the current slot best matches the recorded travel.
+            int inv = dev.augur.data.SlotLayout.PLAYER_INVENTORY;
+            long t = nanos;
+            int cur = -1;
+            for (double[] mv : e.getValue()) {
+                if (mv == null) {
+                    d.handleCloseWindow(0);
+                    cur = -1;
+                    t += 5_000_000_000L;
+                    continue;
+                }
+                if (cur < 0) {
+                    cur = 9 + rngFor(e.getKey()).nextInt(36);
+                    d.handleClick(0, cur, 0, 0, false, 1, t);
+                }
+                int best = -1;
+                double bestErr = 1e9;
+                for (int s0 = 9; s0 <= 44; s0++) {
+                    if (s0 == cur) {
+                        continue;
+                    }
+                    double err = Math.abs(dev.augur.data.SlotLayout.distance(dev.augur.data.SlotLayout.position(inv, s0),
+                            dev.augur.data.SlotLayout.position(inv, cur)) - mv[0]);
+                    if (err < bestErr) {
+                        bestErr = err;
+                        best = s0;
+                    }
+                }
+                t += (long) (mv[1] * 1.0E6);
+                d.handleClick(0, best, 0, 0, false, 1, t);
+                cur = best;
+                judged++;
+            }
+            assertEquals(0, sink.count("Inventory/Fitts"), e.getKey() + ": " + sink.violations);
+            nanos = t + 1_000_000_000L;
+        }
+        assertTrue(judged > 1000, "judged " + judged);
+    }
+
+    /**
+     * 0.13.0: an idle client sends a movement packet only every 20 ticks, so a hand clicking about
+     * once a second can land each click just after a new counted tick. Not a per-tick clicker.
+     */
+    @Test
+    void slowClicksBetweenIdleMovementPacketsAreNotAClickRun() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        warmUp(d);
+        for (int i = 0; i < 12; i++) {
+            tick(d);
+            nanos += 950_000_000L;
+            d.handleClick(0, 9 + i, 0, 1, false, 1, nanos);
+        }
+        assertEquals(0, sink.count("Inventory/ClickSpeed"), sink.violations.toString());
+        for (int i = 0; i < 12; i++) {
+            tick(d);
+            d.handleClick(0, 9 + i, 0, 1, false, 1, nanos);
+        }
+        assertTrue(sink.count("Inventory/ClickSpeed") >= 1, sink.violations.toString());
+    }
+
+    /** 0.13.0: a click that detonates an anchor or bed may already have removed it for the client (optimizers). */
+    @Test
+    void detonatingAnAnchorOrABedPredictsAirUntilTheServerAnswers() {
+        BlockTable.Builder b = BlockTable.builder(6, "detonate");
+        b.air(0);
+        b.solid(1, 0.6F);
+        b.solid(2, 0.6F);
+        b.anchor(2, 1); // charged
+        b.solid(3, 0.6F);
+        b.anchor(3, 0); // empty: using it does nothing
+        double[] bedBox = {0, 0, 0, 1, 0.5625, 1};
+        b.set(4, 0, 0.6F, 1.0F, 1.0F, bedBox.clone(), bedBox.clone());
+        b.bed(4, 3); // foot, head to the south
+        b.set(5, 0, 0.6F, 1.0F, 1.0F, bedBox.clone(), bedBox.clone());
+        b.bed(5, 2); // head, foot to the north
+        BlockTable.install(b.build());
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        warmUp(d);
+        d.world.setBlock(2, 64, 2, 2, 0);
+        d.world.setBlock(-2, 64, 2, 3, 0);
+        d.world.setBlock(4, 64, 2, 4, 0);
+        d.world.setBlock(4, 64, 3, 5, 0);
+        d.world.setBlock(-4, 64, 2, 2, 0);
+        d.world.acknowledge(Long.MAX_VALUE / 2);
+        // The Overworld: anchors explode, beds work.
+        d.world.setSpawnBlocks(true, false);
+        d.handlePlace(2, 64, 2, 1, 0.5F, 1.0F, 0.5F, true, false, 5, nanos);
+        assertEquals(0, d.world.id(2, 64, 2));
+        assertEquals(2, d.world.idLate(2, 64, 2));
+        d.handlePlace(-2, 64, 2, 1, 0.5F, 1.0F, 0.5F, true, false, 6, nanos);
+        assertEquals(3, d.world.id(-2, 64, 2));
+        d.handlePlace(4, 64, 2, 1, 0.5F, 0.5F, 0.5F, true, false, 7, nanos);
+        assertEquals(4, d.world.id(4, 64, 2));
+        // The Nether: beds explode (both halves go), anchors work.
+        d.world.setSpawnBlocks(false, true);
+        d.handlePlace(4, 64, 2, 1, 0.5F, 0.5F, 0.5F, true, false, 8, nanos);
+        assertEquals(0, d.world.id(4, 64, 2));
+        assertEquals(0, d.world.id(4, 64, 3));
+        d.handlePlace(-4, 64, 2, 1, 0.5F, 1.0F, 0.5F, true, false, 9, nanos);
+        assertEquals(2, d.world.id(-4, 64, 2));
+    }
+
     @Test
     void packetFloodFlags() {
         Sink sink = new Sink();

@@ -45,6 +45,7 @@ public final class TrackedEntity {
     private double scale = 1.0;
     private double pendingScale = 1.0;
     private long scaleSeq = -1L;
+    private int scaleAckedTicks;
 
     /**
      * 0.12.0: consecutive observer ticks in which both views stood still on the newest position the
@@ -266,9 +267,12 @@ public final class TrackedEntity {
         boolean still = near(late.x, x) && near(late.y, y) && near(late.z, z) && near(early.x, x) && near(early.y, y)
                 && near(early.z, z) && near(lateTargetX, x) && near(lateTargetY, y) && near(lateTargetZ, z);
         stillTicks = still ? Math.min(stillTicks + 1, 1 << 20) : 0;
-        if (scaleSeq >= 0L && ackedSeq >= scaleSeq + 1) {
+        // 0.13.0: the client resizes an entity one tick after the attribute packet (LivingEntity.tick
+        // refreshes dirty attributes after aiStep), so the larger box stays one tick past the answer.
+        if (scaleSeq >= 0L && ackedSeq >= scaleSeq + 1 && ++scaleAckedTicks >= 2) {
             scale = pendingScale;
             scaleSeq = -1L;
+            scaleAckedTicks = 0;
             width = baseWidth * scale;
             height = baseHeight * scale;
         }
@@ -291,6 +295,7 @@ public final class TrackedEntity {
         }
         pendingScale = newScale;
         scaleSeq = seq;
+        scaleAckedTicks = 0;
         double m = Math.max(scale, newScale);
         width = baseWidth * m;
         height = baseHeight * m;

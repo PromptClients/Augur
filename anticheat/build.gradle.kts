@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "dev.augur"
-version = "0.12.0"
+version = "0.13.0"
 
 java {
     toolchain {
@@ -53,6 +53,7 @@ tasks.test {
     System.getProperty("augur.gamecrate")?.let { systemProperty("augur.gamecrate", it) }
     System.getProperty("augur.gamecrateOnly")?.let { systemProperty("augur.gamecrateOnly", it) }
     System.getProperty("augur.gamecrateBlocks")?.let { systemProperty("augur.gamecrateBlocks", it) }
+    System.getProperty("augur.fittsReplay")?.let { systemProperty("augur.fittsReplay", it) }
     System.getProperty("augur.benchJfr")?.let { jvmArgs("-XX:StartFlightRecording=filename=$it,settings=profile") }
     testLogging.showStandardStreams = System.getProperty("augur.bench") != null
     maxHeapSize = "2g"

@@ -125,6 +125,7 @@ public final class CheckRegistry {
             new Inventory.Unseen(data, config.check("inventory")),
             new Inventory.StealReaction(data, config.check("cheststealer")),
             new Inventory.StealBurst(data, config.check("cheststealer")),
+            new Inventory.Fitts(data, config.check("inventory-fitts")),
             new AutoFish(data, config.check("autofish")),
             // randomized probes (dev.augur.probe)
             new dev.augur.check.impl.probe.ProbeAim(data, config.check("probe-aim")),

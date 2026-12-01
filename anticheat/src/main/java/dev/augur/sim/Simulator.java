@@ -31,6 +31,21 @@ public final class Simulator {
     /** Fall-flying (and swimming) pose height. */
     public static final double HEIGHT_GLIDING = 0.6F;
 
+    /**
+     * The player's own dimensions (0.13.0): {@code LivingEntity.getDimensions} scales every pose's
+     * width, height and eye height by the {@code scale} attribute in float arithmetic
+     * ({@code EntityDimensions.scale}), and {@code makeBoundingBox} halves the float width. Step
+     * height, jump strength and speed are separate attributes and do not scale.
+     */
+    private float scale = 1.0F;
+    private double hw = HALF_WIDTH;
+    private double hStand = HEIGHT_STANDING;
+    private double hCrouch = HEIGHT_CROUCHING;
+    private double hLow = HEIGHT_GLIDING;
+    private double eyeStand = 1.62F;
+    private double eyeCrouch = 1.27F;
+    private double eyeLow = 0.4F;
+
     private final double[] box = new double[6];
     private final double[] box2 = new double[6];
     private final double[] stepRegion = new double[6];
@@ -96,12 +111,60 @@ public final class Simulator {
         }
     }
 
-    /** Eye height of the pose whose box is {@code height} high. */
-    static double eyeHeight(double height) {
-        if (height <= HEIGHT_GLIDING + 1.0E-6) {
-            return 0.4F;
+    /** Sets the player's scale attribute (1 = the vanilla 0.6 x 1.8 box). */
+    public void setScale(double attribute) {
+        float f = (float) attribute;
+        if (f == scale) {
+            return;
         }
-        return height <= HEIGHT_CROUCHING + 1.0E-6 ? 1.27F : 1.62F;
+        scale = f;
+        if (f == 1.0F) {
+            hw = HALF_WIDTH;
+            hStand = HEIGHT_STANDING;
+            hCrouch = HEIGHT_CROUCHING;
+            hLow = HEIGHT_GLIDING;
+            eyeStand = 1.62F;
+            eyeCrouch = 1.27F;
+            eyeLow = 0.4F;
+            return;
+        }
+        hw = (double) (0.6F * f / 2.0F);
+        hStand = (double) (1.8F * f);
+        hCrouch = (double) (1.5F * f);
+        hLow = (double) (0.6F * f);
+        eyeStand = (double) (1.62F * f);
+        eyeCrouch = (double) (1.27F * f);
+        eyeLow = (double) (0.4F * f);
+    }
+
+    public float scale() {
+        return scale;
+    }
+
+    /** Half the box width ({@code 0.3F} at scale 1). */
+    public double halfWidth() {
+        return hw;
+    }
+
+    public double heightStanding() {
+        return hStand;
+    }
+
+    public double heightCrouching() {
+        return hCrouch;
+    }
+
+    /** Swimming, crawling, gliding and spin-attack pose height. */
+    public double heightLow() {
+        return hLow;
+    }
+
+    /** Eye height of the pose whose box is {@code height} high. */
+    public double eyeHeight(double height) {
+        if (height <= hLow + 1.0E-6) {
+            return eyeLow;
+        }
+        return height <= hCrouch + 1.0E-6 ? eyeCrouch : eyeStand;
     }
 
     /** The fluid environment for a start position and box height (cached per tick and view). */
@@ -119,7 +182,6 @@ public final class Simulator {
         e.y = y;
         e.z = z;
         e.height = height;
-        double hw = HALF_WIDTH;
         cs.scanFluid(x - hw, y, z - hw, x + hw, y + height, z + hw, BlockTable.WATER, e.water);
         cs.scanFluid(x - hw, y, z - hw, x + hw, y + height, z + hw, BlockTable.LAVA, e.lava);
         e.eyeWater = cs.eyeInWater(x, y + eyeHeight(height), z);
@@ -526,13 +588,13 @@ public final class Simulator {
     }
 
     /** {@code Entity.isFree(dx, dy, dz)}: the moved box collides with no block and holds no fluid. */
-    private static boolean fluidFree(SimState s, double height, CollisionSpace cs, double dx, double dy, double dz) {
-        double minX = s.x - HALF_WIDTH + dx;
+    private boolean fluidFree(SimState s, double height, CollisionSpace cs, double dx, double dy, double dz) {
+        double minX = s.x - hw + dx;
         double minY = s.y + dy;
-        double minZ = s.z - HALF_WIDTH + dz;
-        double maxX = s.x + HALF_WIDTH + dx;
+        double minZ = s.z - hw + dz;
+        double maxX = s.x + hw + dx;
         double maxY = s.y + height + dy;
-        double maxZ = s.z + HALF_WIDTH + dz;
+        double maxZ = s.z + hw + dz;
         return cs.noCollision(minX, minY, minZ, maxX, maxY, maxZ) && !cs.containsFluid(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
@@ -656,7 +718,7 @@ public final class Simulator {
 
         // LivingEntity.fall: the water check at the new position (when not already touching water).
         if (moveWaterCheck && fluidPhysics && (cs.envFlags & BlockTable.WATER) != 0) {
-            cs.scanFluid(s.x - HALF_WIDTH, s.y, s.z - HALF_WIDTH, s.x + HALF_WIDTH, s.y + height, s.z + HALF_WIDTH,
+            cs.scanFluid(s.x - hw, s.y, s.z - hw, s.x + hw, s.y + height, s.z + hw,
                     BlockTable.WATER, moveScan);
             if (moveScan.touching) {
                 if (pushFrom(moveScan, 0.014, vx, vz)) {
@@ -736,7 +798,7 @@ public final class Simulator {
                         }
                         double ddx = Math.abs((double) bx + 0.5 - s.x);
                         double ddz = Math.abs((double) bz + 0.5 - s.z);
-                        double lim = 0.4375 + (double) (0.6F / 2.0F);
+                        double lim = 0.4375 + hw; // HoneyBlock: getBbWidth() / 2.0F
                         if (ddx + 1.0E-7 > lim || ddz + 1.0E-7 > lim) {
                             if (vy < -0.13) {
                                 double k = -0.05 / vy;
@@ -989,10 +1051,10 @@ public final class Simulator {
     }
 
     private boolean canFallAtLeast(SimState s, double ox, double oz, float f, CollisionSpace cs, double height) {
-        double minX = s.x - HALF_WIDTH;
-        double minZ = s.z - HALF_WIDTH;
-        double maxX = s.x + HALF_WIDTH;
-        double maxZ = s.z + HALF_WIDTH;
+        double minX = s.x - hw;
+        double minZ = s.z - hw;
+        double maxX = s.x + hw;
+        double maxZ = s.z + hw;
         return cs.noCollision(minX + ox, s.y - (double) f - (double) 1.0E-5F, minZ + oz,
                 maxX + ox, s.y, maxZ + oz);
     }
@@ -1004,10 +1066,10 @@ public final class Simulator {
             s.hasSupport = false;
             return;
         }
-        double minX = s.x - HALF_WIDTH;
-        double minZ = s.z - HALF_WIDTH;
-        double maxX = s.x + HALF_WIDTH;
-        double maxZ = s.z + HALF_WIDTH;
+        double minX = s.x - hw;
+        double minZ = s.z - hw;
+        double maxX = s.x + hw;
+        double maxZ = s.z + hw;
         int idx = cs.findSupport(minX, s.y - 1.0E-6, minZ, maxX, s.y, maxZ, s.x, s.y, s.z);
         if (idx < 0 && !s.supportNoBlocks) {
             idx = cs.findSupport(minX - cx, s.y - 1.0E-6, minZ - cz, maxX - cx, s.y, maxZ - cz, s.x, s.y, s.z);
@@ -1093,12 +1155,12 @@ public final class Simulator {
         return Mth.floor(s.z);
     }
 
-    static void setBox(double[] b, double x, double y, double z, double height) {
-        b[0] = x - HALF_WIDTH;
+    void setBox(double[] b, double x, double y, double z, double height) {
+        b[0] = x - hw;
         b[1] = y;
-        b[2] = z - HALF_WIDTH;
-        b[3] = x + HALF_WIDTH;
+        b[2] = z - hw;
+        b[3] = x + hw;
         b[4] = y + height;
-        b[5] = z + HALF_WIDTH;
+        b[5] = z + hw;
     }
 }

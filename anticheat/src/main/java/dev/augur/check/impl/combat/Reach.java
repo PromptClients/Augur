@@ -57,8 +57,13 @@ public final class Reach extends Check {
         if (expansion > 0.0) {
             box.expand(expansion);
         }
+        double sc = data.ownScale();
+        if (Double.isNaN(sc)) {
+            return; // the player's own scale is changing: either eye height is possible
+        }
         double closest = Double.MAX_VALUE;
-        for (double eye : GUARD_EYE_HEIGHTS) {
+        for (double eye0 : GUARD_EYE_HEIGHTS) {
+            double eye = eye0 * sc;
             for (int s = 0; s <= 4; s++) {
                 double g = s / 4.0;
                 closest = Math.min(closest, RayTrace.distanceToBox(a.px + (a.x - a.px) * g,
@@ -92,6 +97,10 @@ public final class Reach extends Check {
         double yawSpan = c.rotationChanged ? MathUtil.wrapDegrees(c.yaw - a.preYaw) : 0.0;
         double pitchSpan = c.rotationChanged ? c.pitch - a.prePitch : 0.0;
 
+        double sc = data.ownScale();
+        if (Double.isNaN(sc)) {
+            return;
+        }
         double bestRay = Double.MAX_VALUE;
         double bestClosest = Double.MAX_VALUE;
         // Vanilla picks from getEyePosition(partialTick): somewhere on the segment between the last
@@ -101,7 +110,7 @@ public final class Reach extends Check {
             for (int s = 0; s <= 2; s++) {
                 double g = s / 2.0;
                 double ex = a.px + (a.x - a.px) * g;
-                double ey = a.py + (a.y - a.py) * g + eye;
+                double ey = a.py + (a.y - a.py) * g + eye * sc;
                 double ez = a.pz + (a.z - a.pz) * g;
                 bestClosest = Math.min(bestClosest, RayTrace.distanceToBox(ex, ey, ez, box));
                 for (int i = 0; i < LOOK_SAMPLES; i++) {

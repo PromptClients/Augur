@@ -128,6 +128,8 @@ public final class Actions {
         public long containerVisibleNanos;
         /** The previous container had the same window id (ids wrap at 100), so the id is ambiguous. */
         public boolean windowIdReused;
+        /** Screen layout of the click's window ({@link SlotLayout}): a menu type id, PLAYER_INVENTORY or UNKNOWN. */
+        public int menuType = SlotLayout.UNKNOWN;
     }
 
     public static final int DIG_START = 0;

@@ -38,7 +38,7 @@ public final class BlockTableDump {
     public static void write(BlockTable t, String[] names, Path out) throws IOException {
         try (BufferedWriter w = Files.newBufferedWriter(out, StandardCharsets.UTF_8)) {
             w.write("# Augur block table: id\tname\tflags\tfriction\tspeed\tjump\tfluid\toffsetType\toffsetShapes"
-                    + "\tmaxH\tmaxV\tcontext\thost\tcollision\toutline\tladder\ttrapdoor\tshulker\n");
+                    + "\tmaxH\tmaxV\tcontext\thost\tcollision\toutline\tladder\ttrapdoor\tshulker\tanchor\tbed\n");
             for (int id = 0; id < t.size(); id++) {
                 StringBuilder sb = new StringBuilder(160);
                 sb.append(id).append('\t').append(names[id] == null ? "" : names[id]).append('\t')
@@ -53,6 +53,8 @@ public final class BlockTableDump {
                 // 0.12.0 columns (facing ordinal + 1, 0 for none); older dumps end at the outline.
                 sb.append('\t').append(t.ladderFacing(id)).append('\t').append(t.trapdoorFacing(id))
                         .append('\t').append(t.shulkerFacing(id));
+                // 0.13.0 columns (anchor charge + 1, bed connected direction + 1).
+                sb.append('\t').append(t.anchorCharge(id)).append('\t').append(t.bedConnected(id));
                 sb.append('\n');
                 w.write(sb.toString());
             }
@@ -116,6 +118,16 @@ public final class BlockTableDump {
                 }
                 if (shulker > 0) {
                     b.shulkerBox(id, shulker - 1);
+                }
+            }
+            if (f.length >= 20) {
+                int anchor = Integer.parseInt(f[18]);
+                int bed = Integer.parseInt(f[19]);
+                if (anchor > 0) {
+                    b.anchor(id, anchor - 1);
+                }
+                if (bed > 0) {
+                    b.bed(id, bed - 1);
                 }
             }
         }

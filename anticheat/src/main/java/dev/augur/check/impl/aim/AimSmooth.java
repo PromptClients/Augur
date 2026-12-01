@@ -134,7 +134,7 @@ public final class AimSmooth extends Check {
         double eyeZ = c.validDelta ? c.lastZ : c.z;
         double dx = tx - eyeX;
         double dz = tz - eyeZ;
-        double dy = c.targetViewY - (eyeY + 1.62);
+        double dy = c.targetViewY - (eyeY + 1.62 * data.eyeScale());
         double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (dist > maxDistance || dist < 0.6) {
             haveLast = false;
@@ -211,7 +211,7 @@ public final class AimSmooth extends Check {
             return;
         }
         double ex = atk.x;
-        double ey = atk.y + 1.62;
+        double ey = atk.y + 1.62 * data.eyeScale();
         double ez = atk.z;
         double errBefore = MathUtil.angleTo(atk.prevYaw, atk.prevPitch, ex, ey, ez,
                 atk.targetViewX, atk.targetViewY, atk.targetViewZ);

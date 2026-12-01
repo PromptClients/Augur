@@ -59,7 +59,7 @@ public final class TriggerBot extends Check {
         RayCaster.viewVector((float) c.yaw, (float) c.pitch, look);
         // The hitbox as rendered when this tick's rotation was chosen (before this tick's interpolation).
         box.setEntity(c.targetViewX, c.targetViewY - t.height * 0.5, c.targetViewZ, t.width, t.height);
-        double d = ray.intersect(c.lastX, c.lastY + 1.62, c.lastZ, look.x, look.y, look.z,
+        double d = ray.intersect(c.lastX, c.lastY + 1.62 * data.eyeScale(), c.lastZ, look.x, look.y, look.z,
                 box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
         boolean now = d >= 0.0 && d <= 3.0;
 

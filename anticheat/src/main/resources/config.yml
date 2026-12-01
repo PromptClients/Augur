@@ -459,11 +459,24 @@ checks:
     reaction-millis: 75.0
     burst-clicks: 6         # quick-moves of 3+ item types inside one 5 ms window with no ping answer between
 
+  inventory-fitts:          # clicks whose pace ignores how far apart the slots are (Fitts's law; humanised stealers, cleaners)
+    enabled: true
+    alert-vl: 1.0
+    decay-per-second: 0.0
+    null-mean: 0.15         # a hand's mean y is at least this (VPT: 0.41 overall, 0.21+ for every player with 50+ moves)
+    ms-per-bit: 150.0       # scale of y: extra milliseconds per bit of difficulty that count as a full +1
+    min-bits: 0.75          # two moves must differ by this much difficulty to be compared
+    min-gap-ms: 20.0        # faster pairs are same-frame bursts (shift + double-click, drags), not moves
+    max-gap-ms: 1000.0      # slower pairs are pauses
+    alpha: 1.0E-4           # chance a hand that obeys the null ever alerts (anytime-valid)
+    max-bet: 0.7
+
   inventory:                # rotation / movement keys / actions while an inventory screen is open; click pacing
     enabled: true
     alert-vl: 3.0
     decay-per-second: 0.05
     min-run: 8
+    max-gap-ms: 80.0        # ClickSpeed: consecutive ticks must also be this close in time (idle clients skip movement packets)
 
   autototem:                # ticks between the earliest moment a totem pop was visible and the refill
     enabled: true           # (an upper bound on reaction time; humans need 3+ ticks even hover-totem)

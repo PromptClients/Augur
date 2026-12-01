@@ -31,8 +31,17 @@ public final class BlockInteract {
     /** With the swimming, crawling, spin-attack or fall-flying pose possible (eye 0.4, 0.10.0). */
     private static final double[] EYE_HEIGHTS_LOW = {1.62F, 1.27F, 0.4F};
 
-    private static double[] eyes(boolean lowPose) {
-        return lowPose ? EYE_HEIGHTS_LOW : EYE_HEIGHTS;
+    private static double[] eyes(boolean lowPose, double scale) {
+        double[] base = lowPose ? EYE_HEIGHTS_LOW : EYE_HEIGHTS;
+        if (scale == 1.0) {
+            return base;
+        }
+        // The player's own scale attribute (0.13.0) scales every eye height.
+        double[] out = new double[base.length];
+        for (int i = 0; i < base.length; i++) {
+            out[i] = base[i] * scale;
+        }
+        return out;
     }
 
     private BlockInteract() {
@@ -117,8 +126,8 @@ public final class BlockInteract {
             }
             double minEx = Math.min(p.px, p.ppx);
             double maxEx = Math.max(p.px, p.ppx);
-            double minEy = Math.min(p.py, p.ppy) + (p.lowPose ? EYE_HEIGHTS_LOW[2] : EYE_HEIGHTS[1]);
-            double maxEy = Math.max(p.py, p.ppy) + EYE_HEIGHTS[0];
+            double minEy = Math.min(p.py, p.ppy) + (p.lowPose ? EYE_HEIGHTS_LOW[2] : EYE_HEIGHTS[1]) * data.eyeScale();
+            double maxEy = Math.max(p.py, p.ppy) + EYE_HEIGHTS[0] * data.eyeScale();
             double minEz = Math.min(p.pz, p.ppz);
             double maxEz = Math.max(p.pz, p.ppz);
             // An eye inside the block can see any of its faces.
@@ -193,7 +202,7 @@ public final class BlockInteract {
             double cz = p.z + 0.5;
             double[][] feet = {{p.px, p.py, p.pz}, {p.ppx, p.ppy, p.ppz}};
             for (double[] f : feet) {
-                for (double h : eyes(p.lowPose)) {
+                for (double h : eyes(p.lowPose, data.eyeScale())) {
                     double ex = f[0];
                     double ey = f[1] + h;
                     double ez = f[2];
@@ -228,7 +237,7 @@ public final class BlockInteract {
             double hy = p.y + p.cursorY;
             double hz = p.z + p.cursorZ;
             double best = Double.MAX_VALUE;
-            for (double eye : eyes(p.lowPose)) {
+            for (double eye : eyes(p.lowPose, data.eyeScale())) {
                 best = Math.min(best, dist(p.px, p.py + eye, p.pz, hx, hy, hz));
                 best = Math.min(best, dist(p.ppx, p.ppy + eye, p.ppz, hx, hy, hz));
             }
@@ -309,7 +318,7 @@ public final class BlockInteract {
             double cy = p.y + p.cursorY;
             double cz = p.z + p.cursorZ;
             BlockTable table = BlockTable.get();
-            for (double eye : eyes(p.lowPose)) {
+            for (double eye : eyes(p.lowPose, data.eyeScale())) {
                 for (int s = 0; s <= 4; s++) {
                     double f = s / 4.0;
                     double ex = p.ppx + (p.px - p.ppx) * f;
@@ -434,8 +443,8 @@ public final class BlockInteract {
             }
             double minEx = Math.min(d.px, d.ppx);
             double maxEx = Math.max(d.px, d.ppx);
-            double minEy = Math.min(d.py, d.ppy) + (d.lowPose ? EYE_HEIGHTS_LOW[2] : EYE_HEIGHTS[1]);
-            double maxEy = Math.max(d.py, d.ppy) + EYE_HEIGHTS[0];
+            double minEy = Math.min(d.py, d.ppy) + (d.lowPose ? EYE_HEIGHTS_LOW[2] : EYE_HEIGHTS[1]) * data.eyeScale();
+            double maxEy = Math.max(d.py, d.ppy) + EYE_HEIGHTS[0] * data.eyeScale();
             double minEz = Math.min(d.pz, d.ppz);
             double maxEz = Math.max(d.pz, d.ppz);
             if (maxEx >= box[0] && minEx <= box[3] && maxEy >= box[1] && minEy <= box[4] && maxEz >= box[2] && minEz <= box[5]) {
@@ -447,7 +456,7 @@ public final class BlockInteract {
             }
             // Closest point of the block to the nearest eye.
             double best = Double.MAX_VALUE;
-            for (double eye : eyes(d.lowPose)) {
+            for (double eye : eyes(d.lowPose, data.eyeScale())) {
                 best = Math.min(best, boxDistance(d.px, d.py + eye, d.pz));
                 best = Math.min(best, boxDistance(d.ppx, d.ppy + eye, d.ppz));
             }

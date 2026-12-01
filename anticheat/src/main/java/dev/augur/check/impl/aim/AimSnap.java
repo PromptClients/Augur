@@ -71,7 +71,7 @@ public final class AimSnap extends Check {
             pPrevYaw = c.lastYaw;
             pPrevPitch = c.lastPitch;
             pEyeX = a.x;
-            pEyeY = a.y + 1.62;
+            pEyeY = a.y + 1.62 * data.eyeScale();
             pEyeZ = a.z;
             pTargetKnown = a.targetViewKnown;
             pTx = a.targetViewX;
@@ -101,7 +101,7 @@ public final class AimSnap extends Check {
         double errPost = Double.NaN;
         if (a.targetViewKnown) {
             double ex = a.x;
-            double ey = a.y + 1.62;
+            double ey = a.y + 1.62 * data.eyeScale();
             double ez = a.z;
             double cx = a.targetViewX;
             double cy = a.targetViewY;
