@@ -391,4 +391,75 @@ class EnvironmentTest {
         }
         assertTrue(boostFlags >= 30, "elytra boost flags " + boostFlags);
     }
+
+    /**
+     * A public bypass report (2026-11-29): an anticheat that allows a box of velocities while a rocket is attached
+     * (instead of the rocket's own update, v += look*0.1 + (look*1.5 - v)*0.5) lets a client hover,
+     * saturate both horizontal axes on a diagonal, or pump vertical speed into horizontal speed.
+     * Augur applies the rocket update exactly (0..boostsMax rockets), so each trick is an offset.
+     */
+    @Test
+    void fireworkUncertaintyBoxTricksAreCaught() {
+        // Warm up: a real boosted glide at yaw -45 (diagonal), then each trick with the rocket still
+        // attached. The test world is small: ticks outside its loaded chunks are not predicted, so the
+        // checks count predicted ticks and require a flag on every one of them.
+        java.util.function.Supplier<Glider> boosted = () -> {
+            Glider g = new Glider();
+            g.in.yaw = -45.0F;
+            for (int i = 0; i < 20; i++) {
+                g.tick(1);
+            }
+            return g;
+        };
+        // Hover / instant stop: no movement at all while a rocket burns.
+        Glider hover = boosted.get();
+        int[] hoverCount = new int[2];
+        for (int i = 0; i < 40; i++) {
+            hover.s.vx = hover.s.vy = hover.s.vz = 0.0;
+            count(hover.send(1), hoverCount);
+        }
+        assertTrue(hoverCount[0] >= 15 && hoverCount[1] == hoverCount[0], "hover " + java.util.Arrays.toString(hoverCount));
+
+        // Diagonal saturation: 1.68 on both horizontal axes (2.38 b/t; vanilla settles at 1.7 b/t), level.
+        // The client's best excuse is "the rocket did not boost me", which still costs it the glide drag
+        // (about 0.028 per tick, nine times the threshold).
+        Glider diagonal = boosted.get();
+        int[] diagonalCount = new int[2];
+        for (int i = 0; i < 40; i++) {
+            diagonal.s.x += 1.68;
+            diagonal.s.z += 1.68;
+            diagonal.s.vx = 1.68;
+            diagonal.s.vy = 0.0;
+            diagonal.s.vz = 1.68;
+            count(diagonal.send(1), diagonalCount);
+        }
+        assertTrue(diagonalCount[0] >= 15 && diagonalCount[1] == diagonalCount[0],
+                "diagonal " + java.util.Arrays.toString(diagonalCount));
+
+        // Wave pump: keep the horizontal momentum and take +1.7 vertical on a climb tick.
+        Glider pump = boosted.get();
+        int[] pumpCount = new int[2];
+        for (int i = 0; i < 40; i++) {
+            double keep = Math.max(Math.hypot(pump.s.vx, pump.s.vz), 1.6);
+            pump.pitch = (i % 2 == 0) ? -74.0F : 0.0F;
+            pump.s.vx = keep * 0.7071;
+            pump.s.vz = keep * 0.7071;
+            pump.s.vy = (i % 2 == 0) ? 1.7 : -0.2;
+            pump.s.x += pump.s.vx;
+            pump.s.y += pump.s.vy;
+            pump.s.z += pump.s.vz;
+            count(pump.send(1), pumpCount);
+        }
+        assertTrue(pumpCount[0] >= 15 && pumpCount[1] >= pumpCount[0] - 1, "pump " + java.util.Arrays.toString(pumpCount));
+    }
+
+    /** counts[0]: predicted ticks, counts[1]: predicted ticks over the threshold. */
+    private static void count(PredictionResult r, int[] counts) {
+        if (r.predicted) {
+            counts[0]++;
+            if (r.offset > THRESHOLD) {
+                counts[1]++;
+            }
+        }
+    }
 }

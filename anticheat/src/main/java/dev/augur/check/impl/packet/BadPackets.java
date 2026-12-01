@@ -177,7 +177,7 @@ public final class BadPackets {
      * any later packet, so answering a ping sent after the teleport first is a cancelled confirm:
      * the server then drops every movement packet (the player looks frozen to everyone else and
      * can still hit within the server's 6-block interaction allowance of the frozen spot) while
-     * the client walks on (Grim issue #2991).
+     * the client walks on (a public bypass report).
      */
     public static final class Teleport extends Check {
         public Teleport(PlayerData data, CheckConfig config) {
@@ -231,7 +231,7 @@ public final class BadPackets {
      * and SWAP_ITEM_WITH_OFFHAND ({@code handleKeybinds}) with {@code BlockPos.ZERO},
      * {@code Direction.DOWN} and sequence 0: none of them is a block action. A release with another
      * face or position is a hand-built packet (NoSlow modes that mark their own releases, an idea
-     * from Intave's protocol scanner); no threshold.
+     * from another anticheat's protocol checks); no threshold.
      */
     public static final class Action extends Check {
         public Action(PlayerData data, CheckConfig config) {

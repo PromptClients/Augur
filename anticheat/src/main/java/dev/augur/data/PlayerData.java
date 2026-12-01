@@ -998,7 +998,7 @@ public final class PlayerData {
         // The item counts as stable when the slot held at every tick end of the last 5 ticks is
         // the same and the server forced no slot change (attack attributes come from the main
         // thread, a few ticks behind). Slot packets in between that return to the slot within the
-        // tick are vanilla-neutral: LiquidBounce's GrimKeepSprint disabler sends slot+1 and back
+        // tick are vanilla-neutral: LiquidBounce's KeepSprint disabler sends slot+1 and back
         // before every hit to make anticheats think the ticker was reset.
         boolean stableItem = tick - tickEndSlotChangedTick > 5 && tick - serverSlotChangedTick > 5
                 && heldSlot == tickEndSlot;
@@ -1346,9 +1346,15 @@ public final class PlayerData {
         boolean idleRecently = tick - lastIdleTick <= TrackedEntity.LERP_STEPS
                 || (lastFlyingNanos != 0L && now - lastFlyingNanos > IDLE_GAP_NANOS);
         r.idleRecently = idleRecently;
-        r.targetKnown = target != null && !dev.augur.world.EntitySizes.clientSimulated(target.type)
+        // An entity id the server spawned again (a player who died and respawned keeps the id) is a
+        // new incarnation somewhere else. Until the client answers the first ping sent after that
+        // spawn, its attack may be aimed at the previous incarnation (players click a dying
+        // opponent), whose place is no longer tracked: such attacks are not judged by position
+        // (round 11: a vanilla client's hits on a body that had just respawned 28 blocks away).
+        boolean spawnUnseen = target != null && transactions.ackedSeq() < target.spawnSeq + 1L;
+        r.targetKnown = target != null && !spawnUnseen && !dev.augur.world.EntitySizes.clientSimulated(target.type)
                 && target.buildCandidateBox(idleRecently, r.candidateBox);
-        if (target != null && target.hasView() && !projectile) {
+        if (target != null && !spawnUnseen && target.hasView() && !projectile) {
             r.targetViewX = target.viewX();
             r.targetViewY = target.viewY() + target.height * 0.5;
             r.targetViewZ = target.viewZ();
@@ -1477,7 +1483,7 @@ public final class PlayerData {
             // Vanilla sends ACCEPT_TELEPORTATION from inside handleMovePlayer, before it can
             // process any later packet, so a ping sent after the teleport cannot be answered first.
             // Cancelling the confirm makes the server ignore every movement packet (others see the
-            // player frozen) while the client moves and attacks (Grim issue #2991).
+            // player frozen) while the client moves and attacks (a public bypass report).
             if (pendingServerTeleports > 0 && !teleportSkipReported && acked > teleportSeq[teleportHead]
                     && confirmsTeleports()) {
                 teleportSkipReported = true;

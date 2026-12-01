@@ -13,7 +13,7 @@ import dev.augur.sim.PredictionResult;
  * <p>Simulation/Offset flags a tick whose offset exceeds the threshold (0.003 blocks by default,
  * set for the harness bots; vanilla clients match to ~1e-9). That leaves an envelope: a client
  * that adds 0.0029 blocks along its motion every tick is never flagged, the "keep it inside the
- * prediction's envelope" approach several clients take against Grim. The residual of a legitimate
+ * prediction's envelope" approach several clients take against prediction anticheats. The residual of a legitimate
  * client is noise without a direction; a rider's points the way it gains. A one-sided CUSUM sums
  * the residual along the horizontal motion (and upwards while airborne) minus an allowance, and
  * alarms once the excess passes {@code limit} blocks.</p>

@@ -86,6 +86,45 @@ class CheckScenarioTest {
     }
 
     @Test
+    void hitsOnAPlayerWhoJustRespawnedAreJudgedOnlyOnceTheClientSawTheRespawn() {
+        // Round 11, a real vanilla client: it kept clicking an opponent it had just killed while the
+        // server respawned that player (same entity id) 28 blocks away.
+        CapturingSink sink = new CapturingSink();
+        PlayerData d = newPlayer(sink);
+        TrackedEntity t = d.entities.spawnPlayer(TARGET, 0.0, 64.0, 2.5);
+        tick(d, 0, 0, 0F, 10F);
+        for (int i = 0; i < 5; i++) {
+            tick(d, 0, 0, yawAt(0, 0, t), 10F);
+            d.handleAttack(TARGET, nanos);
+            d.handleSwing(nanos);
+        }
+        // Death and respawn: the server destroys the body and spawns the same id at the spawn point.
+        long seq = d.transactions.sentSeq();
+        d.entities.remove(TARGET);
+        d.entities.spawnPlayer(TARGET, 0.0, 64.0, -28.0).spawnSeq = seq;
+        // The client has not processed that yet (the next ping is still unanswered): its clicks
+        // land on the dying body in front of it.
+        int pending = TransactionTracker.TAG | (++pingId);
+        d.onTransactionSent(pending, nanos);
+        for (int i = 0; i < 3; i++) {
+            nanos += 50_000_000L;
+            d.handleFlying(true, 0.0, 64.0, 0.0, true, 0F, 10F, true, nanos);
+            d.handleAttack(TARGET, nanos);
+            d.handleSwing(nanos);
+        }
+        assertEquals(0, sink.count("Reach/A"), sink.violations.toString());
+        // Once it answered, the respawned player is where the server says: hitting it from 28 blocks
+        // is reach again.
+        d.handlePong(pending, nanos + 1);
+        for (int i = 0; i < 3; i++) {
+            tick(d, 0, 0, 180F, 10F);
+            d.handleAttack(TARGET, nanos);
+            d.handleSwing(nanos);
+        }
+        assertTrue(sink.count("Reach/A") >= 2, sink.violations.toString());
+    }
+
+    @Test
     void velocityReductionIsFlaggedAndFullVelocityIsNot() {
         for (double taken : new double[] {1.0, 0.9}) {
             CapturingSink sink = new CapturingSink();

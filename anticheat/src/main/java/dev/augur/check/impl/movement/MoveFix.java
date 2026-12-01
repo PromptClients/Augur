@@ -16,7 +16,7 @@ import dev.augur.util.MathUtil;
  * engine: the keys are pressed relative to the camera, the physics runs relative to the sent yaw.
  * So the clients translate the player's intended direction into the key combination that comes
  * closest to it relative to the <em>sent</em> yaw. Every packet is then physically perfect, which
- * is why the feature exists: it is what makes silent rotations pass Grim-style simulation.</p>
+ * is why the feature exists: it is what makes silent rotations pass simulation-based checks.</p>
  *
  * <p>It leaves a trace in the keys the engine recovers. The world direction a player keeps moving
  * in (yaw plus key angle, averaged over the last {@code history} ticks) and the yaw of this tick

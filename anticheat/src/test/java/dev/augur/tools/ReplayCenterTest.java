@@ -46,7 +46,11 @@ class ReplayCenterTest {
             "Backtrack/Stale", "AutoClicker/Distribution", "NoSwing/Attack", "UseRotation/Mismatch",
             "UseRotation/Snap", "KeepSprint/Slowdown", "Velocity/Horizontal", "Velocity/JumpReset",
             "Timer/Clock", "Timer/Balance", "PacketOrder/Post", "SprintReset/Order", "Disabler/Transaction",
-            "BadPackets/Transaction", "MultiAura/Targets", "Probe/Aim", "BadPackets/Position");
+            "BadPackets/Transaction", "MultiAura/Targets", "Probe/Aim", "BadPackets/Position",
+            // Journals carry one synthetic ping per recorded own movement, stamped with ReplayMod's
+            // recording time (ReplayMod 1.0.x records the player only when it moves: 18.5-19.9 records
+            // per second with gaps of seconds), so tick-rate checks have nothing real to measure.
+            "Timer/Drift");
     private static final Pattern NUM = Pattern.compile("\"([A-Za-z0-9]+)\":(-?[0-9.]+(?:E-?\\d+)?|true|false)");
 
     static final class Stats implements AlertSink {
@@ -169,6 +173,23 @@ class ReplayCenterTest {
                             + "maxEarly=%6.3f verdicts=%d | reaction: events=%3.0f maxEarly=%6.3f (t %5.2f) | %s%n",
                     f.getFileName(), label, r.seconds(), r.attacks(), evals, maxR0, tAtMax, maxR0Sig, maxEarly,
                     lag0Verdicts, events, maxReaction, reactionT, kept));
+            // The early-response path's margin: the largest R0+R1 among evaluations that meet its other
+            // two conditions (R0 >= 0.3, t >= 4), i.e. what min-early-response must stay above.
+            double earlyQualified = Double.NaN;
+            for (Map<String, Double> m : st.smooth) {
+                if (m.getOrDefault("verdict", 0.0) > 0.5) {
+                    rows.append("    Aim/Smooth verdict ").append(new TreeMap<>(m)).append('\n');
+                }
+                if (m.getOrDefault("r0", 0.0) >= 0.3 && m.getOrDefault("tEarly", 0.0) >= 4.0) {
+                    double e = m.getOrDefault("early", Double.NaN);
+                    if (Double.isNaN(earlyQualified) || e > earlyQualified) {
+                        earlyQualified = e;
+                    }
+                }
+            }
+            if (!Double.isNaN(earlyQualified)) {
+                rows.append(String.format(Locale.ROOT, "    early-path max R0+R1 %.3f%n", earlyQualified));
+            }
         }
         StringBuilder head = new StringBuilder();
         head.append(String.format(Locale.ROOT, "replays=%d quantize=%s rotationGrid=%.5f positionGrid=%.5f%n",

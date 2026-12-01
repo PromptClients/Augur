@@ -502,6 +502,96 @@ class ClientBypassTest {
         assertTrue(sink.count("Timer/Balance") >= 3, sink.telemetry.toString());
     }
 
+    // ---- Timer/Drift (round 11) ---------------------------------------------------------------
+
+    /** One client tick with a ping answered after {@code rttMillis}; {@code extra} more moves (a fast clock). */
+    private void clockTick(PlayerData d, long rttMillis, int extra) {
+        pingAnswered(d, rttMillis);
+        nanos += 50_000_000L;
+        for (int k = 0; k <= extra; k++) {
+            move(d);
+        }
+    }
+
+    @Test
+    void slowTimerFlagsOnlyOnDrift() {
+        // Meteor Timer at 1.005: one extra tick every 200, for three minutes.
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        java.util.Random rnd = new java.util.Random(11);
+        walk(d, 20);
+        for (int i = 0; i < 3600; i++) {
+            clockTick(d, 50 + rnd.nextInt(60), i % 200 == 199 ? 1 : 0);
+        }
+        assertTrue(sink.count("Timer/Drift") >= 3, sink.details.toString());
+        assertEquals(0, sink.count("Timer/Balance"), sink.details.toString());
+    }
+
+    @Test
+    void legitClockWithJitterStallsAndQueueDrainPasses() {
+        // Four minutes: RTT jitter, a 300 ms frame stall every 20 s (vanilla catch-up), and twice a
+        // network queue that fills over 20 s (RTT to 900 ms) and drains in 5 s.
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        java.util.Random rnd = new java.util.Random(12);
+        walk(d, 20);
+        for (int i = 0; i < 4800; i++) {
+            long rtt = 40 + rnd.nextInt(100);
+            int phase = i % 2400;
+            if (phase >= 600 && phase < 1000) {
+                rtt += (phase - 600) * 2;           // filling: +100 ms per second
+            } else if (phase >= 1000 && phase < 1100) {
+                rtt += (1100 - phase) * 8;          // draining
+            }
+            if (i % 400 == 399) {
+                int[] ids = new int[6];
+                for (int k = 0; k < 6; k++) {
+                    ids[k] = TransactionTracker.TAG | (++pingId);
+                    d.onTransactionSent(ids[k], nanos);
+                    nanos += 50_000_000L;
+                }
+                for (int id : ids) {
+                    d.handlePong(id, nanos + rtt * 1_000_000L);
+                }
+                for (int k = 0; k < 6; k++) {
+                    move(d);
+                }
+                continue;
+            }
+            clockTick(d, rtt, 0);
+        }
+        assertEquals(0, sink.count("Timer/Drift"), sink.details.toString());
+    }
+
+    @Test
+    void slowTimerStillFlagsAcrossTeleports() {
+        // Servers teleport players (spawn, warps; the real-client harness every 20 s): the balance
+        // history is kept across them.
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        java.util.Random rnd = new java.util.Random(14);
+        walk(d, 20);
+        for (int i = 0; i < 3600; i++) {
+            if (i % 400 == 0) {
+                d.onServerTeleport(false, false, false);
+            }
+            clockTick(d, 50 + rnd.nextInt(60), i % 200 == 199 ? 1 : 0);
+        }
+        assertTrue(sink.count("Timer/Drift") >= 2, sink.details.toString());
+    }
+
+    @Test
+    void onePercentTimerFlags() {
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        java.util.Random rnd = new java.util.Random(13);
+        walk(d, 20);
+        for (int i = 0; i < 2400; i++) {
+            clockTick(d, 50 + rnd.nextInt(60), i % 100 == 99 ? 1 : 0);
+        }
+        assertTrue(sink.count("Timer/Drift") >= 3, sink.details.toString());
+    }
+
     // ---- Inventory/Instant ------------------------------------------------------------------
 
     @Test
@@ -627,7 +717,7 @@ class ClientBypassTest {
         assertTrue(sink2.count("Simulation/Offset") >= 3, sink2.details.toString());
     }
 
-    // ---- BadPackets/Teleport: cancelled teleport confirms (Grim issue #2991) -------------------
+    // ---- BadPackets/Teleport: cancelled teleport confirms (a public bypass report) -------------
 
     @Test
     void teleportConfirmedBeforeLaterPingsPasses() {

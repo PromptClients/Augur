@@ -16,8 +16,8 @@ import java.util.Set;
  * ordinary {@code travel}) and reports the result in a VEHICLE_MOVE every tick, right after the
  * tick's rotation packet. The vanilla server only refuses moves of more than 10 blocks or 0.25
  * blocks of disagreement with its own collision, and kicks a floating vehicle after 4 s only when
- * flight is disallowed, so mount speed and mount fly modules (EntitySpeed, HorseFly, Grim issue
- * #2983) pass it. Augur's prediction engine simulates players, not mounts; these checks hold the
+ * flight is disallowed, so mount speed and mount fly modules (EntitySpeed, HorseFly) pass
+ * it. Augur's prediction engine simulates players, not mounts; these checks hold the
  * mount to the parts of {@code travel} that bound it whatever the rider pressed:</p>
  *
  * <ul>

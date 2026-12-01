@@ -100,7 +100,9 @@ checks:
     # Early response R0 + R1 (within 50 ms): latency smears an assist's same-tick response into
     # lag 1, human visuomotor delay leaves both empty. Harness: legit up to ~0.71 but then with
     # R0 < 0.3; strong assist >= 0.86 with R0 >= 0.5. Both conditions are required.
-    min-early-response: 0.75
+    # Round 11: 965 real PvP replays (247 h) reached 0.757-0.796 with R0 >= 0.3 and t >= 4 in four
+    # players (two alerted at 0.75), so the bar is 0.85.
+    min-early-response: 0.85
     min-early-r0: 0.3
     # Both verdicts also need a positive response at 200 ms (lag 4): real tracking (human or
     # assisted) has one. Harness: strong assist >= 0.44; a legit bot in water reached a lag-0
@@ -108,8 +110,12 @@ checks:
     min-delayed-response: 0.2
     # The lag-0 verdict also needs the response to persist (lag 0 + 1 >= this): an assist re-aims
     # every tick. Harness: strong assist >= 0.67; a legit falling bot had 0.56 at lag 0 but 0.17
-    # over lags 0-1 (a one-tick misalignment).
-    min-persist: 0.5
+    # over lags 0-1 (a one-tick misalignment). Round 11: a legit opponent at 200 ms reached the
+    # verdict with lag 0 at 0.48 (t 5.6) but only 0.50-0.53 over lags 0-1 (knockback coupling
+    # leaves lag 1 empty), while every cheat verdict of that run had 0.74 or more, so the bar is 0.6.
+    # Check: 297 strong-assist evaluations that met every other lag-0 condition (240 s per phase)
+    # had 0.65 or more (5th percentile 0.72); the legit bots there never met the other conditions.
+    min-persist: 0.6
     # Significance of both verdicts. Real PvP (205 Replay Center replays, 52.7 h, 0.7.0) reached
     # the lag-0 verdict once, at t 3.11; every cheat-bot verdict in the 0.6.0 runs had t >= 4.2.
     min-t: 4.0
@@ -255,6 +261,15 @@ checks:
     balance-tolerance: 1.25 # ticks, plus the RTT spread inside the window
     balance-min-rise: 2.5   # ticks; see TimerBalance (legit bots peak near 2.6 unsmoothed)
     balance-smooth: 5       # running median over this many answers (rejects single delayed answers)
+
+  timer-drift:              # slow timers (1.002-1.015): the same balance climbing steadily for 30-150 s (round 11)
+    enabled: true
+    alert-vl: 3.0
+    decay-per-second: 0.004
+    drift-min-seconds: 30
+    drift-max-seconds: 150
+    drift-tolerance: 3.0    # ticks, plus the RTT spread of both 5 s blocks
+    drift-min-rate: 0.05    # ticks per second over the span (a 1.0025 clock)
 
   boatfly:                  # an airborne boat must gain 0.04 blocks/tick of downward speed (no vertical drag)
     enabled: true
