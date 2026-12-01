@@ -15,7 +15,11 @@
   requires t >= 4 (every cheat-bot verdict had t >= 4.2), and the replays then reach no verdict.
   The replays have 1.4-degree rotations and inferred attacks, and come from 1.8-era players; the
   margin is real but small. Treat Aim/Smooth alerts as leads: in the default `mode: suspects` they
-  make Probe/Aim test the player, with a bound of its own.
+  make Probe/Aim test the player, with a bound of its own. Round 11 found the margin on the bots'
+  side too: a legit opponent at 200 ms reached the lag-0 verdict (0.48, t 5.6), within the range
+  of the weakest cheat verdicts (0.47); what separated them was persistence into the next tick
+  (0.50-0.53 against 0.74 or more), so `min-persist` is now 0.6 (in a 240 s run, 297 strong-assist
+  evaluations that met every other condition all had 0.65 or more).
 - **AutoClicker's `max-cps` (20) is close to real PvP.** The fastest 50-click window of a legit
   1.8 PvP player in HALData was 20.8 CPS. Two windows above the limit make an alert; raise it on
   servers where butterfly or drag clicking is allowed.
@@ -89,7 +93,7 @@
   clicks (ClickCrystals) are caught when they build their placement from the block (Place/Rotation,
   Place/Exact) and not otherwise.
 - **Fake lag is still not detected as such.** A lag spike timed to the moment a player enters an
-  opponent's reach (Intave's "micro-blink" idea) would separate fake-lag modules, but real clients
+  opponent's reach (a "micro-blink" idea from another anticheat) would separate fake-lag modules, but real clients
   also stall during crystal fights (explosion particles), so the null needs real network data.
 - **Probe/Aim needs aim that responds within the window.** Kill auras, aimbots and aim locks
   follow the shift at once; a rotation-smoothed aura (half the error per tick) takes a few
@@ -165,7 +169,7 @@
   Striders on lava are therefore unchecked. Validated against real vanilla clients riding horses,
   donkeys, camels, pigs and boats, not mules, llamas (not steerable) or skeleton and zombie horses.
 - **Shulker boxes** are dynamic blocks without a modelled shape; a player pushed by an opening lid
-  is exempt for those ticks (a "shulker high jump" was reported against Grim, issue #2636).
+  is exempt for those ticks (a "shulker high jump" has been reported publicly).
 - **JumpReset is a supporting signal.** Skilled players jump-reset predictable trades at high
   rates, so only perfect 16/16 windows count and two are needed. The `jumpreset` profile is
   excluded from the default pass/fail set.
@@ -181,7 +185,7 @@
   Place/* and FastPlace; servers that allow them should disable those checks.
 - **Bedrock players** (Geyser/Floodgate, UUIDs with zero high bits) are not checked
   (`ignore-bedrock`): Geyser answers transaction pings at the proxy.
-- **Memory**: like Grim, every player keeps its own palette-compressed copy of the chunks it has
+- **Memory**: as in other packet-level anticheats, every player keeps its own palette-compressed copy of the chunks it has
   loaded (roughly 10 MB per player at view distance 10).
 - Reach and WallHit are evaluated against every tracked entity, Hitbox and Backtrack against
   players and (Hitbox, 0.8.0) end crystals; mobs move with other interpolation and are only
@@ -203,5 +207,28 @@
   never judges projectiles the client moves itself.
 - **Attribute swaps on Paper's `update-equipment-on-player-actions`.** When that Paper option is on,
   attribute swapping has no effect; the checks are unchanged either way.
+- **NoJumpDelay is invisible on 1.21.1 (round 11).** Vanilla waits 10 ticks before jumping again
+  while the jump key stays held, and resets that wait whenever the key is released. A player who
+  lets go in the air and presses again on landing jumps on the landing tick legally, which is all
+  NoJumpDelay does; without the jump key in a packet (1.21.2's PLAYER_INPUT) the server cannot tell
+  them apart. The engine therefore allows a jump on any grounded tick. Meteor Rejects' NoJumpDelay
+  was not flagged in Windows Sandbox.
+- **Tap macros (S-tap / W-tap after hits) use legal inputs (round 11).** glazed's TapResetMacro
+  presses S on the very tick of every attack and holds it exactly two ticks. Every tick of it is
+  vanilla movement; only its regularity is evidence, and humans who S-tap synchronise the key with
+  the click often enough that a rule needs real players' input timing first. Not flagged.
+- **Inventory Profiles Next's Auto Refill is flagged (round 11).** It refills a popped totem by
+  itself within milliseconds, without an inventory screen, while the player moves: that is AutoTotem,
+  and AutoTotem/Reaction, Probe/Totem and Inventory/* flag it. There is no per-mod exemption; servers
+  that allow the mod for sorting should ask players to switch Auto Refill off.
+- **Timer/Drift needs time and real timing (round 11).** It judges climbs over 30-150 s, so a slow
+  timer is flagged after roughly a minute, not seconds; tick rates in replays (recording time, not
+  network arrival) cannot be judged. A timer below 1.0025 (one extra tick every 20 s) stays under
+  its rate floor by design.
+- **The client sandbox (round 11)** sees what a client does within a 4-minute offline run. Code
+  that checks for Windows Sandbox (its user is always `WDAGUtilityAccount`), waits for a real
+  server or account, or downloads a second stage stays dormant; `client/jar_audit.py` flags such
+  checks statically. HTTPS is recorded as the server name only. See
+  [research/sandbox.md](research/sandbox.md).
 - **Earlier results**: before 0.2.0 the harness built arenas before bots arrived, so only the
   first arena had obstacles; the 0.1.0 scorecards mostly covered flat ground.

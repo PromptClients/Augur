@@ -38,7 +38,10 @@ Flags: `--duration 60`, `--latencies 50,120,200`, `--profiles legit,speed,...`, 
   follows the decompiled 1.21.1 client (contact test, flow and push, sinking while sneaking, swim-up
   rules, 0.8 / 0.9 drag, gravity / 16, the 0.3 jump out, the in-move water check). Prismarine's own
   water model is pre-1.13 and would have flagged every legit bot in water once Augur predicted
-  fluids. Swimming (diving while sprinting) is not modelled: bot pools are one block deep.
+  fluids. Swimming (diving while sprinting) is not modelled: bot pools are one block deep. Since
+  round 11 a bot keeps gliding after touch-down until the server's entity data ends the glide, as
+  the vanilla client does (prismarine ended it on contact, which diverged from vanilla when the
+  server never saw the landing).
 - `bots/lib/tasks.js` adds world tasks with raw packets in vanilla order: a builder that aims at
   block faces and places with the exact cursor, mines with vanilla's swing pattern and
   float-accumulated progress, crystal PvP, shield blocking with RELEASE_USE_ITEM, chest looting at
@@ -64,8 +67,9 @@ Flags: `--duration 60`, `--latencies 50,120,200`, `--profiles legit,speed,...`, 
 
 ## Profiles
 
-75 profiles run in the default gate: 38 from rounds 1-2, 13 of the 14 added in round 3, 3 added
-in round 5, 4 in round 6, 5 in round 7, 4 in round 8 and 8 in round 9. `clicker_lognormal` and `jumpreset` only run on request
+77 profiles run in the default gate: 38 from rounds 1-2, 13 of the 14 added in round 3, 3 added
+in round 5, 4 in round 6, 5 in round 7, 4 in round 8, 8 in round 9, 1 in round 10 (`instacart`) and
+1 in round 11 (`noslow_lag`). `clicker_lognormal` and `jumpreset` only run on request
 (`--profiles`): Augur does not separate them reliably. `legit_miner` and `xray` are *probe
 sessions*: the randomized probes collect evidence over minutes, so they run on their own with a
 longer duration (`--profiles legit,aimlock,aimassist_strong,movefix,legit_miner,xray --duration
@@ -108,11 +112,11 @@ minecraft-data mistypes as unsigned.
 
 | round-7 profile | technique (source) | expected detection |
 |---|---|---|
-| `keepsprint_swap` | KeepSprint, with a slot switch away and back before every hit (LiquidBounce `GrimKeepSprint` disabler, Grim #2849) | KeepSprint/Slowdown |
+| `keepsprint_swap` | KeepSprint, with a slot switch away and back before every hit (LiquidBounce's KeepSprint disabler) | KeepSprint/Slowdown |
 | `legit_tp` | legit, teleported in place every 6 s | none |
-| `tpskip` | holds every teleport confirm for 3 s while moving and fighting (Grim #2991) | BadPackets/Teleport |
+| `tpskip` | holds every teleport confirm for 3 s while moving and fighting (a public bypass report) | BadPackets/Teleport |
 | `legit_webbreak` | legit, fights in the cobweb arena with a sword and breaks the webs it walks into | none |
-| `noweb_break` | the same correctly timed web digs, but ignores the web from the first dig packet (Grim #3039) | NoWeb/Stuck |
+| `noweb_break` | the same correctly timed web digs, but ignores the web from the first dig packet (a public bypass report) | NoWeb/Stuck |
 
 `--batches 2` (0.7.0) plays each phase's profiles in two sequential groups, same 60 s and same
 opponents, so half as many bots run next to the server: with all 63 profiles at once (126 bots) a
@@ -251,6 +255,26 @@ verified to block, and the problems found getting a real game to run inside, are
 harness inside Windows Sandbox (a disposable Hyper-V VM, networking off, results in one mapped
 folder), once an administrator has enabled that feature; cheat clients are only to be built and
 run there.
+
+Since round 11 the sandbox runs carry a malware monitor ([research/sandbox.md](research/sandbox.md)):
+Sysmon, fake credentials with file-read auditing, the `netsink` agent (every host-name lookup and
+connection target in the client JVMs, with the calling stack, answered with a fake internet on
+127.0.0.2) and before/after snapshots. `analyze_sandbox.py` writes `results/sandbox-<run>/report.md`
+with a verdict per client against the vanilla clients of the same run.
+
+```
+python client/sandbox/run_in_sandbox.py --selftest     # the monitor against a stealer-like canary
+python client/sandbox/run_in_sandbox.py -- --scenario none --duration 240 --third-party thirdparty/x.json
+python client/sandbox/run_batch.py thirdparty/a.json thirdparty/b.json --duration 240
+python -I client/jar_audit.py some.jar                 # static stealer/loader indicators
+python -I client/lure_triage.py owner/repo             # "free client" repositories, metadata only
+```
+
+Round 11 specs: `closet-meteor.json`, `closet-meteor2.json`, `closet-aim.json`, `closet-timer.json`
+(closet and medium settings of Meteor and Wurst modules), `glazed-pvp.json`, `glazed-cpvp.json`,
+`rejects-combat.json`, `rejects-move.json`, `aoba-trouser-plus.json`, `aoba-trouser-plus-move.json`
+(new clients) and `legit-mods.json` (Sodium, Lithium, Krypton, Inventory Profiles Next, Mouse
+Tweaks, Item Scroller, Tweakeroo and others: every client legit).
 
 Riptide and crawling (0.10.0): `--scenario riptide` turns rain on and gives three clients a riptide
 trident (levels III, I, III) in a field with a pool three deep, a wall and a roofed corner; the

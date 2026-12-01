@@ -1,6 +1,6 @@
 # Beyond simulation
 
-Round 6 (v0.6.0) asked one question: clients ship modes that get past Grim-style simulation, so
+Round 6 (v0.6.0) asked one question: clients ship modes that get past simulation-based anticheats, so
 what detects better than simulation? This note explains why prediction engines can be bypassed,
 and describes the three methods Augur adds on top of its engine. The most important of them, the
 randomized probes, have a false-positive rate that is proven, not calibrated.
@@ -13,7 +13,7 @@ around it follows from that.
 
 | bypass class | how it works | examples in public clients | what simulation sees |
 |---|---|---|---|
-| **Ride the tolerance** | Stay inside whatever offset the engine accepts per tick, every tick | FDPClient's "Grim" speed/fly modes ("kept modest so the speed stays inside Grim's envelope") | Nothing: every tick passes |
+| **Ride the tolerance** | Stay inside whatever offset the engine accepts per tick, every tick | FDPClient's bypass speed/fly modes ("kept modest" to stay inside a tolerance) | Nothing: every tick passes |
 | **Choose the uncertainty** | Wherever the server cannot know the client's state (pushes, knockback timing, idle ticks, pending blocks, exempt states), act as if the most favourable state were true | "Collide" speed, velocity "lag" modes, unloaded-chunk fly, exemption abuse | Nothing as long as the claimed state is possible |
 | **Cheat with legal inputs** | Produce physically perfect movement from inputs no human would press | Silent kill auras with *movement correction*, perfect jump resets and W-taps, eagle scaffold | Nothing: the movement is vanilla |
 | **Cheat with information** | Act on what the screen does not show | Kill aura and aimbots (target positions), ESP, X-ray, Baritone-style mining | Nothing: there is no movement anomaly at all |

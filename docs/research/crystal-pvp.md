@@ -1,28 +1,28 @@
 # Crystal PvP automation (round 8)
 
 Round 8 (v0.8.0) looked at what crystal-PvP players actually cheat with (AutoTotem, crystal auras,
-anchor and swap macros) and at Intave, which went source-available in 2026. It added a totem probe,
+anchor and swap macros) and at another anticheat that went source-available in 2026. It added a totem probe,
 geometry checks that use the fact that an end crystal never moves, and an exact-cursor check for
 placements, and tested all of it against harness bots, real vanilla clients playing crystal PvP,
 and eleven configurations of eight real modules of three open-source clients (Meteor, ThunderHack,
 ClickCrystals).
 
 **Sources** (read with the `forum-research` and `unknowncheat` research servers and Brave search,
-2026-11-28): Intave's repository and documentation, Meteor Client and ThunderHack source
+2026-11-28): that anticheat's repository and documentation, Meteor Client and ThunderHack source
 (AutoTotem, CrystalAura / AutoCrystal, Offhand), LiquidBounce issues and PRs about its Offhand
-module, ClickCrystals 1.2.9's source, GrimAC issues about crystal PvP, and product pages of
-commercial "ghost" clients. Forum and product claims are unverified. Grim, Meteor, ThunderHack and
-LiquidBounce are GPL-3.0, ClickCrystals is MIT, Intave is PolyForm Perimeter: only ideas were
-taken, no code.
+module, ClickCrystals 1.2.9's source, another anticheat's public issues about crystal PvP, and product pages of
+commercial "ghost" clients. Forum and product claims are unverified. Meteor, ThunderHack and
+LiquidBounce are GPL-3.0, ClickCrystals is MIT, the source-available anticheat is PolyForm
+Perimeter: only ideas were taken, no code.
 
-## Intave: what it does, and the licence
+## A source-available anticheat: its ideas, and the licence
 
-[Intave](https://github.com/intave/intave) is an enterprise anticheat in development since 2016
+[This anticheat](https://github.com/intave/intave) is an enterprise anticheat in development since 2016
 that was made source-available in 2026. Its licence is the
 [PolyForm Perimeter License 1.0.0](https://polyformproject.org/licenses/perimeter/1.0.0/): use and
 modification are allowed for any purpose *except providing a product that competes with it*, and
 the README forbids mixing it "into their own product or project". Augur is a competing anticheat,
-so no Intave code may be used in it, in any form. Its source was read for concepts only (ideas
+so none of its code may be used in it, in any form. Its source was read for concepts only (ideas
 are not covered by copyright); nothing below is a port of its code.
 
 Its [check documentation](https://docs.intave.ac/mechanics/checks-01-overview.html) lists eleven
@@ -30,7 +30,7 @@ checks (Physics, Timer, AttackRaytrace, InteractionRaytrace, PlacementAnalysis, 
 ClickPatterns, ClickSpeedLimiter, Heuristics, ProtocolScanner, BreakSpeedLimiter) and keeps the
 combat heuristics secret. The source shows these ideas, and what Augur did with each:
 
-| Intave idea | what it does | Augur |
+| idea | what it does | Augur |
 |---|---|---|
 | AutoTotem challenge (`inventoryclickanalysis/AutoTotem`) | After a totem goes from cursor to offhand within 100 ms, the server moves the offhand totem back into the inventory and watches whether the client re-equips it within 100 ms; undone after 8 ticks if not. | **Probe/Totem** keeps the idea of an active challenge and changes the stimulus: only the *client* is told its offhand is empty (nothing moves on the server, so no player can lose a totem to the probe), a coin decides stimulus or placebo, and the verdict has a proven false-positive bound instead of a VL. |
 | Click delay against slot distance (`RegrDelayAnalyzer`) | Inventory clicks of a human take longer the farther the cursor travels (Fitts' law); stealers and sorters with random delays are "indifferent to distance". | Not adopted yet: needs human slot-to-slot timing data (VPT has GUI sessions with cursor positions; a candidate for later). |
@@ -47,7 +47,7 @@ runs at the start of every client tick: if the offhand does not hold a totem (St
 a health threshold that includes predicted explosion damage), it moves one there with window clicks
 on the player's own inventory, without opening a screen. Its `delay` setting only counts after a pop
 packet, so an offhand that empties for any other reason is refilled on the next tick whatever the
-delay. ThunderHack's AutoTotem (default mode Matrix) swaps the totem into the held hotbar slot with
+delay. ThunderHack's AutoTotem (default mode) swaps the totem into the held hotbar slot with
 a window click and then sends the swap-hands action; other modes click and close at once.
 LiquidBounce's Offhand has "requires no movement / no rotation" options (issue
 [#8219](https://github.com/CCBlueX/LiquidBounce/issues/8219), 2026-04-17, asks for a "silent
@@ -60,7 +60,7 @@ defaults: rotate on, place and break range 4.5 (also through walls), break delay
 (attack a crystal from the entity-added event, i.e. while the client processes the spawn packet).
 It rotates to the exact point it targets: the face centre of the obsidian it places on, and the
 crystal's feet when it breaks; the placement's hit vector is that face centre. ThunderHack's
-AutoCrystal defaults to range 5 with rotation mode CC, and has GRIM/NCP/MATRIX rotation modes and a
+AutoCrystal defaults to range 5 with rotation mode CC, and has rotation modes named after three anticheats and a
 "strict" interact mode.
 
 **Macros.** [ClickCrystals](https://github.com/clickcrystals-development/ClickCrystals) (MIT,
@@ -72,12 +72,12 @@ refills the hotbar; ClientCrystals removes a punched crystal client-side at once
 lists the servers that ban it.
 
 **Ghost clients** (commercial, closed source, product pages only, not run): Prestige, Apexx ("Undetected
-bypasses for Mace, Crystal, Anchor, Cart, and Sword combat on Grim, Polar, and Matrix"), Xiu, 22qq,
+bypasses for Mace, Crystal, Anchor, Cart, and Sword combat" on three named anticheats), Xiu, 22qq,
 Achilles (AutoCrystal, AutoAnchor, AutoHitCrystal, AutoDoubleHand, OffhandTotem, ...), Scrim, Virgin.
 Open-source ones and Meteor add-ons for crystal PvP: Crystalline, Lithium-Client, marlowwwclient,
 OnyxV2 (1.19.2), WraithMC GhostClient.
 
-**Grim's tracker** has crystal-PvP false positives in its simulation (explosions, "hit crystal",
+**Another anticheat's public tracker** has crystal-PvP false positives in its simulation (explosions, "hit crystal",
 [#2565](https://github.com/GrimAnticheat/Grim/issues/2565), [#2344](https://github.com/GrimAnticheat/Grim/issues/2344))
 and feature requests for crystal aura and auto totem detection
 ([#2604](https://github.com/GrimAnticheat/Grim/issues/2604), [#799](https://github.com/GrimAnticheat/Grim/issues/799)),
@@ -111,7 +111,7 @@ crossing at 1e-4; humans aim near centres a little more than uniform at the 1e-3
 at 1e-4). The harness's surround and scaffold bots, which build their clicks the same way, are now
 caught by it first.
 
-**Probe/Totem.** Intave's AutoTotem check takes the offhand totem away *on the server* and watches
+**Probe/Totem.** The source-available anticheat's AutoTotem check takes the offhand totem away *on the server* and watches
 for an instant re-equip. Augur keeps the idea of an experiment and changes three things:
 
 1. *The stimulus is client-only.* A slot update for inventory slot 40 (container -2, so the menu's
@@ -140,7 +140,7 @@ only counts after a pop packet, so an offhand that empties without a pop is refi
 timed from the pop's transaction like the offhand refill, with one tick less allowed (a single key
 press). Totem positions are sampled on the main thread every tick.
 
-**BadPackets/Action.** Release, drop and swap-hands with block fields, from Intave's
+**BadPackets/Action.** Release, drop and swap-hands with block fields, from that anticheat's
 release-face idea, generalised to every item action vanilla builds with `BlockPos.ZERO`,
 `Direction.DOWN` and sequence 0.
 
@@ -159,7 +159,7 @@ into its offhand at random every ~2 s responded in 30 rounds, 4 of them stimuli 
 what any hand gives), and its wealth never rose above 1.
 
 **Real clients** (details in [real-clients.md](real-clients.md#round-8-crystal-pvp)): ThunderHack
-AutoCrystal 3.2 s in its GRIM mode and at its first crystal in the default one; ThunderHack
+AutoCrystal 3.2 s in its bypass rotation mode and at its first crystal in the default one; ThunderHack
 AutoTotem 17.8 s; Meteor Surround 0.7 s; Meteor AutoTotem 24-43 s by its clicks without a screen,
 with Probe/Totem confirming at 208-304 s (with a 5-tick delay AutoTotem/Reaction never fires, the
 probe does); Meteor CrystalAura within 0.3 s of the first crystal it fired; ClickCrystals'

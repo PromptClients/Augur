@@ -263,7 +263,7 @@ vanilla discard every animal each tick (the first "clean" legit riders were neve
 Wurst keeps its switched-on hacks between runs (`wurst/enabled-hacks.json`), so a later `.t`
 command switched BoatFly *off*. The runner now starts every client with its modules off.
 
-**A new client: ThunderHack Recode.** Round 3 read ThunderHack's Grim modes from source; this round
+**A new client: ThunderHack Recode.** Round 3 read ThunderHack's bypass modes from source; this round
 ran them. Checks before anything was built or launched:
 
 1. **Pinned source**: commit `49c76bc` of github.com/Pan4ur/ThunderHack-Recode (main, 2024-11-06,
@@ -300,10 +300,10 @@ against a legit vanilla opponent (`fight` mode), 180 s:
 
 | ThunderHack module | first alert after activation | checks |
 |---|---|---|
-| Aura, RotationMode `Grim` | 1.4 s | Simulation/Offset, Reach/A (3.07-3.15 blocks), Backtrack/Stale, Hitbox/Aim, Aim/Snap, Timer/Balance, Timer/Clock, BadPackets/DuplicateRotation |
-| Velocity `GrimNew` | 2.9 s | Simulation/Offset, Dig/Sequence (its STOP at the feet), Timer/Balance, Timer/Clock, BadPackets/DuplicateRotation |
-| Criticals `Grim` | 3.9 s | Simulation/Offset, Backtrack/Stale, Reach/A, Timer/Balance, Timer/Clock, BadPackets/DuplicateRotation |
-| Speed `GrimEntity2` (collide speed) | 13.6 s | Simulation/Offset |
+| Aura, bypass rotation mode | 1.4 s | Simulation/Offset, Reach/A (3.07-3.15 blocks), Backtrack/Stale, Hitbox/Aim, Aim/Snap, Timer/Balance, Timer/Clock, BadPackets/DuplicateRotation |
+| Velocity, bypass mode | 2.9 s | Simulation/Offset, Dig/Sequence (its STOP at the feet), Timer/Balance, Timer/Clock, BadPackets/DuplicateRotation |
+| Criticals, bypass mode | 3.9 s | Simulation/Offset, Backtrack/Stale, Reach/A, Timer/Balance, Timer/Clock, BadPackets/DuplicateRotation |
+| Speed, collide mode | 13.6 s | Simulation/Offset |
 | AimBot `AimAssist` (driver clicks, the module aims) | not separated | Aim/Smooth's lag-0 response 0.03 over 455 samples, like its legit opponent's 0.07; as with Wurst's AimAssist, a slow mouse-side assist does not respond within a tick |
 | none (ThunderHack loaded, nothing switched on) | clean | control: the Timer and duplicate-rotation alerts above come from the modules, not from the client being loaded |
 
@@ -357,9 +357,9 @@ because its chat commands never reached it headless):
 
 | client and module | first alert | checks that alerted |
 |---|---|---|
-| ThunderHack AutoCrystal, Rotate GRIM, Interact Strict | 3.2 s | Reach/A, Place/Reach, Simulation/Offset, then Place/Rotation, MultiAura/Targets, PacketOrder/Post, WallHit/Blocks |
+| ThunderHack AutoCrystal, bypass rotation mode, Interact Strict | 3.2 s | Reach/A, Place/Reach, Simulation/Offset, then Place/Rotation, MultiAura/Targets, PacketOrder/Post, WallHit/Blocks |
 | ThunderHack AutoCrystal (default: Rotate CC, range 5) | 34.0 s (its first crystal) | Place/Exact, Place/Reach, Place/Rotation, Reach/A, Hitbox/Aim within 1 s, MultiAura/Targets |
-| ThunderHack AutoTotem (default Mode Matrix) | 17.8 s | AutoTotem/Reaction, Inventory/Instant |
+| ThunderHack AutoTotem (default mode) | 17.8 s | AutoTotem/Reaction, Inventory/Instant |
 | Meteor Surround | 0.7 s | Place/Exact, then HotbarMacro/Interact, Place/Rotation |
 | Meteor AutoTotem, Strict, delay 0 | 42.6 s | Inventory/Rotate, /Move, AutoTotem/Reaction, Probe/Totem (208 s) |
 | Meteor AutoTotem, Strict, delay 5 | 23.8 s | Inventory/Rotate, /Move, Probe/Totem (304 s); AutoTotem/Reaction never (the delay) |
@@ -413,7 +413,7 @@ or a refused packet:
 | Wurst 7.51.2 MaceDMG | 14.1-16.3 s (its first mace hit after a drop) | BadPackets/Position, Simulation/Offset, GroundSpoof/NoGround, Timer/Clock | 108-125 hits (move) |
 | Meteor 0.5.8 Criticals, smash-attack option | 2.7-18.5 s | Simulation/Offset, Timer/Clock, GroundSpoof/NoGround | 115-193 hits (move) |
 | ThunderHack AutoCrystal (default) | 33.5 s (its first crystal) | Place/Reach, Place/Exact, Place/Rotation, then **ActionOrder/Tick** (entity-and-block: the crystal broken and the next one placed in the same tick) 1.3 s later, Hitbox/Aim, MultiAura/Targets | 41 hits (reach), 7 (move) |
-| ThunderHack AutoCrystal, Rotate GRIM | 6.9 s | Place/Rotation, Place/Reach, Simulation/Offset, Hitbox/Aim, Reach/A (ActionOrder 3 times below the line) | 12 (reach), 24 (move) |
+| ThunderHack AutoCrystal, bypass rotation mode | 6.9 s | Place/Rotation, Place/Reach, Simulation/Offset, Hitbox/Aim, Reach/A (ActionOrder 3 times below the line) | 12 (reach), 24 (move) |
 | ThunderHack AutoTotem | 31.3 s | AutoTotem/Reaction, Inventory/Instant | |
 | Meteor CrystalAura (two configurations), AnchorAura | not in 240 s | they never placed: with the opponents at 80% resistance Meteor's damage calculation held fire (round 8 saw the first crystal after 146-184 s) | |
 

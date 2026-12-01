@@ -5,18 +5,19 @@ How Augur's detections were found, and against what.
 | note | what it covers |
 |---|---|
 | [beyond-simulation.md](beyond-simulation.md) | Why prediction engines can be bypassed (tolerance riding, chosen uncertainty, legal-input cheats, information cheats), and what Augur adds on top: randomized probes with a proven false-positive bound (Probe/Aim, Probe/Ore), input forensics (Input/MoveFix, experimental) and residual drift (Simulation/Drift). |
-| [open-source-clients.md](open-source-clients.md) | Every anticheat-bypass mode in LiquidBounce, Meteor, ThunderHack and FDPClient that targets Grim, tested against Augur: what it sends, whether it beat Augur 0.2.0, what catches it now. |
-| [vape.md](vape.md) | Static analysis of Vape V4 (launcher only, client downloaded after login) and Vape Lite (Themida-packed). Why neither yields server-side signatures. |
+| [open-source-clients.md](open-source-clients.md) | Every anticheat-bypass mode in LiquidBounce, Meteor, ThunderHack and FDPClient that targets a prediction anticheat, tested against Augur: what it sends, whether it beat Augur 0.2.0, what catches it now. |
 | [human-data.md](human-data.md) | Recorded real players: 14.7 hours of VPT play in five tasks replayed through the rotation, placement and inventory checks, 13 hours of real Minecraft click timing (40 players) that changed AutoClicker, real 1.8 PvP with labelled 2016 cheat clients (HALData), and 52.7 hours of real PvP *with target positions* from ReplayMod's Replay Center, which recalibrated Aim/Smooth (round 7). |
 | [real-clients.md](real-clients.md) | Real vanilla 1.21.1 clients in the harness (headless, driven like a keyboard and mouse): seven false-positive classes the bots could not show, the water and lava model validated against swimming clients, the vehicle checks built against real riders, and real Wurst, Meteor, Baritone and (source-audited, behind a network jail) ThunderHack modules against Augur. |
-| [crystal-pvp.md](crystal-pvp.md) | Round 8: how AutoTotem, crystal auras and crystal macros work (Meteor, ThunderHack, LiquidBounce, ClickCrystals), what Intave does (source-available under a noncompete licence: ideas only), the totem probe and the checks that use the fact that crystals never move, tested on bots, real vanilla clients and real modules, and the search for crystal PvP recordings. |
+| [crystal-pvp.md](crystal-pvp.md) | Round 8: how AutoTotem, crystal auras and crystal macros work (Meteor, ThunderHack, LiquidBounce, ClickCrystals), what another anticheat's published checks do (source-available under a noncompete licence: ideas only), the totem probe and the checks that use the fact that crystals never move, tested on bots, real vanilla clients and real modules, and the search for crystal PvP recordings. |
 | [mace-pvp.md](mace-pvp.md) | Round 9: how mace PvP is automated (eleven open-source mace mods, Meteor, Wurst, LiquidBounce), what a vanilla tick allows (ActionOrder), the first public data on real players' hotbar-key timing (markov-ai gaming dataset) and what it changed in AttributeSwap, the Guard mitigation layer, and the results on bots, real vanilla mace PvP and real modules. |
 | [jail.md](jail.md) | Round 10: the client jail. Every third-party client in its own Windows AppContainer and job object on a jail drive, with a named-pipe relay as its only connection, what that was verified to block, the problems getting a real game to run inside, the Windows Sandbox (Hyper-V) runner for cheat clients, and the static audit of Meteor Rejects. |
-| [bypass-reports-2026.md](bypass-reports-2026.md) | The bypasses reported against Grim in 2026 and the new anticheat-specific client modes, each tested against Augur (round 7): a KeepSprint slot-swap disabler and boat fly that beat 0.6.0, the teleport-confirm cancel, cobweb breaking, mount speed and fly, and what the forums said. |
+| [sandbox.md](sandbox.md) | Round 11: cheat clients inside Windows Sandbox (a disposable Hyper-V VM with no network adapter) with a malware monitor: Sysmon, fake credentials with read auditing, a JVM agent that sends every host-name lookup to a fake internet, snapshots, a per-client report against vanilla clients; verified with a stealer-like canary and vanilla controls; what it cannot see. |
+| [clients-r11.md](clients-r11.md) | Round 11: new open-source clients (Meteor Rejects, MeteorPlus, glazed, Trouser-Streak, Asteroide, Aoba) audited from source and jar, run in the sandbox at closet, medium and blatant settings with their monitor verdicts; legit mod sets; ten "free client" lure repositories that are malware delivery. |
+| [bypass-reports-2026.md](bypass-reports-2026.md) | The bypasses reported publicly in 2026 and the new anticheat-specific client modes, each tested against Augur (round 7): a KeepSprint slot-swap disabler and boat fly that beat 0.6.0, the teleport-confirm cancel, cobweb breaking, mount speed and fly, and what the forums said. |
 
 ## Ground rules
 
-- **Concepts, not code.** Grim and the four clients are GPL-3.0. Their source was read to
+- **Concepts, not code.** The open-source anticheats and clients studied are GPL-3.0. Their source was read to
   understand techniques. Nothing is copied, and every detection is written from vanilla behaviour
   (decompiled from the Paper 1.21.1 server jar) and from first principles.
 - **Closed-source binaries are only read, never run.** No cheat binary was executed, unpacked at
@@ -27,15 +28,15 @@ How Augur's detections were found, and against what.
 
 ## Other anticheats
 
-- **Grim** (GPL-3.0) was studied for concepts only. Shared ideas: a per-player world replica,
-  transaction-based lag compensation, a prediction engine with uncertainty, and packet-order
-  checks. Because the architectures match, Grim bypasses are the first thing to test Augur
-  against.
-- **Polar** is closed source and cloud-based (packets are analysed off-server, with mitigation
-  before punishment). Only its public description was available.
-- **Intave** became source-available in 2026 under the PolyForm Perimeter licence, which forbids
-  using it in a competing product. Augur is one, so its source was read for ideas only, and no
-  Intave code may be used in Augur in any form ([crystal-pvp.md](crystal-pvp.md)).
+- **Open-source prediction anticheats** (GPL-3.0) were studied for concepts only. Shared ideas: a
+  per-player world replica, transaction-based lag compensation, a prediction engine with
+  uncertainty, and packet-order checks. Because the architectures match, bypasses reported
+  against them are the first thing to test Augur against.
+- **Closed, cloud-based anticheats** analyse packets off-server; only their public
+  descriptions were available.
+- **One source-available anticheat** is under a noncompete licence (PolyForm Perimeter), which
+  forbids using it in a competing product. Augur is one, so its source was read for ideas only,
+  and none of its code may be used in Augur in any form ([crystal-pvp.md](crystal-pvp.md)).
 
 ## Methods that are Augur's own
 

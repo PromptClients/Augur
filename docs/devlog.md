@@ -3,6 +3,64 @@
 How Augur got built, round by round: what was tried, what broke, and what the numbers said. The
 [changelog](../CHANGELOG.md) lists the changes; this file explains them.
 
+## Round 11: 2026-11-30, the virtual machine, closet settings, malware (v0.10.0 continued)
+
+**Goal.** The user enabled Windows Sandbox and asked to keep expanding 0.10 rather than push it:
+run new free clients in the VM at closet, medium and blatant settings, make the VM a sandbox that
+shows whether a client is malware (files, network), read the clients' sources before running them,
+run legit clients, find more real PvP data, and research bypasses.
+
+**The VM as a malware lab.** The round-10 runner became a test bench with a monitor: Sysmon,
+fake credentials with read auditing where token stealers look, a JVM agent that sends every
+host-name lookup in the client to a fake internet inside the VM (127.0.0.2, which records TLS
+server names and plain HTTP), and snapshots. The first self-test failed in an instructive way:
+Java picks its resolver through the thread's context class loader, and Fabric's loader cannot see
+the agent, so every client died on its first lookup. Then the report called every vanilla client
+MALICIOUS-LOOKING (BAM bookkeeping, conhost, a launcher querying its own game), which is why every
+finding is now compared with vanilla clients of the same run. After that, a canary mod that acts
+like a stealer was caught on all eight of its actions, the vanilla clients on none.
+
+**Clients.** Real open-source projects with 1.21.1 builds were audited from source and from the
+released jar (a new static scanner, and a class-by-class comparison with the tagged source):
+Meteor Rejects, MeteorPlus, glazed, Trouser-Streak, Asteroide and Aoba. None steals anything; Aoba
+sends usernames to its chat server and registers a Discord URL handler that outlives it; Asteroide
+lets its author's server disconnect its users. Next to them on GitHub are dozens of "free client"
+repositories with no code, password-protected archives and bought stars; 22 were triaged from their
+metadata and none was downloaded.
+
+**Closet settings.** Augur caught the closet modules within seconds to minutes (reach +0.2,
+hitboxes +0.05, velocity 85%, a 3.0-range aura, jump criticals, TriggerBot, glazed's macros). One
+legit client alerted in 57 legit sessions, and it was a bug: a vanilla opponent kept clicking a
+player it had just killed while the server respawned that player (same entity id) 28 blocks away,
+which read as 28-block reach. Attacks are now judged by the target's position only once the client
+has seen its latest spawn. The misses were instructive: Meteor's Timer at 1.005 sits below Timer/Clock's
+catch-up allowance (new check Timer/Drift), an S-tap macro and NoJumpDelay use only legal inputs,
+and a low-gain mouse aim assist (Wurst AimAssist at 120 degrees/s) looked human. Several first
+results were not results at all: a closet aura that barely attacked, Aoba's commands (its prefix is
+`.aoba`) going to the server as chat, a TriggerBot whose driver never aimed, and Sodium refusing
+HeadlessMC's stub LWJGL, which the harness had been reporting as "clean". It now says NOT JOINED.
+
+**Legit mods.** Lithium, Tweakeroo, Xaero's Minimap and Freelook were clean. Inventory Profiles
+Next was not: its Auto Refill refilled popped totems in 3.3 ms, clicked slots while the player moved,
+and refilled the fake empty offhand of Probe/Totem in 12 of 12 rounds. That is an AutoTotem, and the
+detection stands; server owners get a note.
+
+**Data.** The user was right that real PvP data exists: Replay Center's archive holds 1,529
+PvP-tagged replays and rounds 7-10 had used 304. All of them (965 usable players, 247 hours)
+recalibrated Aim/Smooth's early-response bar from 0.75 to 0.85 (four real players reached 0.80), and
+ReplayMod's own motion records gave the first real jump-reset rate: 1.4% of 2,956 knockbacks.
+
+**The gate took three runs.** The first had one legit alert: an elytra bot at 120 ms that stopped
+gliding when Augur expected a glide. The cause was in the bots, not Augur: prismarine's physics end a
+glide on touch-down, the vanilla client never does (only the server's entity data ends it), and the
+landing had fallen inside a pending teleport, where the server ignores movement and so never ended
+the glide. The second run, with the bots fixed, had a legit opponent reach Aim/Smooth's lag-0
+verdict; what separated it from every assist was persistence into the next tick, so that bar went
+from 0.5 to 0.6. The third run then missed one `aimassist_strong` session, which looked like the
+new bar's fault and was not: the telemetry showed that fight never reached the other conditions, and
+a 240 s run found 297 qualifying evaluations of the assist, none below 0.65. Final: 180/180 and
+179/180 caught, 0/282 legit alerts on both seeds; Timer/Drift never touched a legit session.
+
 ## Round 10: 2026-11-29, a real jail, riptide and crawling, decoys (v0.10.0)
 
 **Goal.** Keep researching bypasses, test more clients "verified and kept in a jail, not just a
@@ -25,7 +83,7 @@ runner (Hyper-V, networking off) is ready for when that feature is enabled, and 
 only audited this round.
 
 **Two exemptions turned out to be holes.** Riptide had been fully exempt since round 5, and every tick
-in which not even a crouch fits was exempt as "crawl". A Grim issue about GSit's `/crawl` (a
+in which not even a crouch fits was exempt as "crawl". A public bypass report about GSit's `/crawl` (a
 client-side barrier carried over the player's head) showed what the second one means: a crawl that a
 plugin forces in open air made every tick of movement exempt. Both are now simulated from the
 decompiled client. Riptide is a hypothesis in the tick of a release (vanilla's own enchantment strength
@@ -55,8 +113,8 @@ suspects only, as the other probes do.
 
 **Goal.** Keep expanding and optimizing: research anticheats, bypasses and clients with the research
 servers, find PvP data nobody has looked at yet, and cover mace PvP (auto mace and smash assist,
-breach swap, stun slam, wind-charge and pearl macros, elytra swappers). Take ideas from Intave's
-public check list (its "limiters" among them) under Augur's own names.
+breach swap, stun slam, wind-charge and pearl macros, elytra swappers). Take ideas from another
+anticheat's public check list (its "limiters" among them) under Augur's own names.
 
 **Where the mace cheats are.** Not in the big clients: in about a dozen small open-source Fabric
 mods (BetterMaceSwap alone has 73,000 downloads), almost all for 1.21.11 and 26.x. Their source shows
@@ -107,10 +165,10 @@ new tick-order check.
 ## Round 8: 2026-11-29, crystal PvP automation (v0.8.0)
 
 **Goal.** Keep improving with the research servers, run new clients in the network jail, find more
-PvP data (YouTube links to `.mcpr` files, public `.mcpr` archives), study Intave for ideas, and
+PvP data (YouTube links to `.mcpr` files, public `.mcpr` archives), study another anticheat's published checks for ideas, and
 above all deal with what the user sees most on servers: AutoTotem and AutoCrystal.
 
-**Intave** turned out to be source-available under PolyForm Perimeter, a noncompete licence: Augur
+**That anticheat** turned out to be source-available under a noncompete licence: Augur
 may not use its code at all, so it was read for ideas only. The one that changed Augur is its
 AutoTotem challenge (take the offhand totem away and watch for an instant re-equip). Augur's
 version, **Probe/Totem**, shows the empty offhand to the client only, with a coin and a placebo arm
@@ -155,7 +213,7 @@ clients, MPGH, elitepvpers; UnknownCheats) to find what gets past Augur now, try
 verifying them, mine the ReplayMod replay archives the user found on the Internet Archive for real
 player data, and keep improving.
 
-**What the reports found.** Grim's 2026 `bypass` issues and LiquidBounce's new mode table, each
+**What the reports found.** 2026's public bypass reports and LiquidBounce's new mode table, each
 reproduced against Augur ([research/bypass-reports-2026.md](research/bypass-reports-2026.md)):
 - *KeepSprint with a slot-swap disabler* beat Augur 0.6.0 outright: two slot packets before every
   hit made each sprint-hit "uncertain". Vanilla compares the held item once per tick, so Augur now
@@ -188,7 +246,7 @@ cutoff moved to t >= 4, which every cheat bot clears.
 **A new client, verified first.** ThunderHack Recode was source-audited (telemetry of the username,
 remote capes and configs, no credential access), built from a pinned commit with Gradle's wrapper
 checksum verified and its prebuilt native library removed, and run behind a new network jail that
-logs and refuses every outbound Java connection. Its Grim modes were caught in 1.4-13.6 s; its
+logs and refuses every outbound Java connection. Its anticheat-bypass modes were caught in 1.4-13.6 s; its
 AimAssist, like Wurst's, was not separated.
 
 **Numbers.** With five new profiles a phase runs 126 bots, and the single-batch runs got slower and
@@ -200,7 +258,7 @@ and the ThunderHack control alerted.
 
 ## Round 6: 2026-11-28, "better than simulation" (v0.6.0)
 
-**Goal.** Some clients already get past Grim's simulation and others like it: find a method that
+**Goal.** Some clients already get past simulation-based anticheats: find a method that
 is better than simulation, keep expanding Augur, and keep looking for real player and PvP data.
 
 **Why simulation can be bypassed.** A prediction engine proves that *some* legal input explains a
@@ -267,7 +325,7 @@ clients alerted. The gate still fails on time (`aimassist`, `tickbase`).
 
 ## Round 5: 2026-11-28, "simulation, real PvP, recording" (v0.5.0)
 
-**Goal.** Keep extending the simulation (the user pointed at Grim's simulation-based detections),
+**Goal.** Keep extending the simulation (the user pointed at simulation-based detections),
 more ways to catch cheats, more tests, real PvP data, and a way to record real gameplay.
 
 **Where the simulation had a hole.** Augur already re-simulated every land tick to 1e-9, but any
@@ -370,17 +428,10 @@ the final runs, against 11 of 12 before the fixes.
 **Goal.** Find out how real cheat clients get past prediction anticheats, make Augur catch those
 techniques, and check the statistical checks against real players instead of only bots.
 
-**Vape first.** Both Vape samples were analysed statically with REA, without running them.
-- **V4** is a launcher that downloads its client after login and injects it.
-- **Lite** is wrapped in Themida: encrypted sections, one decoy import per DLL, generated decoy
-  resources.
-
-Neither file contains anything a server could match on, and getting the payload means running
-untrusted, licensed software, so that path stopped there. ([vape.md](research/vape.md))
-
 **Open-source clients were the gold mine.** LiquidBounce, Meteor, ThunderHack and FDPClient name
-their bypass modes after the anticheat they beat ("Grim-2.3.71"), and the comments often say
-why. Augur shares Grim's architecture, so every Grim bypass was tested against Augur. Twelve of
+their bypass modes after the anticheat and version they target, and the comments often say
+why. Augur's architecture is the common one for prediction anticheats, so every such mode was
+tested against Augur. Twelve of
 them beat or weakened Augur 0.2.0:
 
 - **"Collide" speed** adds 0.08 b/t near other players. Augur tolerated 0.1 b/t in *any*
@@ -484,7 +535,7 @@ fixed both.
 
 ## Round 1: 2026-11-26, the engine (v0.1.0)
 
-**Goal.** An original prediction anticheat, not a Grim copy.
+**Goal.** An original prediction anticheat, not a copy of an existing one.
 
 - **The engine.** Vigil became Augur. The core is a movement engine that reproduces vanilla 1.21.1
   to 1e-9: the 65,536-entry sine table, float friction, `collideX` epsilons, the 1.21 step-up

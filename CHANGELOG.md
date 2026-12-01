@@ -4,7 +4,74 @@ All notable changes to Augur. Format: [Keep a Changelog](https://keepachangelog.
 Each release lists the harness results it was validated with. The full scorecards are in
 [docs/results.md](docs/results.md), and the story of each round is in [docs/devlog.md](docs/devlog.md).
 
-## [0.10.0] - 2026-11-29: riptide and crawling simulated, Probe/Decoy, the client jail
+## [0.10.0] - 2026-11-30: riptide and crawling simulated, Probe/Decoy, the client jail and the client sandbox
+
+### Round 11 (2026-11-30, same version)
+
+Validated (round 11): seed 1337: 180/180 cheat sessions caught (174 within 30 s, mean 7.7 s), 0/282 legit sessions alerted, 0/282 with a refused packet; seed 9001: 179/180 (175 within 30 s, mean 7.3 s; the miss is an `aimassist_strong` fight at 200 ms that reached no Aim/Smooth verdict, which 0.10.0's bars would not have caught either), 0/282, 0/282. Windows Sandbox: real third-party clients at closet, medium and blatant settings; one alert in 57 legit sessions (vanilla opponents and wanderers, Lithium, Tweakeroo, Xaero's Minimap, Freelook), the respawn false positive fixed below; 965 real PvP replays (247 h) with no Aim/Smooth alert after the recalibration. See docs/research/clients-r11.md, docs/research/sandbox.md and docs/results.md.
+
+#### Added
+- **Timer/Drift**: slow timers (1.0025-1.015, e.g. Meteor's Timer at 1.005), which sit
+  below Timer/Clock's catch-up allowance. The answer-arrival balance of Timer/Balance in one-second
+  buckets, compared between the last 5 s and blocks 30-150 s earlier; a rise counts after what a
+  shorter RTT explains and the blocks' RTT spread, and only when it is over 3 ticks and steady (0.05
+  ticks per second). History is kept across teleports. Real Meteor Timer at 1.01, 1.005 and 1.003:
+  39.9, 62.9 and 91.9 s; vanilla clients clean.
+- Harness: **Windows Sandbox runs with a malware monitor** (`client/sandbox/`): a staged, read-only
+  harness subset in a VM with no network adapter; Sysmon; fake credentials (Discord, launchers,
+  browsers, wallets, keys) with file-read auditing; a JVM agent (`netsink`) that sends every host-name
+  lookup and connection target in the client JVMs, with the calling stack, to a fake internet on
+  127.0.0.2 (TLS server names, full plain HTTP); snapshots; and a per-client report against the
+  vanilla clients of the run (`analyze_sandbox.py`). Verified with a stealer-like canary mod (all
+  eight actions found, vanilla clients clean), which acts only inside Windows Sandbox behind the
+  fake internet and forwards only planted values. `run_batch.py` runs specs one VM after another.
+- Harness: `client/jar_audit.py` (static stealer and loader indicators in a jar, never extracted or
+  run, with nested jars) and `client/lure_triage.py` ("free client" repositories scored from
+  metadata, nothing downloaded).
+- Harness: specs for closet and medium settings (`closet-*.json`), the new clients (`glazed-*.json`,
+  `rejects-*.json`, `aoba-trouser-plus*.json`, `retest-r11*.json`), legit mod sets
+  (`legit-mods.json`, `legit-inv-split.json`) and probes on every player (`closet-aim-probe.json`).
+- Harness: bot profile `noslow_lag` (NoSlow while blocking behind a 350 ms transaction hold, from a
+  public bypass report) in the gate.
+- Unit tests: a public bypass report's firework tricks (hover, diagonal saturation, wave pump) flag on every
+  predicted tick; Timer/Drift against slow timers, a legit clock with jitter, stalls and a draining
+  network queue, and teleports.
+- Human data: the whole Replay Center PvP pool (`convert_parallel.py`), and
+  `jumpreset_replays.py`, which measures real jump resets from ReplayMod's own motion records (1.4%
+  of 2,956 knockbacks on the exact tick; the best 16-knockback window 3/16).
+
+#### Changed
+- **Aim/Smooth's early-response bar** (`min-early-response`) from 0.75 to 0.85: four of 965 real PvP
+  players reached 0.757-0.796 (two alerted).
+- **Aim/Smooth's persistence bar** (`min-persist`, the response over lags 0 and 1 that the lag-0
+  verdict also needs) from 0.5 to 0.6: in the round 11 gate a legit opponent at 200 ms reached the
+  lag-0 verdict (0.48, t 5.6) with only 0.50-0.53 over both lags (knockback coupling, which leaves
+  lag 1 empty), while every cheat verdict of the run had 0.74 or more. Only removes verdicts.
+- The replay report prints each Aim/Smooth verdict and leaves the tick-rate checks out (journals
+  carry synthetic pings stamped with recording time).
+- The input driver sends chat as Enter does (`addToHistory`), which some mods hook (Aoba).
+- `real_clients.py` reports clients that never joined as NOT JOINED instead of clean, and copies
+  third-party clients' `config/`.
+
+#### Fixed
+- **Hits on a player who just respawned** (round 11, a real vanilla client in Windows Sandbox): a
+  respawning player keeps its entity id, and Augur moved it to the respawn point at once, so clicks
+  the attacker's client sent at the dying body before it processed the respawn read as 28-block
+  reach (Reach/A alert, reach Guard refusal). Attacks are judged by the target's position only once
+  the client answered the first ping after the target's latest spawn.
+- Harness: the bots' physics ended an elytra glide on touch-down, which the vanilla client never
+  does (only the server's entity data ends it). When a landing fell inside a pending teleport, the
+  server, which ignores movement until the teleport is confirmed, never ended the glide; a vanilla
+  client glides on after the teleport, the bot fell, and Augur, predicting the vanilla glide,
+  flagged it (one `legit_elytra` Simulation/Offset alert at 120 ms on seed 1337 of the first round 11
+  gate). The bots now keep the glide until the server ends it.
+
+#### Found
+- **Inventory Profiles Next's Auto Refill is an AutoTotem**: it refilled popped totems in 3.3 ms
+  without a screen while moving and refilled the fake empty offhand of Probe/Totem in 12 of 12 rounds.
+  Detected (AutoTotem/Reaction, Probe/Totem, Inventory/*); documented for server owners.
+- Not detected: S-tap macros (legal inputs, see limitations), NoJumpDelay (unknowable on 1.21.1),
+  a low-gain mouse aim assist (Wurst AimAssist at 120-200 degrees/s), even with every probe on every player for 300 s.
 
 Validated: bot harness (two batches) **176/177 cheat sessions caught on seed 1337 and 177/177 on seed 9001**, 174 within 30 s on both (the miss and the slow ones are `aimassist`, by design); legit sessions with an alert **0/279** and 1/279 (a bot-side world desync), no legit packet refused. `instacart` caught in every phase. Real vanilla clients: duels, riptide in rain and water (jailed), crawling, crowds, crystal and mace PvP, wandering, swimming and replays; the two false-positive classes they found (eye height 0.4, the spin-pose window) are fixed and the final runs had no legit alert. Probe/Decoy confirmed the `killaura_nearest` bot at 91.8 s at 50 ms in its default suspects mode. See docs/results.md and docs/research/jail.md.
 
@@ -49,7 +116,7 @@ Validated: bot harness (two batches) **176/177 cheat sessions caught on seed 133
   Underwater and spin-pose clicks false-flagged on real clients.
 - **Crawling is simulated** instead of exempt: where not even a crouch fits, the swimming pose is
   forced (0.6 box, crawl slowdown). A plugin forcing the pose with a client-side barrier over the
-  head (GSit's `/crawl`, Grim #2843) made every such tick exempt up to 0.9.0. A box that starts
+  head (GSit's `/crawl`) made every such tick exempt up to 0.9.0. A box that starts
   inside blocks (a world desync after a join or teleport) is still exempt, as `embedded`.
 
 ## [0.9.0] - 2026-11-29: mace PvP automation, ActionOrder, the Guard mitigation layer
@@ -73,7 +140,7 @@ Validated: bot harness (two batches) **174/174 cheat sessions caught on both see
   point + 0.3; `entity`: attacks on entities the client cannot know (ID prediction); `break`:
   blocks finished 10% or more early (the dig sequence is acknowledged so the client restores the
   block); `clicks`: more than 30 attacks per second. Augur's own versions of the "limiter" idea
-  in Intave's public check list.
+  in another anticheat's public check list.
 - Harness: mace loadout and drops, `bots/lib/mace.js`, profiles `legit_mace`, `mace_spoof`,
   `stunslam`, `stunslam_post`, `breachswap_silent`, `pearlcatch`, `windcharge_macro`,
   `elytraswap` in the gate; guard events in the scorecard (a legit session with a refused packet
@@ -114,7 +181,7 @@ Validated: bot harness (two batches) **153/153 cheat sessions caught on both see
   10^-6 for any player who cannot react within ~150 ms to an unannounced change. Inventory clicks
   and hand swaps are cancelled while a stimulus shows and the real inventory is re-sent right
   after, so a probe never moves or costs a totem. `mode: suspects` (default) probes players an
-  automation check alerted on. Idea after Intave's AutoTotem challenge, which moves the totem on
+  automation check alerted on. Idea after another anticheat's AutoTotem challenge, which moves the totem on
   the server instead.
 - **AutoCrystal/Exact**: crystal attacks whose rotation points within 0.02 degrees at the
   crystal's base, centre or top (a crystal never moves, so the point is known exactly); three of
@@ -123,7 +190,7 @@ Validated: bot harness (two batches) **153/153 cheat sessions caught on both see
   Surround, AutoTrap, AnchorAura and scaffolds build their click from the block). None of 528,761
   candidate face hits of 12,271 real VPT placements came within 1e-4 of a centre.
 - **BadPackets/Action**: release, drop and swap-hands actions with a block position, face or
-  sequence (vanilla sends BlockPos.ZERO, DOWN, 0); after Intave's release-face check.
+  sequence (vanilla sends BlockPos.ZERO, DOWN, 0); after another anticheat's release-face check.
 - **Hitbox/Aim on end crystals**; **AutoTotem/Reaction** also times a hotbar switch to a totem
   (AutoDoubleHand).
 - Harness: profiles `crystalaura_exact`, `crystalaura_norot`, `autototem_delay`, `autodoublehand`
@@ -159,7 +226,7 @@ Validated: bot harness (two batches) **153/153 cheat sessions caught on both see
 
 ## [0.7.0] - 2026-11-28: 2026 bypass reports, mounts, real PvP with targets
 
-Validated: bot harness (phases played in two batches, `--batches 2`) 141/141 cheat sessions caught on seed 1337 and 140/141 on seed 9001 (one `tickbase` session at 200 ms reached Timer/Balance VL 2.4 of 3.0), 138 and 137 within 30 s (the rest is `aimassist`, by design), **0/237 legit sessions flagged on both seeds**. Real PvP with targets (205 Replay Center replays, 52.7 h, 14,753 hits): no alert from any check that works at the replays' precision, after Aim/Smooth's significance cutoff was raised from 3 to 4 (with 3, one replay alerted). Real vanilla clients riding horses, donkeys, camels, pigs and boats: clean; Meteor EntitySpeed (horse, pig) and Meteor/Wurst BoatFly caught. New client ThunderHack Recode 1.7, source-audited, built without its native libraries and run behind a network jail: Aura (Grim rotations), Velocity GrimNew and Criticals Grim caught in 1.4-3.9 s. See docs/results.md, docs/research/bypass-reports-2026.md and docs/research/real-clients.md.
+Validated: bot harness (phases played in two batches, `--batches 2`) 141/141 cheat sessions caught on seed 1337 and 140/141 on seed 9001 (one `tickbase` session at 200 ms reached Timer/Balance VL 2.4 of 3.0), 138 and 137 within 30 s (the rest is `aimassist`, by design), **0/237 legit sessions flagged on both seeds**. Real PvP with targets (205 Replay Center replays, 52.7 h, 14,753 hits): no alert from any check that works at the replays' precision, after Aim/Smooth's significance cutoff was raised from 3 to 4 (with 3, one replay alerted). Real vanilla clients riding horses, donkeys, camels, pigs and boats: clean; Meteor EntitySpeed (horse, pig) and Meteor/Wurst BoatFly caught. New client ThunderHack Recode 1.7, source-audited, built without its native libraries and run behind a network jail: Aura, Velocity and Criticals in their anticheat-bypass modes caught in 1.4-3.9 s. See docs/results.md, docs/research/bypass-reports-2026.md and docs/research/real-clients.md.
 
 ### Added
 - **Vehicle/Speed** and **Vehicle/Fly**: ridden mobs (horses, donkeys, mules, skeleton and zombie
@@ -171,7 +238,7 @@ Validated: bot harness (phases played in two batches, `--batches 2`) 141/141 che
   1.21's swept step-up, the supporting block's slipperiness).
 - **BadPackets/Teleport (unconfirmed)**: a ping answered after a server teleport the client never
   confirmed. Vanilla confirms inside `handleMovePlayer`; cancelling it freezes the player on the
-  server while the client walks and hits (Grim #2991).
+  server while the client walks and hits.
 - `ReplayCenterTest`, `test-harness/human-data/fetch_replaycenter.py` and `mcpr_to_augrec.py`: real
   players' PvP from ReplayMod's Replay Center (Internet Archive) converted into recorder journals
   and run through the checks; `-Daugur.replayQuantize=true` cuts full-precision recordings to the
@@ -186,7 +253,7 @@ Validated: bot harness (phases played in two batches, `--batches 2`) 141/141 che
 
 ### Fixed
 - **KeepSprint bypass**: a slot switch away and back before every hit (LiquidBounce's
-  `GrimKeepSprint` disabler, Grim #2849) made Augur treat every sprint-hit as uncertain, so
+  KeepSprint disabler) made Augur treat every sprint-hit as uncertain, so
   KeepSprint passed (A/B: no alert in 60 s). The held item now counts by the slot at each tick's
   end, as vanilla compares it; a changed tick-end slot restarts the attack strength ticker.
 - **BoatFly/Gravity never ran**: riding set the player's general exemption, and the check
@@ -387,9 +454,6 @@ docs/results.md).
   concepts only, no code copied) and tested each against Augur. Nine techniques beat Augur 0.2.0
   outright and three more weakened a check; all twelve are fixed. See
   [docs/research/open-source-clients.md](docs/research/open-source-clients.md).
-- Static analysis of Vape V4 (the launcher downloads its client after login, so nothing to
-  extract) and Vape Lite (Themida-packed, no readable code or strings). Neither was run. No
-  server-side signatures exist in the files; see [docs/research/vape.md](docs/research/vape.md).
 - **Real-player calibration.** 8.2 hours of recorded real players (OpenAI VPT contractor data:
   per-tick client rotations and raw mouse counts) replayed through the rotation checks, with every
   tick judged as combat:

@@ -10,7 +10,7 @@ and Meteor modules.
 
 **Sources** (read with the `forum-research` server, the GitHub API and Brave and web search,
 2026-11-29): Meteor, Wurst and LiquidBounce source, issues and PRs about mace modules; the source
-of eleven open-source mace mods; GrimAC, Intave, Spartan and Matrix issues about maces, wind
+of eleven open-source mace mods; other anticheats' public issues about maces, wind
 charges and attribute swaps; and the vanilla 1.21.1 client and server, decompiled from Loom's
 mapped jar with Vineflower (`MinecraftClient.handleInputEvents`, `ClientPlayerInteractionManager`,
 `MaceItem`, `Explosion`). Forum and README claims are unverified unless a harness run below says
@@ -29,13 +29,14 @@ with wind charges thrown at their feet, ender pearls, elytras and fireworks.
 attribute modifiers only once per tick, so a hotbar key pressed in the same tick as the click mixes
 one item's attack damage with another's enchantments (sword damage plus a Breach or Density mace,
 spear reach plus mace damage in 1.21.11, the "triple swap" of
-[Grim #3040](https://github.com/GrimAnticheat/Grim/issues/3040), 2026-11-23). Paper has an
+[report #3040](https://github.com/GrimAnticheat/Grim/issues/3040), 2026-11-23). Paper has an
 `update-equipment-on-player-actions` option that removes it
-([Grim #2601](https://github.com/GrimAnticheat/Grim/issues/2601), 2026-04-15). The legit packet
+([report #2601](https://github.com/GrimAnticheat/Grim/issues/2601), 2026-04-15). The legit packet
 order is `SLOT, (SLOT,) ATTACK, SWING` inside one tick. Anticheats got false-positive reports from
-it: Grim #2601 (Reach on a sword-spear-mace swap), [Intave #210](https://github.com/intave/intave/issues/210)
-(spear attribute swap), [Matrix #2561](https://github.com/re-ovo/Matrix-Issues/issues/2561) (wind
-charges), [Spartan #44](https://github.com/Vagdedes/Spartan-AntiCheat-Rewritten/issues/44) (Wind Burst).
+it: #2601 above (Reach on a sword-spear-mace swap), and reports about a
+[spear attribute swap](https://github.com/intave/intave/issues/210),
+[wind charges](https://github.com/re-ovo/Matrix-Issues/issues/2561) and
+[Wind Burst](https://github.com/Vagdedes/Spartan-AntiCheat-Rewritten/issues/44).
 
 **The automation.** The mace ecosystem moved to small Fabric mods (2025-2026), almost all for
 1.21.11 and 26.x, most MIT:
@@ -43,7 +44,7 @@ charges), [Spartan #44](https://github.com/Vagdedes/Spartan-AntiCheat-Rewritten/
 | mod / client | what it automates | packet pattern (from source) |
 |---|---|---|
 | [BetterMaceSwap](https://github.com/thatzritesh911/BetterMaceSwap) 5.0.0 (MIT, 73,000+ CurseForge downloads) | attribute swap, smart Density/Breach pick, auto stun slam (normal/safe/unsafe), pearl catch (also "experimental": simulates the pearl's flight), right-click wind charge, auto jump wind charge, air pots, aim assist, a falling-only trigger bot, auto chestplate (elytra off 4-5 blocks from the target), gear-up kits | Its own hit (an `attackEntity` mixin) swaps to the axe and hits first; the mace swap and hit, wind charges and every slot return run from `END_CLIENT_TICK`, i.e. *after* the tick's movement packet. Pearl catch also sends its own look packets (pitch -90). |
-| [duelkit](https://github.com/PointOfPressure/duelkit) (MIT), [combat-control](https://github.com/elyaginnings-cell/combat-control) (MIT), [auto-shield-stunslam](https://github.com/D3f4ul1/auto-shield-stunslam-shield-breaker) (MIT), [stun-slam-personal](https://github.com/tha1shyt/stun-slam-personal) (MIT, 1.21.4), [MaceUtils](https://github.com/CCPCT/MaceUtils) (1.21.4) | same-tick attribute swaps, stun slams, shield breaking, lunge swaps | stun-slam-personal advertises an "Instant (0-tick burst)" mode and a "1-tick delay for anti-cheat safety (GrimAC/Vulcan)" mode. |
+| [duelkit](https://github.com/PointOfPressure/duelkit) (MIT), [combat-control](https://github.com/elyaginnings-cell/combat-control) (MIT), [auto-shield-stunslam](https://github.com/D3f4ul1/auto-shield-stunslam-shield-breaker) (MIT), [stun-slam-personal](https://github.com/tha1shyt/stun-slam-personal) (MIT, 1.21.4), [MaceUtils](https://github.com/CCPCT/MaceUtils) (1.21.4) | same-tick attribute swaps, stun slams, shield breaking, lunge swaps | stun-slam-personal advertises an "Instant (0-tick burst)" mode and a "1-tick delay for anti-cheat safety" mode. |
 | [auto-stun-slam](https://github.com/lizereride90/auto-stun-slam) (1.21.1, no licence) | axe hit on a blocking target, then the mace | The only 1.21.1 mace mod found; unlicensed, so studied but not run. |
 | [Meteor AttributeSwap](https://github.com/MeteorDevelopment/meteor-client/blob/master/src/main/java/meteordevelopment/meteorclient/systems/modules/combat/AttributeSwap.java) (1.21.11+, GPL) | simple or smart swap (shield break with an axe, Density when falling, Breach, spears) | `InvUtils.swap` sends the slot from the attack event, the swap back from `TickEvent.Post` (after the movement packet). Issues ask for stun slam ([#6535](https://github.com/MeteorDevelopment/meteor-client/issues/6535)). |
 | Wurst `MaceDMG` (7.43+, in our 7.51.2 for 1.21.1) | fake fall height | four unchanged position packets (each raises vanilla's move allowance), `+sqrt(500)` up, back down, then the hit: a 22.4-block "fall". |
@@ -123,8 +124,8 @@ so it was not downloaded (65 GiB). Web and YouTube searches for downloadable mac
 Checks only score evidence. Since 0.9.0 a **Guard** layer refuses single packets that no vanilla
 client could have sent, before the server processes them, the way the vanilla server refuses a break
 below 70% progress. Each guard is a switch in `config.yml` (`guard:`), and every refusal is a
-`"event":"guard"` line in the alert file. Intave's public check list has "limiter" checks
-(BreakSpeedLimiter, ClickSpeedLimiter); these are Augur's own versions:
+`"event":"guard"` line in the alert file. Another anticheat's public check list has "limiter" checks
+(break speed, click speed); these are Augur's own versions:
 
 | guard | refuses |
 |---|---|

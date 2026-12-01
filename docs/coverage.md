@@ -1,6 +1,6 @@
 # Coverage of common cheat modules
 
-Status: **H** = caught by a harness cheat bot (with a matching legit bot kept clean), **R** = also caught as a real Wurst module on a real client, **M** = caught as a real Meteor module on a real client ([research/real-clients.md](research/real-clients.md)), **D** = caught in recorded 2016 cheat-client data (HALData, [research/human-data.md](research/human-data.md)), **T** = caught as a real ThunderHack Recode module on a real client (0.7.0), **C** = caught as a real ClickCrystals module on a real client (0.8.0), **U** = covered by unit tests or by a check whose mechanism the harness exercises in another form, **–** = not detected (see [limitations](limitations.md)). The per-technique view of the open-source clients' bypass modes is in [research/open-source-clients.md](research/open-source-clients.md).
+Status: **H** = caught by a harness cheat bot (with a matching legit bot kept clean), **R** = also caught as a real Wurst module on a real client, **M** = caught as a real Meteor module on a real client ([research/real-clients.md](research/real-clients.md)), **D** = caught in recorded 2016 cheat-client data (HALData, [research/human-data.md](research/human-data.md)), **T** = caught as a real ThunderHack Recode module on a real client (0.7.0), **C** = caught as a real ClickCrystals module on a real client (0.8.0), **S** = caught as a real module of a newer client (Meteor Rejects, MeteorPlus, glazed, Trouser-Streak) on a real client inside Windows Sandbox (round 11, [research/clients-r11.md](research/clients-r11.md)), **U** = covered by unit tests or by a check whose mechanism the harness exercises in another form, **–** = not detected (see [limitations](limitations.md)). The per-technique view of the open-source clients' bypass modes is in [research/open-source-clients.md](research/open-source-clients.md).
 
 | category | module | how Augur sees it | status |
 |---|---|---|---|
@@ -8,8 +8,8 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | Silent aim, AimBot | Aim/Snap, Aim/Sensitivity, Hitbox/Aim | H |
 | | Aim lock / rotation-smoothed aura (aims from the client's world state) | Aim/Smooth (lock verdict since 0.6.0), Probe/Aim (confirms, minutes) | H (`aimlock`: Aim/Smooth 16.7-17.9 s; Probe/Aim 224 s with every fight probed), M (Meteor KillAura: Probe/Aim after 169 probes) |
 | | Silent rotations with movement correction ("MoveFix") | Aim/Smooth, Probe/Aim on the rotations; Input/MoveFix (experimental, off) on the keys | H (`movefix`: Aim/Smooth 16.6-18.1 s, Probe/Aim 230 s with every fight probed) |
-| | AimAssist | Aim/Smooth (reaction latency), AutoClicker; experimental Aim/Reaction | H (bot assists); – for Wurst's and ThunderHack's low-gain assists |
-| | TriggerBot | TriggerBot/Latency | H, R (27.9 s) |
+| | AimAssist | Aim/Sensitivity (assists that set the rotation: off the mouse grid), Aim/Smooth (reaction latency), AutoClicker; experimental Aim/Reaction; Probe/Aim | H (bot assists), S (glazed speed 2: 8.0 s; Rejects speed 3: 7.6 s); – for low-gain assists that move the mouse (Wurst 7.51.2 at 120 deg/s, ThunderHack) |
+| | TriggerBot | TriggerBot/Latency; Backtrack/Stale and Reach/A when it attacks after a delay without a new crosshair check | H, R (27.9 s; closet range 3.0: 30.1 s), S (glazed HumanTriggerBot: 78.6 s) |
 | | Reach, Hitbox expansion | Reach/A, Hitbox/Aim | H, R (0.4 s) |
 | | AutoClicker | AutoClicker/Distribution, PacketOrder/Post (clicks sent after the movement packet) | H (uniform-random clickers), M (12.2 s) |
 | | "Human" log-normal click timing (i.i.d. intervals, σ 0.45) | – (not separated reliably; see limitations) | – |
@@ -20,7 +20,7 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | AutoBlock | AutoBlock/Shield, AutoBlock/Release | H |
 | | HitSelect | – (a timing choice a human can make) | – |
 | Crystal / anchor / mace | AutoCrystal / CrystalAura (ID predict) | BadPackets/Entity, AutoCrystal/Timing | H |
-| | AutoCrystal / CrystalAura (rotating, no ID predict) | AutoCrystal/Exact (rotation exactly at the crystal's base/centre/top), Place/Exact (face-centre cursor), Reach/A (default ranges 4.5-5), WallHit, AutoCrystal/Timing, PacketOrder/Post | H (`crystalaura_exact` 1.6 s), M (CrystalAura: Place/Exact and AutoCrystal/Exact within 0.2 s of its first crystal), T (AutoCrystal 34 s, GRIM mode 3.2 s) |
+| | AutoCrystal / CrystalAura (rotating, no ID predict) | AutoCrystal/Exact (rotation exactly at the crystal's base/centre/top), Place/Exact (face-centre cursor), Reach/A (default ranges 4.5-5), WallHit, AutoCrystal/Timing, PacketOrder/Post | H (`crystalaura_exact` 1.6 s), M (CrystalAura: Place/Exact and AutoCrystal/Exact within 0.2 s of its first crystal), T (AutoCrystal 34 s, its bypass rotation mode 3.2 s) |
 | | CrystalAura without rotations | Hitbox/Aim (crystals since 0.8.0: their box is exact), Place/Rotation, PacketOrder/Post | H (`crystalaura_norot`), M (rotate=false: within 0.3 s of its first crystal) |
 | | Crystal aura rounding rotations to the mouse grid, breaking 2+ ticks late | Reach/A, WallHit, Place/* only | – (see limitations) |
 | | Crystal macros (ClickCrystal, CrystalSwitch: a punch on obsidian becomes a placement) | Dig/Sequence (the cancelled START leaves an ABORT without a dig), Place/Rotation (corner cursor), HotbarMacro/Interact | C (22-56 s) |
@@ -29,7 +29,8 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | Surround, AutoTrap, AutoWeb, BedAura, PistonAura | Place/Exact (face-centre cursor, 0.8.0), Place/Rotation, Place/Multi, Place/Face | H (surround), M (Surround: Place/Exact 0.7 s) |
 | | AntiSurround / CityBoss, SpeedMine | FastBreak/Ticks, Dig/Geometry | H (fastbreak) |
 | | Instant re-break, SpeedMine "bypass" ABORTs | Dig/Sequence | H (rebreak) / U |
-| Inventory | AutoTotem (refill on the pop tick) | AutoTotem/Reaction, Inventory/* (clicks without a screen while moving) | H, M (Strict: Inventory/Rotate 42.6 s, AutoTotem/Reaction 59 s), T (Matrix mode: AutoTotem/Reaction 17.8 s) |
+| Inventory | AutoTotem (refill on the pop tick) | AutoTotem/Reaction, Inventory/* (clicks without a screen while moving) | H, M (Strict: Inventory/Rotate 42.6 s, AutoTotem/Reaction 59 s), T (default mode: AutoTotem/Reaction 17.8 s) |
+| | Inventory Profiles Next's Auto Refill (a "legit" mod) refilling a popped totem | AutoTotem/Reaction (3.3 ms), Probe/Totem (12 of 12 fake empty offhands refilled), Inventory/Move and /Rotate | S (round 11; documented in research/clients-r11.md) |
 | | AutoTotem with a delay, or that pauses to look legit | Probe/Totem (a fake empty offhand only it refills, 0.8.0), Inventory/* | H (`autototem_delay`, `autototem_still`: Probe/Totem only), M (delay 5: Inventory 23.8 s, Probe/Totem 304 s) |
 | | AutoDoubleHand (hotbar totem the moment the offhand one pops) | AutoTotem/Reaction (slot switch) | H (`autodoublehand`) |
 | | AutoArmor, InventoryManager, InvMove | Inventory/Rotate, /Move, /Action, /ClickSpeed | H (invmove) |
@@ -42,10 +43,12 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | Scaffold, SafeWalk | Place/Rotation, Place/Face, Simulation/Offset | H (scaffold) |
 | | AutoFish | AutoFish/Reaction | U |
 | | AutoTool, AutoEat | – (humans do the same, just slower) | – |
-| Movement | Velocity / AntiKB | Velocity/Horizontal, Simulation (`velocity`) | H, R (AntiKnockback 8.7 s), M (11.7 s) |
+| Movement | Velocity / AntiKB | Velocity/Horizontal, Simulation (`velocity`) | H, R (AntiKnockback 8.7 s), M (11.7 s; closet 85%: 4.1 s; closet bundle with 90%: 10.1 s) |
 | | Velocity "dig" / duplicate-exempt modes | Dig/Sequence, BadPackets/DuplicateRotation, Velocity | H (velocity_dig) |
 | | Speed "collide" (boost near entities) | Simulation/Offset (exact entity push) | H (collidespeed; legit_crowd clean) |
-| | JumpReset | Velocity/JumpReset (supporting signal) | H (off the default list) |
+| | JumpReset | Velocity/JumpReset (supporting signal; real players hit the exact tick in 1.4% of 2,956 knockbacks, round 11) | H (off the default list), S (glazed JumpResetMacro: 185 s) |
+| | S-tap / W-tap macros (back key on the attack tick for exactly two ticks) | – (legal inputs; only the regularity is evidence) | – (glazed TapResetMacro, round 11) |
+| | NoJumpDelay | – (unknowable on 1.21.1: a released and re-pressed jump key does the same) | – (Meteor Rejects, round 11) |
 | | Fly, Speed, Bhop, Strafe, Y-Port, LongJump, HighJump, Step, ReverseStep, Spider, FastLadder, IceSpeed, AntiLevitation | Simulation/Offset | H (speed, fly) / U; R: Flight 0.9 s, HighJump 0.8 s, Glide 1.2 s, BunnyHop 4.7 s, SpeedHack 5.2 s, Spider 18.9 s, Step (Simple) 42.8 s; M: Speed 0.8 s, Flight 0.7 s, Step (Spider not reached in 150 s) |
 | | AirJump | Fly/AirJump | U |
 | | NoFall | GroundSpoof/NoFall | H, M (14 s) |
@@ -61,9 +64,10 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | Phase, VClip, HClip | Simulation/Offset, BadPackets/Position | U |
 | | EntitySpeed, mount fly, horse high jump | Vehicle/Speed, Vehicle/Fly (0.7.0; striders on lava are exempt) | M (horse 24.6 s, pig 13.2 s), U |
 | Packets | Timer | Timer/Clock | H, R (5.8 s) |
+| | Slow timer (1.0025-1.015, e.g. Meteor Timer 1.005) | Timer/Drift (round 11): the answer-arrival balance climbing steadily for 30-150 s | U, M (Meteor Timer 1.01: 39.9 s, 1.005: 62.9 s, 1.003: 91.9 s; 0.10.0 without it: not caught) |
 | | TickBase / TimerRange / timer shift (banked ticks) | Timer/Balance | H (tickbase) |
 | | PingSpoof, transaction disablers | Disabler/Transaction, BadPackets/Transaction | H |
-| | Blink / pulse | – directly; its reach/knockback effect is neutralised | – |
+| | Blink / pulse | – directly; its reach/knockback effect is neutralised; a frozen position the client moves on from is a Simulation offset | S (MeteorPlus Freeze: 1.1 s) |
 | | Freecam, GhostHand | Place/Rotation, Dig/Geometry, WallHit/Blocks | U |
 | | Nuker | Dig/Geometry, Dig/Sequence, FastBreak/Ticks | R (Nuker 4.2 s, SpeedNuker 0.4 s) |
 | | Crasher, PacketSpammer | BadPackets/Flood (+ optional kick), BadPackets/Position | U |
@@ -101,8 +105,10 @@ means the Guard layer stops the effect of the packets as well as the checks flag
 |---|---|---|---|
 | Exploit | Teleport-confirm cancel (frozen on the server, moving on the client) | BadPackets/Teleport (unconfirmed) | H (`tpskip` 4.2 s) |
 | Movement | NoWeb by breaking webs | NoWeb/Stuck | H (`noweb_break` 1-7 s) |
-| Combat | ThunderHack Aura (Grim rotations), Criticals Grim | Simulation/Offset, Reach/A, Hitbox/Aim, Aim/Snap, Backtrack/Stale, Timer | T (1.4 s, 3.9 s) |
-| Movement | ThunderHack Velocity GrimNew, Speed GrimEntity2 | Simulation/Offset, Dig/Sequence | T (2.9 s, 13.6 s) |
+| Movement | Round 11 modules: Rejects PacketFly, Glide, FullFlight, Jetpack, Boost; Trouser-Streak TPFly, FlightAntikick | BadPackets/Teleport (PacketFly 0.4 s), Simulation/Offset (all others, 0.7-5.2 s), GroundSpoof/NoGround | S |
+| Combat | Round 11 modules: Rejects KnockbackPlus; glazed BreachSwap; Trouser-Streak MaceKill; Meteor Criticals Jump mode; Meteor KillAura at range 3.0 | SprintReset/Order, BadPackets/DuplicateAction (KnockbackPlus 6.9 s); PacketOrder/Post, AttributeSwap/RoundTrip (BreachSwap 10.1 s); BadPackets/Position (MaceKill 0.3 s); Reach/A, Backtrack/Stale (Jump criticals 17 s); Simulation, Aim/Sensitivity, Aim/Smooth, Probe/Decoy (closet aura 25-62 s) | S, M |
+| Combat | ThunderHack Aura and Criticals (anticheat-bypass modes) | Simulation/Offset, Reach/A, Hitbox/Aim, Aim/Snap, Backtrack/Stale, Timer | T (1.4 s, 3.9 s) |
+| Movement | ThunderHack Velocity and Speed (anticheat-bypass modes) | Simulation/Offset, Dig/Sequence | T (2.9 s, 13.6 s) |
 
 **Round 10 additions** (0.10.0):
 
@@ -111,5 +117,5 @@ means the Guard layer stops the effect of the packets as well as the checks flag
 | Combat | KillAura with 360-degree targeting (also packet-only auras that attack without turning) | Reach/A, Aim/Sensitivity, Aim/Smooth; Probe/Decoy (a player shown behind the client at a coin-chosen mirror spot) confirms suspects | H (`killaura_nearest`: Reach/A 0.3-1.4 s, Aim/Sensitivity 8.2 s; Probe/Decoy 91.8 s at 50 ms, not within 240 s at 200 ms, in the default suspects mode; 124-157 s with every player probed) |
 | Combat (bed wars) | AntiFireball (hits every incoming fireball) | Probe/Decoy (fireball decoys, 30% of rounds) | U |
 | Movement | Trident fly (riptide boosts without water or rain, speed on top of a boost) | Simulation/Offset (riptide simulated since 0.10.0, exempt before) | U; vanilla riptide on real clients explained (0 legit alerts in the final run) |
-| Movement | Movement cheats in a plugin-forced crawl (GSit `/crawl`, Grim #2843) | Simulation/Offset (crawling simulated since 0.10.0, exempt before) | U |
+| Movement | Movement cheats in a plugin-forced crawl (GSit `/crawl`) | Simulation/Offset (crawling simulated since 0.10.0, exempt before) | U |
 | Combat (cart PvP) | InstaCart (rail, cart and shot in one tick) | ActionOrder/Tick (use, slot, use), Place/Multi, Place/Exact (the macro builds its clicks from the block) | H (`instacart`: Place/Exact 4.9-6.2 s, ActionOrder/Tick and Place/Multi 7.0-13.3 s) |

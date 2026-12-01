@@ -209,9 +209,8 @@ repository has no license file, so the data is downloaded, never committed).
 - **MCSR Ranked replays** (Hugging Face `Infatoshi/mcsr-speedrun-train`, 33 GB of `.rrf` files):
   per-tick position and look of real competitive speedrunners, but in an undocumented binary
   format, for 1.16.1, without combat between players. Not used.
-- **grimml**, **mc-behavioral-cheat-detection**, **SnowLeopard**: ML anticheat projects that record
-  their own combat data, but publish none of it (grimml's models are under a license that forbids
-  reuse).
+- **Three ML anticheat projects on GitHub** record their own combat data but publish none of it
+  (one's models are under a license that forbids reuse).
 
 ## Round 6: keys and turns (Augur 0.6.0)
 
@@ -324,6 +323,70 @@ before a left click 19% of the time (n 329), a swap-hit-swap round trip never to
 phase of the 74 recorded swap-hit-swap sequences put the old AttributeSwap/RoundTrip rule at 2.3% of
 a human swapper's swaps, which made it a rate test ([mace-pvp.md](mace-pvp.md)).
 
+## Round 11: how often real players jump-reset
+
+`Velocity/JumpReset` alerts when a player jumps on the very tick knockback is applied in at least
+13 of 16 consecutive knockbacks taken on the ground. The 0.8 was a guess. Replay Center replays can
+answer it exactly, because ReplayMod 1.0.x (most 1.8 PvP uploads) records two kinds of velocity
+packet for the recording player: the server's knockback on the player's real entity id, and
+ReplayMod's own record of the player's motion under a fixed fake id, twice per client tick, at
+1/8000 b/t. After a knockback with vertical speed `v`, the motion record reads `v`, then the motion
+after that tick's move: `(v - 0.08) * 0.98` without a jump, or exactly `(0.42 - 0.08) * 0.98 =
+0.3332` when the player jumped on that tick, since a jump replaces the vertical speed. No grid
+problem: the two values are thousands of 1/8000 steps apart. (An arc-height method on positions was
+tried first and fooled by those motion records; the exact values replaced it.)
+
+`human-data/jumpreset_replays.py` counts a knockback when the player stood on the ground before it
+(motion -0.0784), it is a melee hit (0.2-0.5 up, some horizontal push, not within 0.01 of 0.42) and
+the next motion is one of the two values.
+
+| | |
+|---|---|
+| replays with clean on-ground knockback | 213 of 1,519 (ReplayMod 2.x files have no motion record) |
+| on-ground knockbacks | 2,956 |
+| jumped on the knockback tick | 40 (1.4%) |
+| players with 16 or more | 43; best 16-knockback window **3 of 16** (19%) |
+
+Real 1.8 PvP players almost never land the exact tick, and none came within a factor of four of
+the alert threshold (13 of 16). glazed's JumpResetMacro on a real client in Windows Sandbox was
+caught by this check after 185 s. The threshold stays at 0.8: these are 2015-2021 players, and jump resetting is
+drilled harder on modern servers, so the margin is not used to lower it.
+
+## Round 11: where else real PvP data could come from
+
+The user's question was whether real PvP recordings exist that we were not finding. Checked on
+2026-11-30:
+
+| source | result |
+|---|---|
+| Replay Center (archive.org) | **the answer**: its metadata lists 1,529 PvP-tagged multiplayer replays in versions the converter reads (about 376 hours); rounds 7-10 used a 304-replay sample. All of them are now fetched (below). |
+| Hugging Face Hub | `minecraftrankeddataset/ranked-minecraft-pvp-review-sample` (2026-10): 6,000 ranked UHC matches from FlowPvP with per-match aggregates (hits, longest combo, crits, ping, rating); no movement, aim or timing; the full 2.6 M-match release is gated until a paper is published. `jason-yoo-108/lifelong-plaicraft`: PLAICraft gameplay as video latents only ("no keyboard/mouse logs"). Nothing else with player inputs. |
+| Zenodo | nothing PvP; MineRL 2019 (mining/navigation camera, overlaps VPT) |
+| GitHub / web search | replay tooling (ServerReplay, Flashback, `.mcpr` viewers and libraries) but no shared PvP replay collections; repository code search needs a token |
+| YouTube | video holds no packets; descriptions searched in round 8 linked no replay files. Inverse-dynamics models (VPT's IDM) recover only coarse, binned camera moves, far too coarse for aim checks. |
+| ML anticheat plugins (MLSAC, MX) | train on their own servers' data; nothing published |
+
+## Round 11: the whole Replay Center PvP set
+
+All 1,529 PvP-tagged replays were fetched (`fetch_replaycenter.py --select pvp --limit 1600`) and
+converted (`convert_parallel.py`, at least 10 inferred attacks): **965 players, 247 hours, 61,832
+attacks**, 4.7 times round 7's set. Through the current build:
+
+- **Aim/Smooth** alerted on 2 players and gave a single verdict to 2 more, all through the
+  early-response path (R0 + R1 within 50 ms): 0.757-0.796 with R0 0.33-0.55 and t 4.2-6.7. The
+  uploaders' titles describe ordinary duels and BedWars. That path's bar (0.75) came from harness
+  bots (legit up to 0.71, strong assists from 0.86); real players at 1.4-degree resolution reach
+  0.80. Raised to **0.85**: 0 alerts on the 965, one single verdict left (06018, a same-tick
+  response above 1 from 215 samples). The replay report now prints each verdict's statistics and,
+  per player, the largest early response that met the path's other two conditions (19 players have
+  one; the top four are 0.74, 0.774, 0.787, 0.796).
+- **Aim/Reaction** (experimental, off by default): evaluated in 72 players; early response p99 0.595.
+- **Timer/Drift** (new this round) alerted on 72 replays, an artifact of the journals: they carry
+  one synthetic ping per recorded movement, stamped with ReplayMod's recording time, and ReplayMod
+  1.0.x records the player only when it moves (18.5-19.9 records per second with gaps of seconds).
+  The tick-rate checks (Timer/Clock, Timer/Balance, now Timer/Drift) are excluded from replay
+  reports; Timer/Drift is validated on real network clients instead (Windows Sandbox runs, bot gate).
+
 ## What is still uncalibrated
 
 These checks have only seen bots and need real PvP players (enable `telemetry.enabled: true`):
@@ -332,8 +395,8 @@ These checks have only seen bots and need real PvP players (enable `telemetry.en
   1.4° rotations, from 1.8-era players, with attacks inferred from swings. 0.5.0's recorder
   ([recorder.md](../recorder.md)) lets a server collect full-precision data from consenting
   players.
-- **TriggerBot**, **AutoCrystal/Timing**, **JumpReset**, **AutoFish**: human reaction times in
-  combat. AutoClicker now rests on real click timing, but at survival tempo (see above);
+- **TriggerBot**, **AutoCrystal/Timing**, **AutoFish**: human reaction times in combat.
+  (**JumpReset** now has 1.8-era players, round 11 above; modern players are still unmeasured.) AutoClicker now rests on real click timing, but at survival tempo (see above);
   ChestStealer/Reaction and Inventory/ClickSpeed on real inventory use, but frame-quantised.
 - **Timer/Balance**: real networks (Wi-Fi, mobile) can have more upstream jitter than the
   harness's FIFO proxy.

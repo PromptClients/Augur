@@ -36,8 +36,8 @@ positives.
 > [Mace PvP research](docs/research/mace-pvp.md) · [Changelog](CHANGELOG.md) · [devlog](docs/devlog.md)
 >
 > v0.8.0, crystal PvP automation: AutoTotem and crystal auras were taken apart in
-> Meteor, ThunderHack, LiquidBounce and ClickCrystals, and Intave's source was read for ideas (its
-> licence forbids using its code in a competing anticheat). New: **Probe/Totem**, which shows one
+> Meteor, ThunderHack, LiquidBounce and ClickCrystals, and another anticheat's published checks
+> were read for ideas only. New: **Probe/Totem**, which shows one
 > client a fake empty offhand that only an AutoTotem refills, with a proven false-positive bound;
 > exact crystal geometry (crystals never move, so exact aim at them and missed hitboxes are
 > decided without uncertainty); face-centre cursors (Place/Exact). Real vanilla clients playing
@@ -60,8 +60,10 @@ fails on *any* alert.
 
 | version | seed | cheat sessions caught | within 30 s | legit sessions flagged |
 |---|---|---|---|---|
-| **0.10.0** | 1337 | **176/177** | 174/177 (mean 7.0 s, max 40.6 s) | **0/279** alerts |
-| **0.10.0** | 9001 | **177/177** | 174/177 (mean 7.2 s, max 44.7 s) | 1/279 alerts |
+| **0.10.0 round 11** | 1337 | **180/180** | 174/180 (mean 7.7 s, max 47.6 s) | **0/282** alerts |
+| **0.10.0 round 11** | 9001 | 179/180 | 175/180 (mean 7.3 s, max 42.4 s) | **0/282** alerts |
+| 0.10.0 | 1337 | 176/177 | 174/177 (mean 7.0 s, max 40.6 s) | 0/279 alerts |
+| 0.10.0 | 9001 | 177/177 | 174/177 (mean 7.2 s, max 44.7 s) | 1/279 alerts |
 | 0.9.0 | 1337 | 174/174 | 170/174 (mean 7.4 s, max 49.4 s) | 0/276 alerts |
 | 0.9.0 | 9001 | 174/174 | 171/174 (mean 7.0 s, max 40.8 s) | 3/276 alerts |
 | 0.9.0 confirmation | 9001 | 33/33 | 33/33 | 0/63 (no alert, no refused packet) |
@@ -74,7 +76,13 @@ fails on *any* alert.
 | 0.2.0 | 1337 / 9001 | 81/81 · 81/81 | 81/81 · 79/81 | 0/147 · 0/147 |
 | 0.1.0 | 1337 / 9001 | 45/45 · 45/45 | 44/45 · 45/45 | 0/63 · 0/63 |
 
-Every cheat session was caught on both seeds; the seven mace cheat profiles in 0.4-16.7 s, the
+Round 11 (the final 0.10.0 build): no legit session alerted and no legit packet was refused on
+either seed. The one miss is an `aimassist_strong` fight at 200 ms whose aim never reached either
+Aim/Smooth verdict (0.10.0's bars would not have caught it either); its other sessions took
+16.7-35.7 s. Two earlier runs of the round each had one legit alert, both fixed: a difference
+between the test bots' elytra physics and vanilla, and Aim/Smooth's persistence bar (now 0.6).
+
+In 0.9.0, every cheat session was caught on both seeds; the seven mace cheat profiles in 0.4-16.7 s, the
 legit mace bots clean. Since 0.9.0 a legit session also fails when a guard refused one of its
 packets: the full runs had five such sessions, all from a first move-guard threshold that reacted
 to single weak engine flags, and the confirmation run with the final threshold had none. The three
@@ -123,11 +131,18 @@ to 56 s (ClickCrystal); 0 of 19 legit clients alerted.
 - every legit real client went through about 1,000–1,500 probes without an alert.
 
 **Real clients** ([details](docs/research/real-clients.md)):
-- **mounts** (new): vanilla clients riding horses, donkeys, camels, pigs and boats never exceed
+- **in Windows Sandbox with a malware monitor** (round 11, [details](docs/research/clients-r11.md)):
+  newer open-source clients (Meteor Rejects, MeteorPlus, glazed, Trouser-Streak, Aoba) and closet
+  settings, each in a disposable VM with no network adapter. Closet reach (+0.2), hitboxes (+0.05),
+  velocity (85%), a 3.0-range aura, jump criticals, slow timers (new Timer/Drift: 1.003-1.01 in
+  40-92 s) and glazed's PvP macros were caught; an S-tap macro, NoJumpDelay and a low-gain mouse aim
+  assist were not. No client stole anything ([what each did](docs/research/sandbox.md)); Inventory
+  Profiles Next's Auto Refill turned out to be an AutoTotem;
+- **mounts**: vanilla clients riding horses, donkeys, camels, pigs and boats never exceed
   Vehicle/Speed's and Vehicle/Fly's bounds; Meteor's EntitySpeed and Meteor's and Wurst's BoatFly
   are caught;
 - **ThunderHack Recode** (0.7.0, source-audited, built without its native libraries, behind a network
-  jail): Aura with Grim rotations, Velocity GrimNew, Criticals Grim and collide Speed caught in
+  jail): Aura, Velocity, Criticals and collide Speed in their anticheat-bypass modes caught in
   1.4-13.6 s; its AimAssist is not;
 - 18 legit real vanilla clients in the final runs (duels, a crowd, replays of recorded players,
   wanderers, swimmers in still and flowing water and lava with Depth Strider and Dolphin's Grace):
@@ -154,7 +169,7 @@ Per-profile times to flag and earlier scorecards are in [docs/results.md](docs/r
   fluid cell, swimming, sinking, Depth Strider and the jump out of water, matched cell by cell
   against real clients. It searches every input, server-state version, knockback,
   block prediction and entity push the client could have acted on, so no tolerance envelope is
-  left for "Grim-safe" speeds.
+  left for speeds tuned to stay just under a tolerance.
 - **Proofs from ping order.** A ping answer proves the client processed everything sent before
   it. Augur uses that to prove:
   - an attacked entity was never visible yet, which catches crystal ID prediction with no
@@ -173,7 +188,7 @@ Per-profile times to flag and earlier scorecards are in [docs/results.md](docs/r
 
 ## What it catches
 
-81 checks (two experimental, off by default) and the Guard mitigation layer. The full list with the vanilla behaviour behind each one is in
+83 checks (two experimental, off by default) and the Guard mitigation layer. The full list with the vanilla behaviour behind each one is in
 [docs/checks.md](docs/checks.md), and the module-by-module coverage table is in
 [docs/coverage.md](docs/coverage.md).
 
@@ -231,7 +246,7 @@ test-harness/         run_tests.py, Mineflayer bots and profiles, server provisi
   human-data/         scripts to fetch and replay recorded real players, real click timing, real PvP
   bots/lib/vanilla-physics.js   the bots' physics with vanilla 1.21.1 water and lava
 docs/                 architecture, checks, coverage, harness, results, limitations
-  research/           client bypass catalogue, Vape analysis, real players, real clients
+  research/           client bypass catalogue, real players, real clients, client sandbox
   devlog.md           how each round went
 CHANGELOG.md
 ```
@@ -243,7 +258,7 @@ CHANGELOG.md
 - [Test harness](docs/harness.md) · [Results](docs/results.md)
 - [Research](docs/research/README.md): [beyond simulation](docs/research/beyond-simulation.md),
   [client bypass techniques](docs/research/open-source-clients.md),
-  [Vape](docs/research/vape.md), [real-player data](docs/research/human-data.md),
+  [real-player data](docs/research/human-data.md),
   [real clients](docs/research/real-clients.md)
 - [Recording real gameplay](docs/recorder.md)
 - [Limitations](docs/limitations.md) · [Devlog](docs/devlog.md) · [Changelog](CHANGELOG.md)
@@ -266,5 +281,5 @@ then turn on punishments. Bedrock players through Geyser are skipped by default
 - Cheat behaviour exists as scripted bots, and as official open-source client releases built
   locally (never committed), all connecting only to the harness's own localhost server. There is no
   cheat client in this repository.
-- Grim and the studied clients are GPL-3.0. They were read for concepts only, and no code was
+- The open-source anticheats and clients studied are GPL-3.0. They were read for concepts only, and no code was
   copied. Vanilla behaviour comes from the Paper 1.21.1 server jar.

@@ -7,13 +7,14 @@ counts as caught when one of the profile's expected checks alerts. A legit sessi
 subjects plus every opponent) fails on *any* alert. In 0.3.0 and 0.4.0 that gives 114 cheat
 sessions and 192 legit sessions per run (38 cheat and 13 legit profiles); 0.5.0 adds three water
 profiles (120 and 204), 0.6.0 four more (132 and 216), 0.7.0 five more (141 and 237), 0.8.0 four
-cheat profiles (153 and 249), 0.9.0 seven cheat profiles and one legit (174 and 276), 0.10.0 one cheat profile (177 and 279).
+cheat profiles (153 and 249), 0.9.0 seven cheat profiles and one legit (174 and 276), 0.10.0 one cheat profile (177 and 279),
+0.10.0 round 11 one more (180 and 282).
 
 ## 0.10.0 (2026-11-29)
 
 ### Bot harness
 
-77 gated profiles (one new: `instacart`), so 177 cheat sessions and 279 legit sessions per run.
+76 gated profiles (one new: `instacart`), so 177 cheat sessions and 279 legit sessions per run.
 Default configuration, phases in two batches.
 
 | seed | cheat sessions caught | within 30 s | time to flag | legit sessions with an alert | legit sessions with a refused packet |
@@ -57,6 +58,60 @@ Real vanilla clients, 1.21.1, headless, the driver's model input (details in
 
 Probe/Decoy ran for every client in these runs: 835 rounds, 138 with a response, 64 matching the
 decoy's side (46%; the null is 50%), highest log-wealth 1.16 against the alert at 13.8.
+
+### Round 11 (2026-11-30): bot harness
+
+77 gated profiles (one new: `noslow_lag`), so 180 cheat sessions and 282 legit sessions per run,
+on the final round 11 build (Timer/Drift, the respawn rule for attacks, Aim/Smooth's two new bars,
+the bots' elytra fix). Default configuration, phases in two batches.
+
+| seed | cheat sessions caught | within 30 s | time to flag | legit sessions with an alert | legit sessions with a refused packet |
+|---|---|---|---|---|---|
+| 1337 | **180/180** | 174/180 | mean 7.7 s, max 47.6 s | **0/282** (69 sub-threshold violations) | **0/282** |
+| 9001 | 179/180 | 175/180 | mean 7.3 s, max 42.4 s | **0/282** (61 sub-threshold violations) | **0/282** |
+
+- **Two earlier runs of this round each had one legit alert; both are fixed.** On seed 1337 of
+  the first run, `legit_elytra` at 120 ms alerted on Simulation/Offset: the bots' physics ended a
+  glide on touch-down, which the vanilla client never does, and the landing fell inside a pending
+  teleport, so the server (which ignores movement until the teleport is confirmed) never ended the
+  glide either. A vanilla client glides on after the teleport; the bot fell. The bots now keep the
+  glide until the server ends it (Augur unchanged; a 240 s check of the elytra profiles was clean).
+  On seed 9001 of the second run, `opp_adouble_200` reached Aim/Smooth's lag-0 verdict (0.48, t 5.6)
+  with only 0.50-0.53 over lags 0 and 1; Aim/Smooth's `min-persist` is now 0.6.
+- **The miss** is `aimassist_strong` at 200 ms on seed 9001: in that fight its lag-0 response never
+  passed 0.33 and its early response 0.78, so neither verdict was reached, and 0.10.0's bars would
+  not have caught it either. Its other 29 sessions in this round's runs and the 0.9.0 and 0.10.0
+  gates were caught in 16.7-35.7 s, and a 240 s run of the aim profiles on the final build in 17.8-22.7 s;
+  there, 297 of its evaluations met every other lag-0 condition, all with a persistence of 0.65 or
+  more, against the new 0.6 bar.
+- **Slow sessions** (beyond 30 s): `aimassist` 39.5-47.6 s (AutoClicker's 400-click
+  stationarity, as before), `keepsprint` 46.5 s and `collidespeed` 38.2 s at 50 ms and
+  `aimassist_strong` 35.7 s at 50 ms on seed 1337, `tickbase` 37.3 s at 200 ms on seed 9001.
+- `noslow_lag` was caught in all six sessions within 0.4-1.0 s (NoSlow/ItemUse).
+  Timer/Drift flagged only cheat profiles (`timer`, `mspoof`, `veldig`), never a legit session,
+  not even below the alert threshold.
+
+### Round 11 (2026-11-30): clients in Windows Sandbox
+
+Real 1.21.1 clients with third-party mods, each inside a disposable Windows Sandbox VM with no
+network adapter and the malware monitor on ([research/sandbox.md](research/sandbox.md)), against
+legit vanilla opponents or next to vanilla wanderers, 240-300 s, the default configuration (Probe/Aim,
+Probe/Totem and Probe/Decoy on suspects only). Per-module results are in
+[research/clients-r11.md](research/clients-r11.md).
+
+| | |
+|---|---|
+| VM runs | 16 (plus 2 monitor self-tests) |
+| cheat modules caught | Meteor closet/medium (reach, hitboxes, velocity, bundle, criticals, auras, timer with Timer/Drift), Wurst TriggerBot, glazed (AimAssist, HumanTriggerBot, JumpResetMacro, BreachSwap), Meteor Rejects (AimAssist, KnockbackPlus, Boost, PacketFly, Glide, FullFlight, Jetpack), Trouser-Streak (MaceKill, TPFly, FlightAntikick), MeteorPlus Freeze |
+| not caught | glazed TapResetMacro, Rejects NoJumpDelay (both legal inputs), Wurst AimAssist at 120-200 degrees/s (also with every probe on every player for 300 s) |
+| legit clients (vanilla opponents and wanderers, Lithium, Mouse Tweaks, Item Scroller, Tweakeroo + Xaero's Minimap + Freelook) | **1 alert in 57 legit sessions** (the two Inventory Profiles Next clients counted separately below): a vanilla opponent clicking a player it had just killed while the server respawned that player 28 blocks away (Reach/A; fixed: attacks are judged once the client has seen the target's latest spawn) |
+| Inventory Profiles Next (Auto Refill on by default) | alerted: AutoTotem/Reaction, Probe/Totem (12 of 12 stimuli), Inventory/Move: its Auto Refill is an AutoTotem |
+| monitor verdicts | no client stole or persisted anything; Aoba SUSPICIOUS (Discord URL handler that outlives it), the rest phone home only or clean; the stealer-like canary MALICIOUS-LOOKING with all 8 actions |
+
+**Real PvP replays (round 11).** All 1,529 PvP-tagged Replay Center replays: 965 usable players,
+247 hours, 61,832 attacks. Aim/Smooth's early-response bar raised from 0.75 to 0.85 (two real
+players alerted at 0.75, four reached 0.757-0.796); after it, 0 alerts. Velocity/JumpReset's inputs
+measured on 2,956 real knockbacks (1.4% exact-tick jumps, best 16-window 3/16).
 
 ## 0.9.0 (2026-11-29)
 
@@ -167,7 +222,7 @@ Final runs with 0.8.0 (crystal PvP against vanilla crystal-PvP opponents, Probe/
 eligible player): **0 of 19 legit vanilla clients alerted**; 10 of 11 module configurations caught
 (Meteor AnchorAura placed few anchors in the final run; an earlier run caught it at 1.1 s). Per
 module, see [research/real-clients.md](research/real-clients.md#round-8-crystal-pvp):
-ThunderHack AutoCrystal 3.2 s (GRIM mode) and on its first crystal (default), AutoTotem 17.8 s;
+ThunderHack AutoCrystal 3.2 s (its bypass rotation mode) and on its first crystal (default), AutoTotem 17.8 s;
 Meteor Surround 0.7 s, AutoTotem 23.8-42.6 s (Probe/Totem 208-304 s), CrystalAura within 0.3 s of
 its first crystal; ClickCrystals' ClickCrystal and CrystalSwitch macros 22-56 s (Dig/Sequence).
 
@@ -215,7 +270,7 @@ its first crystal; ClickCrystals' ClickCrystal and CrystalSwitch macros 22-56 s 
 | 12 legit vanilla clients (duels, a crowd, wanderers, replays of recorded players; 66 test teleports) | 0 alerted |
 | vanilla riders: horse, donkey, camel, pig, boat | 0 alerted; no vehicle violation; largest excess over the vehicle bound 0.0 |
 | Meteor 0.5.8 EntitySpeed (horse, pig), BoatFly; Wurst 7.51.2 BoatFly | all caught: Vehicle/Speed 24.6 s and 13.2 s, BoatFly/Gravity 3.3 s and 4.8 s |
-| ThunderHack Recode 1.7 Aura (Grim), Velocity GrimNew, Criticals Grim, Speed GrimEntity2 | all caught: 1.4 s, 2.9 s, 3.9 s, 13.6 s |
+| ThunderHack Recode 1.7 Aura, Velocity, Criticals and Speed in their anticheat-bypass modes | all caught: 1.4 s, 2.9 s, 3.9 s, 13.6 s |
 | ThunderHack AimBot AimAssist | not separated (lag-0 response 0.03) |
 | ThunderHack loaded, nothing on (control), and every ThunderHack opponent | 0 alerted |
 
