@@ -4,6 +4,77 @@ All notable changes to Augur. Format: [Keep a Changelog](https://keepachangelog.
 Each release lists the harness results it was validated with. The full scorecards are in
 [docs/results.md](docs/results.md), and the story of each round is in [docs/devlog.md](docs/devlog.md).
 
+## [0.13.0] - 2026-12-01: Inventory/Fitts; the player's own scale simulated; anchor and bed optimizers; sealed client store
+
+Validated: seed 1337: 186/186 cheat sessions caught (183 within 30 s, mean 6.7 s), 0/294 legit
+sessions alerted, 0/294 with a refused packet (a first run had 185/186 and one legit alert: the bots'
+Aim/Smooth margin of round 11); seed 9001: 186/186 (182 within 30 s, mean 6.9 s), 0/294, 0/294.
+Inventory/Fitts (240 s sessions): humanised stealer bots caught in every phase at 83-146 s, the
+real-timing looter and the other inventory bots clean (0/24); real clients in Windows Sandbox: four
+stealers caught (Meteor's humanised setting only by Inventory/Fitts, 209 s), two real-timing looters
+clean (717 clicks). Scaled real clients (0.5x-2x and one resized every 6 s): 19,208 traced ticks, one
+over the threshold, no alert. LeavesHack 1.11.0 (Aura, AutoCrystal, AutoAnchor, FireworkElytraFly,
+scaffold+, AutoArmorPlus, Nuker+) and WaveXinAddon 1.8.0 (Better Elytra Fly) caught in Windows
+Sandbox; HCsCR clean in crystal PvP. 210 unit tests. See docs/results.md and
+docs/research/fitts-scale-and-vault.md.
+
+### Added
+- **Inventory/Fitts** (86th check): clicks whose pace ignores how far apart the slots are. A hand
+  needs longer to reach a slot further away (Fitts's law: over 10,750 real players' inventory moves in
+  OpenAI's VPT recordings, 150 ms per bit of difficulty; an adjacent slot a median 400 ms, one across
+  the screen 750 ms). "Humanised" stealers, cleaners and auto-armour wait a fixed or random delay
+  whatever the distance. Each click is placed on its screen (player inventory, chests, shulker boxes,
+  crafting table, furnaces, hopper, dispenser, brewing stand; menu type ids checked against the
+  server's registry at load); for consecutive moves of different difficulty,
+  y = sign(dID) dT / (150 ms x |dID|) is near 1 for a hand and 0 for a distance-blind delay, and an
+  anytime-valid betting martingale tests mean y < 0.15 (every real player with 50 or more moves: 0.21
+  or more), alerting at 10^4. Slow evidence: about a dozen loot chests. Same-frame bursts (a double
+  click, a drag, clicks a network stall delivered together) are not moves and break the chain.
+- **Sealed client store** (harness): third-party client jars live on the host only as
+  `<name>.jar.vault` (`client/vault.py`: XOR with a SHAKE-256 keystream behind a JSON header; inert at
+  rest, decrypted in memory for static audits, unsealed only inside Windows Sandbox).
+  `client/sandbox/fetch_in_sandbox.py` pins release assets by their GitHub digest, downloads them in a
+  networked Windows Sandbox VM that runs nothing it downloads, and files the sealed copies; the test
+  VM unseals before the clients start. Defender inside the VM is told to leave the clients alone and
+  asked for a verdict with remediation disabled (on this machine it does not run inside Windows
+  Sandbox at all). The 30 plain client jars from earlier rounds were sealed.
+- Harness: bot arena `loot` (scattered loot chests, a new layout every 2 s) with profiles
+  `legit_fitts` (each move as long as a real player's move of the same length), `stealer_tick` and
+  `stealer_ms` (slow-evidence group, run with the probes); real-client scenarios `loot` (driver mode
+  `loot`: real players' move times, or open-and-close for stealer mods) and `scale` (0.5x to 2x, and a
+  scale the server keeps changing); `human-data/fitts_vpt.py`; specs `r14-stealers.json`,
+  `r14-leaveshack.json`, `r14-wavexin.json`, `r14-legit-hcscr.json`; `run_batch.py --scenario`.
+
+### Changed
+- **The player's own scale is simulated.** Up to 0.12.0 every tick of a player whose `scale`
+  attribute was not 1 was exempt, so on servers that resize players a movement cheat was unchecked for
+  as long as the scale held. The simulator now scales the box width, height and eye height of every
+  pose as `LivingEntity.getDimensions` does (float arithmetic), for collision, fluids, poses, the
+  supporting block, the sneak edge, honey and player pushes; only the ticks of a change in flight and
+  the first tick after it are exempt (vanilla's `LivingEntity.tick` resizes the box in
+  `refreshDirtyAttributes`, after that tick's move: a real client shrunk from 1.6x to 0.6x hit a wall
+  with its old box). Reach, the reach guard, attack geometry, placement and dig geometry and the aim
+  checks use the scaled eye height (Reach and its guard skip the ticks of a change and the one after
+  it: attacks are picked before the client resizes); other entities keep the larger box one tick
+  longer too.
+- **Anchor and bed optimizers.** HCsCR and, by its own account, other optimizers drop the player's
+  collision with a charged respawn anchor or a bed it detonates on the click, before the server's
+  explosion arrives. Such a click (where the block explodes: the dimension type's
+  `respawn_anchor_works` / `bed_works`) now makes the block possibly air for that client until the
+  server has answered the click; the block table records anchor charges and beds' connected halves
+  (two more columns in `block-table.tsv`; older dumps still load).
+
+### Fixed
+- **Inventory/ClickSpeed on idle clients.** It counted clicks on consecutive client ticks, which Augur
+  counts by movement packets; a 1.21.1 client standing still with a screen open sends one only every 20
+  ticks, so a hand clicking about once a second could land every click just after a new tick (found by
+  the real-timing legit looter). Consecutive clicks must now also be at most 80 ms apart.
+- **Velocity in a cobweb that is being broken.** Vanilla applies a cobweb's (or berry bush's, or
+  powder snow's) slowdown to the move after the tick that registered it, so a web broken just as
+  knockback arrives still slows that move although Augur's world no longer has the web. Velocity now
+  leaves the tick after a stuck tick to the engine too. This is the likely cause of the occasional
+  legit alert in the bots' cobweb arena (0.8.0, round 13, and this round's first seed-1337 run).
+
 ## [0.12.0] - 2026-12-01: trapdoor ladders, shulker boxes and boats simulated; BadPackets/Steer; scaled opponents
 
 Validated: seed 1337: 186/186 cheat sessions caught (182 within 30 s, mean 6.8 s), 0/294 legit

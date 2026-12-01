@@ -152,3 +152,25 @@ clients of the same run):
 
 See [clients-r11.md](clients-r11.md) for the clients, the audits, the lure triage and how each
 module fared against Augur.
+
+## Round 14: a sealed store and a fetch VM
+
+Third-party jars no longer sit on the host as runnable files. `client/vault.py` keeps each one as a
+sealed vault (the jar XORed with a SHAKE-256 keystream behind a JSON header: name, size, SHA-256,
+source, tag, licence), which no launcher or mod loader can load and no antivirus signature can match;
+on the host it is decrypted in memory only (static audits). `client/sandbox/fetch_in_sandbox.py`
+downloads in a separate Windows Sandbox VM, the only one with a network adapter, which runs nothing it
+downloads: each file is pinned beforehand from the release's own metadata (size and the SHA-256 digest
+GitHub publishes), fetched from release hosts only, checked, sealed, and checked again on the host. The
+test VM unseals vaults after copying the harness in, before any client starts.
+
+Defender: inside both VMs the scripts turn off real-time, behaviour, download and script scanning, set
+cloud reporting off and sample submission to "never send", and ask for a verdict on each unsealed file
+with `MpCmdRun -Scan -ScanType 3 -DisableRemediation` (no action, no quarantine). On this Windows 11
+24H2 machine Defender's service does not run inside Windows Sandbox at all (`AMServiceEnabled` false,
+no signature version), so nothing in the VM was ever scanned or deleted, and the reports record that
+there is no verdict. Two details for anyone repeating this: a fresh Windows Sandbox has an almost empty
+root certificate store (Windows fetches roots on demand, which Python's TLS never triggers), so the
+fetch verifies against the Mozilla bundle that ships with the Python install; and the host's own
+Defender history is the place to look before blaming it for missing files (here it had removed only
+closed-source loader downloads from earlier rounds, never an open-source release).

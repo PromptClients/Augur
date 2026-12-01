@@ -10,7 +10,21 @@ reproducible test harness: one command starts a Paper server, makes scripted leg
 mine and glide under simulated latency, and scores detection rate, time to flag and false
 positives.
 
-> **Latest: v0.12.0, trapdoor ladders, shulker boxes and boats simulated; BadPackets/Steer.**
+> **Latest: v0.13.0, Inventory/Fitts; the player's own scale simulated; a sealed client store.**
+> "Humanised" chest stealers wait a random 2-4 ticks or 100 ms plus a random part between clicks, which
+> looks as irregular as a hand. What a hand also does is take longer to reach a slot further away
+> (Fitts's law: 150 ms per bit over 10,750 real inventory moves from OpenAI's VPT recordings).
+> **Inventory/Fitts** bets, with an anytime-valid test, that a player's click pace ignores the distance
+> between slots. Players resized with the `scale` attribute were exempt from movement checks; they are
+> now simulated at their size (a real client showed vanilla resizes the box one tick late). Anchor and
+> bed optimizers that drop a detonated block's collision early no longer look like phasing. Third-party
+> clients now live on the test machine only as sealed, unrunnable vaults, downloaded inside a networked
+> Windows Sandbox. 186/186 cheat sessions caught on both seeds with 0/294 legit sessions flagged (a
+> first seed-1337 run had one bot alert on Aim/Smooth's known margin); four real stealers and every
+> LeavesHack and WaveXin module that ran caught, HCsCR clean.
+> [Fitts, scale and the vault](docs/research/fitts-scale-and-vault.md) · [Changelog](CHANGELOG.md) · [devlog](docs/devlog.md)
+>
+> v0.12.0, trapdoor ladders, shulker boxes and boats simulated; BadPackets/Steer.
 > Three more places the movement engine skipped or could not see: every tick near a trapdoor and a
 > ladder, every tick beside a shulker box (open or shut), and boats, which were not modelled at all
 > (a player standing on a parked boat could not be explained). Trapdoor ladders now climb as in
@@ -86,8 +100,11 @@ fails on *any* alert.
 
 | version | seed | cheat sessions caught | within 30 s | legit sessions flagged |
 |---|---|---|---|---|
-| **0.12.0** | 1337 | **186/186** | 182/186 (mean 6.8 s, max 59.1 s) | **0/294** alerts |
-| **0.12.0** | 9001 | **186/186** | 181/186 (mean 7.5 s, max 51.2 s) | **0/294** alerts |
+| **0.13.0** | 1337 | **186/186** | 183/186 (mean 6.7 s, max 41.0 s) | **0/294** alerts |
+| **0.13.0** | 9001 | **186/186** | 182/186 (mean 6.9 s, max 42.8 s) | **0/294** alerts |
+| 0.13.0 Inventory/Fitts, 240 s | 1337 | 6/6 | (83-146 s, slow evidence by design) | 0/24 alerts |
+| 0.12.0 | 1337 | 186/186 | 182/186 (mean 6.8 s, max 59.1 s) | 0/294 alerts |
+| 0.12.0 | 9001 | 186/186 | 181/186 (mean 7.5 s, max 51.2 s) | 0/294 alerts |
 | 0.11.0 | 1337 | 186/186 | 182/186 (mean 7.0 s, max 50.8 s) | 0/294 alerts |
 | 0.11.0 | 9001 | 186/186 | 183/186 (mean 6.8 s, max 42.4 s) | 0/294 alerts |
 | 0.10.0 round 11 | 1337 | 180/180 | 174/180 (mean 7.7 s, max 47.6 s) | 0/282 alerts |
@@ -218,7 +235,7 @@ Per-profile times to flag and earlier scorecards are in [docs/results.md](docs/r
 
 ## What it catches
 
-85 checks (two experimental, off by default) and the Guard mitigation layer. The full list with the vanilla behaviour behind each one is in
+86 checks (two experimental, off by default) and the Guard mitigation layer. The full list with the vanilla behaviour behind each one is in
 [docs/checks.md](docs/checks.md), and the module-by-module coverage table is in
 [docs/coverage.md](docs/coverage.md).
 
@@ -230,12 +247,13 @@ Per-profile times to flag and earlier scorecards are in [docs/results.md](docs/r
 | Mace | fake-fall smashes (MaceDMG, MaceKill: also refused), instant and post-tick auto stun slam, silent breach swap, pearl-catch, wind-charge and elytra-swap macros |
 | Mitigation (Guard) | refuses hits after a fake fall, hits and entity interactions beyond any possible reach, attacks on unknown entities, early block breaks, more than 30 attacks a second |
 | Packets & timing | timer, tick banking (TickBase), ping spoof and transaction disablers, cancelled teleport confirms, crystal ID prediction, bad and flooding packets |
-| World & inventory | scaffold, surround/auto-trap, fast place, fast break, instant re-break, nuker, ghost hand, inventory move (incl. close-swap), auto-armor, chest stealer, auto-totem, auto-fish |
+| World & inventory | scaffold, surround/auto-trap, fast place, fast break, instant re-break, nuker, ghost hand, inventory move (incl. close-swap), auto-armor, chest stealer (incl. "humanised" random-delay stealers, by Fitts's law), auto-totem, auto-fish |
 
 Not covered: striders on lava, HitSelect, Blink as such, "human" log-normal autoclickers (real PvP
 clicks as irregularly), low-gain mouse-level aim assists (Wurst's AimAssist: it aims at the hitbox's
-closest point with a one-degree dead band, inside the aim probe's shifts), movement while the player's
-own scale is not 1, next to a moving boat, an opening shulker box or a moving piston, and movement
+closest point with a one-degree dead band, inside the aim probe's shifts), movement next to a moving
+boat, an opening shulker box or a moving piston, a single chest robbed by a humanised stealer
+(Inventory/Fitts needs about a dozen), and movement
 correction judged by its keys alone when the camera follows the same target (experimental
 Input/MoveFix). Older clients through ViaVersion stay exempt in fluids. Details in
 [docs/limitations.md](docs/limitations.md).
@@ -254,7 +272,7 @@ A full run takes about 35 minutes (3 phases × 51 profiles × 2 bots). `--accept
 [docs/harness.md](docs/harness.md).
 
 To build only the plugin: `cd anticheat && ./gradlew test shadowJar`, which produces
-`build/libs/Augur-0.12.0.jar`. Put it in a Paper 1.21.1 server's `plugins/` folder; PacketEvents is
+`build/libs/Augur-0.13.0.jar`. Put it in a Paper 1.21.1 server's `plugins/` folder; PacketEvents is
 shaded in, so nothing else is needed. Configuration is in `plugins/Augur/config.yml`. Alerts go to the
 console, to staff with `augur.alerts`, and to `alerts.jsonl`. Punishments are off by default.
 

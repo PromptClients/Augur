@@ -3,6 +3,63 @@
 How Augur got built, round by round: what was tried, what broke, and what the numbers said. The
 [changelog](../CHANGELOG.md) lists the changes; this file explains them.
 
+## Round 14: 2026-12-01, Fitts's law, scaled players and a sealed client store (v0.13.0)
+
+**Goal.** Keep improving: new clients and modules, new ideas against bypasses, more data, the
+limitations list. The user also asked whether downloaded clients were being deleted by Windows
+Defender, and suggested downloading them in the VM with Defender off. Commit and push at the end.
+
+**What Defender had deleted.** Its detection history answered the question: Vape loader downloads,
+files derived from them, and a test DLL of an unrelated tool, all from earlier rounds. None of the
+open-source clients the harness runs had been touched. The suggestion was still a good one, and it
+became a design: clients are now kept on the host only as sealed vaults (inert at rest; read in memory
+for static audits) and fetched inside a networked Windows Sandbox that runs nothing it downloads, then
+unsealed only inside the test VM. A surprise on the way: Defender does not run inside Windows Sandbox
+on this machine at all.
+
+**A check from the hand, not the network.** Humanised stealers (random 2-4 ticks, 100 ms plus a
+random part) pass every pacing check, because their delays are as irregular as a hand's. What a hand
+also does is take longer to reach a slot further away. OpenAI's VPT recordings have the cursor on every
+GUI tick: 10,750 real inventory moves give 150 ms per bit of Fitts difficulty. Inventory/Fitts compares
+consecutive moves of different length and bets, anytime-valid, that the click pace does not follow the
+distance. The first null (mean 0.2) held on the first 240 episodes; with 1,110 episodes the slowest,
+noisiest player came in at 0.21, and the null moved to 0.15.
+
+**A false positive found by real timing.** The bot that loots with real players' move times tripped
+Inventory/ClickSpeed. Augur counts client ticks by movement packets, and a client standing still with
+a screen open sends one only every 20 ticks, so a hand clicking about once a second looked like a
+click on every tick. ClickSpeed now also wants the clicks within 80 ms of each other.
+
+**Scale.** The player's own `scale` attribute was the last attribute that exempted movement outright.
+In vanilla it changes nothing but dimensions (box width, height, eye height of every pose), so the
+simulator takes the scale per tick and every dimension follows it; only a change in flight is exempt.
+A control test runs a scaled client against an engine at the wrong size and must mispredict.
+
+**Optimizers that clip.** HCsCR's source says what crystal optimizers do with anchors and beds: the
+player's collision with a detonated anchor or bed goes on the click, a round trip before the server's
+explosion. Augur now treats such a block as possibly air for that client until the server has answered
+the click (the block is about to be air anyway).
+
+**Clients.** LeavesHack 1.11.0 (a Meteor addon built against another prediction anticheat),
+WaveXinAddon 1.8.0 (made for a server running one) and HCsCR 2.1.14, pinned by GitHub's digests,
+fetched and sealed in the VM, audited in memory and cross-checked against their sources. Every
+LeavesHack and WaveXin module that ran was caught (an elytra fly built around swapping the chestplate
+for an elytra and back every three ticks gave itself away through inventory clicks under a spoofed
+rotation), and HCsCR was clean. Four real stealers, one of them set up to look human, were all
+caught by Inventory/Fitts; two looters clicking at real players' pace were not.
+
+**Scale, found by a real client.** The first traced scale run had one tick 0.095 off, the instant
+the server shrank a client from 1.6x to 0.6x: the client had moved one more tick with its old box.
+The bytecode says why: `LivingEntity.tick` runs `aiStep` before `refreshDirtyAttributes`. The engine
+now leaves that tick out, Reach waits a tick longer, and other players keep their larger box a tick
+longer too.
+
+**Numbers.** 186/186 on both seeds with 0/294 legit sessions alerted (the first seed-1337 run had one
+Aim/Smooth alert on a bot opponent, the margin known since round 11, and one slow aim assist; a
+superseded run before the last two engine changes had a cobweb-arena Velocity alert, which led to the
+Velocity change). Inventory/Fitts: bots caught at 83-146 s, real stealers in 70-240 s, no legit
+looter ever alerted. 210 unit tests.
+
 ## Round 13: 2026-12-01, solid things, a NaN and a crystal-PvP addon (v0.12.0)
 
 **Goal.** Keep going toward 0.12: new clients and modules, new bypasses, more PvP data, the

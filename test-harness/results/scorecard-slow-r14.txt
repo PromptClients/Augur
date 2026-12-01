@@ -1,0 +1,38 @@
+phase   bot              profile          result   TTF s  alerts (first, s)                                    bot stats
+------------------------------------------------------------------------------------------------------------------------
+50ms    lfitts_50        legit_fitts      clean        -  none                                                 hits 0, >3.0 0, kb 0
+50ms    opp_lfitts_50    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+50ms    stealt_50        stealer_tick     PASS     136.7  ChestStealer/Reaction@131.6, Inventory/Fitts@136.7   hits 0, >3.0 0, kb 0, cheat 905
+50ms    opp_stealt_50    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+50ms    stealm_50        stealer_ms       PASS      83.1  Inventory/Fitts@83.1                                 hits 0, >3.0 0, kb 0, cheat 850
+50ms    opp_stealm_50    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+50ms    lloot_50         legit_loot       clean        -  none                                                 hits 0, >3.0 0, kb 0
+50ms    opp_lloot_50     opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+50ms    linv_50          legit_inv        clean        -  none                                                 hits 311, >3.0 0, kb 200, sprint-hits 6
+50ms    opp_linv_50      opponent         clean        -  none                                                 hits 567, >3.0 0, kb 126, sprint-hits 4
+120ms   lfitts_120       legit_fitts      clean        -  none                                                 hits 0, >3.0 0, kb 0
+120ms   opp_lfitts_120   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+120ms   stealt_120       stealer_tick     PASS      89.8  ChestStealer/Reaction@80.8, Inventory/Fitts@89.8     hits 0, >3.0 0, kb 0, cheat 896
+120ms   opp_stealt_120   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+120ms   stealm_120       stealer_ms       PASS      97.5  Inventory/Fitts@97.5                                 hits 0, >3.0 0, kb 0, cheat 843
+120ms   opp_stealm_120   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+120ms   lloot_120        legit_loot       clean        -  none                                                 hits 0, >3.0 0, kb 0
+120ms   opp_lloot_120    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+120ms   linv_120         legit_inv        clean        -  none                                                 hits 355, >3.0 0, kb 167, sprint-hits 8
+120ms   opp_linv_120     opponent         clean        -  none                                                 hits 377, >3.0 0, kb 130, sprint-hits 2
+200ms   lfitts_200       legit_fitts      clean        -  none                                                 hits 0, >3.0 0, kb 0
+200ms   opp_lfitts_200   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+200ms   stealt_200       stealer_tick     PASS     146.1  ChestStealer/Reaction@83.2, Inventory/Fitts@146.1    hits 0, >3.0 0, kb 0, cheat 876
+200ms   opp_stealt_200   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+200ms   stealm_200       stealer_ms       PASS      97.9  Inventory/Fitts@97.9                                 hits 0, >3.0 0, kb 0, cheat 824
+200ms   opp_stealm_200   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+200ms   lloot_200        legit_loot       clean        -  none                                                 hits 0, >3.0 0, kb 0
+200ms   opp_lloot_200    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+200ms   linv_200         legit_inv        clean        -  none                                                 hits 248, >3.0 0, kb 199, sprint-hits 9
+200ms   opp_linv_200     opponent         clean        -  none                                                 hits 522, >3.0 0, kb 105, sprint-hits 4
+
+Detection rate : 6/6 (100%), 6/6 within 240s
+Time-to-flag   : mean 108.5s, max 146.1s
+False positives: 0/24 legit sessions (0.0%), 0.00 alerts/min, 71 sub-threshold violations
+Guards         : 0/6 cheat sessions had packets refused, 0/24 legit sessions
+OVERALL        : PASS

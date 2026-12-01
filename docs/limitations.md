@@ -126,7 +126,9 @@
   prismarine), so collision-order differences never flag.
 - **Not modelled by the engine** (those ticks are exempted and re-anchored, not flagged): vehicles (ridden mobs get
   the Vehicle/Speed and Vehicle/Fly bounds since 0.7.0, boats the separate gravity check),
-  creative flight, the player's own entity scale ≠ 1, boxes that start inside blocks (`embedded`: the
+  creative flight, the few ticks while a change of the player's own scale is in flight and the tick
+  after it (old and new size both possible; the client resizes its box after that tick's move;
+  simulated otherwise since 0.13.0), boxes that start inside blocks (`embedded`: the
   client has not loaded those blocks yet after a join or teleport), a boat that is moving or still
   interpolating on the client and a shulker that peeks (within reach of the tick's move), a shulker
   box whose lid is opening, open or closing, moving pistons, and the 0.05/tick push from overlapping
@@ -146,8 +148,12 @@
   movement cheat goes unchecked for as long as it moves.
 - **Scaled players (0.12.0).** Other entities' hitboxes follow their `scale` attribute (the larger of
   the old and new size while a change is in flight), so Reach, Hitbox and WallHit judge a scaled-up
-  opponent by its real box; before, hits on a player scaled to 2x read as reach. The player's own
-  movement is still exempt while its scale is not 1.
+  opponent by its real box; before, hits on a player scaled to 2x read as reach. Since 0.13.0 the
+  player's own movement is simulated at its scale too (exempt up to 0.12.0): boxes, poses, fluids and
+  eye heights scale as in vanilla, and only the ticks of a change in flight are left out. Validated
+  with unit tests and real vanilla clients at 0.5x to 2x (19,208 traced ticks, one over the threshold);
+  a player grown into a wall (vanilla never moves a player out after a resize) is left out until it is
+  free again, and riding at a scale was not tested.
 - **Plants, scaffolding, powder snow and bubble columns** are simulated since 0.11.0 (every tick
   within about 0.7 blocks of one was exempt before, so a movement module in a meadow or beside
   scaffolding was unchecked). Plants and other blocks with a random render offset (short grass,
@@ -222,6 +228,18 @@
   client too, but harness bots never meet mobs, so those ticks fall back on the engine's normal
   tolerance. Scoreboard teams with `collisionRule: never` disable pushing; the engine then just
   has candidates it doesn't need.
+- **Inventory/Fitts judges hands, slowly (0.13.0).** It needs about a dozen chests of looting (a few
+  hundred clicks) before a stealer's distance-blind pace is evidence enough, so a single chest robbed
+  with a humanised stealer is not flagged by it. Its null comes from survival players in the VPT
+  recordings (slow, deliberate clicking); fast PvP looters were not in that data, so it rests on
+  Fitts's law holding for them too, as it does for aimed movements generally. Inventory sorters that
+  click at a fixed pace (an "interval between clicks" option) are automation to it. A stealer that adds
+  a delay growing with log2 of the distance passes, at the cost of its speed.
+- **Anchor and bed optimizers are not modelled (0.13.0, found in round 14).** HCsCR, and by its own
+  description other optimizers, removes the player's collision with a respawn anchor or bed it
+  detonates as soon as it is clicked, before the server's block update arrives. A player who moves into
+  that block's space within the round trip is somewhere Augur's world still has a block. Crystal PvP
+  with HCsCR was clean in Windows Sandbox, but no driver fought with anchors, so this was not tested.
 - **Blink and fake lag** are not detected as such. The transaction-based checks neutralise their
   effect on reach and velocity, and backtrack is detected through stale snapshots.
 - **Client mods**: Mouse Tweaks-style inventory sweeps stay below ChestStealer/Burst's single-frame
@@ -236,7 +254,9 @@
   players and (Hitbox, 0.8.0) end crystals; mobs move with other interpolation and are only
   ray-traced by Reach. The plugin supports Paper 1.21.1 /
   protocol 767 only; 1.21.2+ adds `CLIENT_TICK_END`, which would remove the idle-tick
-  uncertainty.
+  uncertainty. Clients newer than 1.21.1 joining through ViaVersion are judged with 1.21.1 physics
+  (older ones get the pre-1.21 collision rules as an alternative); no newer client has been tested,
+  so a movement change in a later version would show as false positives for those players.
 - **Mace automation that looks like a fast hand (0.9.0).** A stun slam spread over two ticks, a
   breach swap that goes back two or more ticks after the hit, and a one-way swap to the mace on the
   click's tick are all within reach of a human hand (recorded players press the hotbar key in the

@@ -11,6 +11,70 @@ cheat profiles (153 and 249), 0.9.0 seven cheat profiles and one legit (174 and 
 0.10.0 round 11 one more (180 and 282), 0.11.0 two cheat profiles and one legit among plants (186 and 294),
 0.12.0 the same (186 and 294).
 
+## 0.13.0 (2026-12-01)
+
+### Bot harness
+
+The same 79 gated profiles as 0.12.0 (186 cheat sessions and 294 legit sessions per run); the
+Inventory/Fitts profiles need minutes of looting and run with the slow-evidence group below. Default
+configuration, phases in two batches, the final jar (every round-14 change included).
+
+| seed | run | cheat sessions caught | within 30 s | time to flag | legit sessions with an alert | legit sessions with a refused packet |
+|---|---|---|---|---|---|---|
+| 1337 | 1 | 185/186 | 182/186 | mean 6.6 s, max 49.0 s | 1/294 (55 sub-threshold violations) | 0/294 |
+| 1337 | 2 | **186/186** | 183/186 | mean 6.7 s, max 41.0 s | **0/294** (65 sub-threshold violations) | **0/294** |
+| 9001 | 1 | **186/186** | 182/186 | mean 6.9 s, max 42.8 s | **0/294** (56 sub-threshold violations) | **0/294** |
+
+The committed scorecards are the second seed-1337 run and the seed-9001 run. The slow sessions are
+`aimassist` on every run (37-43 s: AutoClicker's 400-click stationarity
+requirement, by design) and `aimassist_strong` at 50 ms (49.0 s and 32.7 s). In the first seed-1337
+run `aimassist` at 120 ms was not flagged within its 60 s, and the kill-aura bot's legit opponent at
+200 ms drew an Aim/Smooth alert on the early-response path (0.917 against the 0.85 bar, t 8.5): the
+bot-side margin documented in round 11 (Aim/Smooth is calibrated on bots and replays), in code this
+round does not change at scale 1. An earlier, superseded seed-1337 run (before the last two engine
+changes) had 186/186 and one legit Velocity/Horizontal alert in the cobweb arena, the bot class of
+0.8.0 and round 13; the Velocity change above is its likely cause.
+
+### Slow-evidence sessions (Inventory/Fitts, 240 s per phase)
+
+`--profiles legit_fitts,stealer_tick,stealer_ms,legit_loot,legit_inv --duration 240` (seed 1337):
+
+| profile | 50 ms | 120 ms | 200 ms |
+|---|---|---|---|
+| `stealer_tick` (random 2-4 ticks, random order) | Inventory/Fitts 136.7 s (ChestStealer/Reaction 131.6 s) | 89.8 s (Reaction 80.8 s) | 146.1 s (Reaction 83.2 s) |
+| `stealer_ms` (100 ms + random 0-100 ms, slot order) | Inventory/Fitts 83.1 s | 97.5 s | 97.9 s |
+| `legit_fitts`, `legit_loot`, `legit_inv` and every opponent | clean | clean | clean |
+
+0/24 legit sessions alerted (71 sub-threshold violations), no refused packet. An earlier run with the
+first null (0.2) caught both stealers at 60-90 s and showed one Inventory/ClickSpeed alert on
+`legit_fitts` at 120 ms: an idle client's clicks counted as consecutive ticks (fixed, see the
+changelog).
+
+### Real clients
+
+- Scale (`--scenario scale`, five wandering vanilla clients at 0.5x, 0.75x, 1.5x, 2x and one resized by
+  the server every 12 s): 300 s, 32,245 movement packets, no violation of any check. A traced 180 s
+  run predicted 19,113 ticks (5.8% left out: idle packets, teleports, a 2x box teleported against a
+  wall, three scale-change ticks) with five over the 0.003 threshold and no alert; one of them (0.095)
+  was a tick the client still moved with its old box after shrinking (vanilla resizes after the move),
+  now exempt. After that fix (resized every 6 s): 19,208 predicted ticks, one over the threshold (a client that grew against a ladder wall, its box starting inside it), no violation reached an alert.
+- Looting (Windows Sandbox, `r14-stealers.json` with `--scenario loot`, 300 s, a scattered loot chest
+  per client): two vanilla looters at real players' pace (VPT move times; 717 clicks, 52 chests) had
+  no violation of any check. Meteor auto-steal "humanised" (120 ms + random 0-100 ms, 250 ms first
+  click): Inventory/Fitts at 209 s, nothing else. Meteor's defaults, ThunderHack ChestStealer and Wurst
+  AutoSteal: ChestStealer/Reaction at 29.4, 32.4 and 75.1 s, then Inventory/Fitts too (about 160, 70
+  and 240 s). Each Fitts alert came after 95-112 judged moves with a mean y of -0.01 to 0.00.
+- New clients in Windows Sandbox (default settings, 240 s, legit vanilla opponents or wanderers in
+  every run, none of which alerted): LeavesHack Aura (KeepSprint/Slowdown 29.1 s, then Reach/A,
+  Aim/*, TriggerBot/Latency, Probe/Decoy), AutoCrystal (Inventory/Rotate 2.2 s, Place/Exact),
+  AutoAnchor (BadPackets/Slot 0.5 s), FireworkElytraFly in its chestplate-swap "durability" mode
+  (Inventory/Rotate 37.4 s and 25.6 s, Simulation/Offset), scaffold+ (BadPackets/Slot 18.7 s),
+  AutoArmorPlus (Inventory/Instant 0.7 s), Nuker+ with PacketMine+ (Dig/Sequence 5.1 s; a first run toggled names that do not exist); WaveXin Better Elytra Fly
+  (Simulation/Offset 0.6 s at its default 1.8 blocks per tick, 0.9 s at 1.0). HCsCR (crystal and
+  anchor optimizer) in crystal PvP: two clients, 7,073 movement packets, no violation of any check;
+  monitor verdict CLEAN. LeavesHack, WaveXin and the stealers' clients showed nothing on the machine
+  beyond Meteor's known `meteorclient.com` request.
+
 ## 0.12.0 (2026-12-01)
 
 ### Bot harness

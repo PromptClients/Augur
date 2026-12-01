@@ -1,10 +1,10 @@
 # Coverage of common cheat modules
 
-Status: **H** = caught by a harness cheat bot (with a matching legit bot kept clean), **R** = also caught as a real Wurst module on a real client, **M** = caught as a real Meteor module on a real client ([research/real-clients.md](research/real-clients.md)), **D** = caught in recorded 2016 cheat-client data (HALData, [research/human-data.md](research/human-data.md)), **T** = caught as a real ThunderHack Recode module on a real client (0.7.0), **C** = caught as a real ClickCrystals module on a real client (0.8.0), **B** = caught as a real BlackOut module on a real client inside Windows Sandbox (round 13), **S** = caught as a real module of a newer client (Meteor Rejects, MeteorPlus, glazed, Trouser-Streak) on a real client inside Windows Sandbox (round 11, [research/clients-r11.md](research/clients-r11.md)), **U** = covered by unit tests or by a check whose mechanism the harness exercises in another form, **–** = not detected (see [limitations](limitations.md)). The per-technique view of the open-source clients' bypass modes is in [research/open-source-clients.md](research/open-source-clients.md).
+Status: **H** = caught by a harness cheat bot (with a matching legit bot kept clean), **R** = also caught as a real Wurst module on a real client, **M** = caught as a real Meteor module on a real client ([research/real-clients.md](research/real-clients.md)), **D** = caught in recorded 2016 cheat-client data (HALData, [research/human-data.md](research/human-data.md)), **T** = caught as a real ThunderHack Recode module on a real client (0.7.0), **C** = caught as a real ClickCrystals module on a real client (0.8.0), **B** = caught as a real BlackOut module on a real client inside Windows Sandbox (round 13), **S** = caught as a real module of a newer client (Meteor Rejects, MeteorPlus, glazed, Trouser-Streak) on a real client inside Windows Sandbox (round 11, [research/clients-r11.md](research/clients-r11.md)), **L** = caught as a real LeavesHack or WaveXinAddon module (addons built against another prediction anticheat) inside Windows Sandbox (round 14, [research/fitts-scale-and-vault.md](research/fitts-scale-and-vault.md)), **U** = covered by unit tests or by a check whose mechanism the harness exercises in another form, **–** = not detected (see [limitations](limitations.md)). The per-technique view of the open-source clients' bypass modes is in [research/open-source-clients.md](research/open-source-clients.md).
 
 | category | module | how Augur sees it | status |
 |---|---|---|---|
-| Combat | KillAura, MultiAura | MultiAura/Targets, NoSwing/Attack, PacketOrder/Post, Hitbox/Aim, Aim/*, Reach/A, Probe/Aim (aim that follows the probe's random shifts) | H, R (Killaura 0.9 s, KillauraLegit 9.4 s), M (4.8 s), D (Aim/Sensitivity: 61 of 75 2016 aura clips) |
+| Combat | KillAura, MultiAura | MultiAura/Targets, NoSwing/Attack, PacketOrder/Post, Hitbox/Aim, Aim/*, Reach/A, Probe/Aim (aim that follows the probe's random shifts) | H, R (Killaura 0.9 s, KillauraLegit 9.4 s), M (4.8 s), D (Aim/Sensitivity: 61 of 75 2016 aura clips), L (LeavesHack Aura: 29.1 s) |
 | | Silent aim, AimBot | Aim/Snap, Aim/Sensitivity, Hitbox/Aim | H |
 | | Aim lock / rotation-smoothed aura (aims from the client's world state) | Aim/Smooth (lock verdict since 0.6.0), Probe/Aim (confirms, minutes) | H (`aimlock`: Aim/Smooth 16.7-17.9 s; Probe/Aim 224 s with every fight probed), M (Meteor KillAura: Probe/Aim after 169 probes) |
 | | Silent rotations with movement correction ("MoveFix") | Aim/Smooth, Probe/Aim on the rotations; Input/MoveFix (experimental, off) on the keys | H (`movefix`: Aim/Smooth 16.6-18.1 s, Probe/Aim 230 s with every fight probed) |
@@ -20,11 +20,11 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | AutoBlock | AutoBlock/Shield, AutoBlock/Release | H |
 | | HitSelect | – (a timing choice a human can make) | – |
 | Crystal / anchor / mace | AutoCrystal / CrystalAura (ID predict) | BadPackets/Entity, AutoCrystal/Timing | H |
-| | AutoCrystal / CrystalAura (rotating, no ID predict) | AutoCrystal/Exact (rotation exactly at the crystal's base/centre/top), Place/Exact (face-centre cursor), Reach/A (default ranges 4.5-5), WallHit, AutoCrystal/Timing, PacketOrder/Post | H (`crystalaura_exact` 1.6 s), M (CrystalAura: Place/Exact and AutoCrystal/Exact within 0.2 s of its first crystal), T (AutoCrystal 34 s, its bypass rotation mode 3.2 s) |
+| | AutoCrystal / CrystalAura (rotating, no ID predict) | AutoCrystal/Exact (rotation exactly at the crystal's base/centre/top), Place/Exact (face-centre cursor), Reach/A (default ranges 4.5-5), WallHit, AutoCrystal/Timing, PacketOrder/Post | H (`crystalaura_exact` 1.6 s), M (CrystalAura: Place/Exact and AutoCrystal/Exact within 0.2 s of its first crystal), T (AutoCrystal 34 s, its bypass rotation mode 3.2 s), L (LeavesHack AutoCrystal: Inventory/Rotate 2.2 s, Place/Exact) |
 | | CrystalAura without rotations | Hitbox/Aim (crystals since 0.8.0: their box is exact), Place/Rotation, PacketOrder/Post | H (`crystalaura_norot`), M (rotate=false: within 0.3 s of its first crystal) |
 | | Crystal aura rounding rotations to the mouse grid, breaking 2+ ticks late | Reach/A, WallHit, Place/* only | – (see limitations) |
 | | Crystal macros (ClickCrystal, CrystalSwitch: a punch on obsidian becomes a placement) | Dig/Sequence (the cancelled START leaves an ABORT without a dig), Place/Rotation (corner cursor), HotbarMacro/Interact | C (22-56 s) |
-| | AutoAnchor, MidClickPearl, AutoSwitch | HotbarMacro/Interact, Place/Exact | M (AnchorAura: Place/Exact 1.1 s, once), U |
+| | AutoAnchor, MidClickPearl, AutoSwitch | HotbarMacro/Interact, Place/Exact | M (AnchorAura: Place/Exact 1.1 s, once), L (LeavesHack AutoAnchor: BadPackets/Slot 0.5 s, Place/Exact), U |
 | | Mace attribute swap, ShieldBreaker | AttributeSwap/RoundTrip | U |
 | | Surround, AutoTrap, AutoWeb, BedAura, PistonAura | Place/Exact (face-centre cursor, 0.8.0), Place/Rotation, Place/Multi, Place/Face | H (surround), M (Surround: Place/Exact 0.7 s) |
 | | AntiSurround / CityBoss, SpeedMine | FastBreak/Ticks, Dig/Geometry | H (fastbreak) |
@@ -33,14 +33,15 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | Inventory Profiles Next's Auto Refill (a "legit" mod) refilling a popped totem | AutoTotem/Reaction (3.3 ms), Probe/Totem (12 of 12 fake empty offhands refilled), Inventory/Move and /Rotate | S (round 11; documented in research/clients-r11.md) |
 | | AutoTotem with a delay, or that pauses to look legit | Probe/Totem (a fake empty offhand only it refills, 0.8.0), Inventory/* | H (`autototem_delay`, `autototem_still`: Probe/Totem only), M (delay 5: Inventory 23.8 s, Probe/Totem 304 s) |
 | | AutoDoubleHand (hotbar totem the moment the offhand one pops) | AutoTotem/Reaction (slot switch) | H (`autodoublehand`) |
-| | AutoArmor, InventoryManager, InvMove | Inventory/Rotate, /Move, /Action, /ClickSpeed | H (invmove) |
+| | AutoArmor, InventoryManager, InvMove | Inventory/Rotate, /Move, /Action, /Instant, /ClickSpeed | H (invmove), L (LeavesHack AutoArmorPlus: Inventory/Instant 0.7 s) |
 | | InvMove "close swap" (close after every click) | Inventory/Instant | H (invmove_swap) |
 | | ChestStealer | ChestStealer/Burst, /Reaction, Inventory/Unseen | H |
+| | "Humanised" ChestStealer / InventoryCleaner (random 2-4 ticks, 100 ms plus a random part) | Inventory/Fitts (pace that ignores the distance between slots; about a dozen loot chests) | H (`stealer_tick` 64-90 s, `stealer_ms` 60-88 s in 240 s sessions), M (Meteor auto-steal "humanised", 120 ms + random 0-100 ms: 209 s, caught by nothing else), and Inventory/Fitts also on Meteor's defaults (~160 s), ThunderHack ChestStealer (~70 s) and Wurst AutoSteal (~240 s), which ChestStealer/Reaction caught first (29-75 s) |
 | | AutoPot, AutoSoup, AutoXP | UseRotation/Mismatch, /Snap, FastUse/Interval | U |
 | | FastUse, FastPlace | FastUse/Interval, FastPlace/Interval | H (fastplace) |
 | | NoSlowdown | NoSlow/ItemUse | U (legit shield slowdown kept clean) |
 | | NoSlow "re-use" / "offhand interact" / "slot switch" modes | BadPackets/UseWhileUsing, BadPackets/SlotBurst, NoSlow/ItemUse | H |
-| | Scaffold, SafeWalk | Place/Rotation, Place/Face, Simulation/Offset | H (scaffold) |
+| | Scaffold, SafeWalk | Place/Rotation, Place/Face, Simulation/Offset | H (scaffold), L (LeavesHack scaffold+: BadPackets/Slot 18.7 s, Place/Exact, Place/Rotation) |
 | | AutoFish | AutoFish/Reaction | U |
 | | AutoTool, AutoEat | – (humans do the same, just slower) | – |
 | Movement | Velocity / AntiKB | Velocity/Horizontal, Simulation (`velocity`) | H, R (AntiKnockback 8.7 s), M (11.7 s; closet 85%: 4.1 s; closet bundle with 90%: 10.1 s) |
@@ -58,7 +59,7 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | Velocity / AntiKB while in water | Simulation/Offset (`velocity`) | H (velocity_lake) |
 | | NoWeb | NoWeb/Stuck | H |
 | | NoWeb "dig" mode (START+ABORT+STOP on the web) | Dig/Sequence, NoWeb/Stuck | H (noweb_dig) |
-| | ElytraFly, ElytraBoost | Simulation/Offset (`elytra`) | H (elytrafly) / U (boost) |
+| | ElytraFly, ElytraBoost | Simulation/Offset (`elytra`) | H (elytrafly) / U (boost), L (WaveXin Better Elytra Fly 0.6 s; LeavesHack FireworkElytraFly's chestplate-swap "durability" mode: Inventory/Rotate 25.6-37.4 s, Simulation/Offset) |
 | | Fall-flying spam without an elytra | BadPackets/FallFlying, Simulation/Offset | H (elytra_spam) |
 | | BoatFly | BoatFly/Gravity (live since 0.7.0) | R (4.8 s), M (3.3 s) |
 | | Phase, VClip, HClip | Simulation/Offset, BadPackets/Position | U |
@@ -71,7 +72,7 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | PingSpoof, transaction disablers | Disabler/Transaction, BadPackets/Transaction | H |
 | | Blink / pulse | – directly; its reach/knockback effect is neutralised; a frozen position the client moves on from is a Simulation offset | S (MeteorPlus Freeze: 1.1 s) |
 | | Freecam, GhostHand | Place/Rotation, Dig/Geometry, WallHit/Blocks | U |
-| | Nuker | Dig/Geometry, Dig/Sequence, FastBreak/Ticks | R (Nuker 4.2 s, SpeedNuker 0.4 s) |
+| | Nuker | Dig/Geometry, Dig/Sequence, FastBreak/Ticks | R (Nuker 4.2 s, SpeedNuker 0.4 s), L (LeavesHack Nuker+ with its packet mining: Dig/Sequence 5.1 s) |
 | | Crasher, PacketSpammer | BadPackets/Flood (+ optional kick), BadPackets/Position | U |
 | | Derp / SpinBot | BadPackets/Pitch, Aim/Sensitivity | D (2016 "derp" aura) |
 | | AntiHunger | Simulation/Offset (sprint spoof), GroundSpoof | U |

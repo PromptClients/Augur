@@ -168,6 +168,12 @@ the server's `plugins/Augur/recordings`), for offline replays such as the quanti
 | `fakelag` (probe) | holds everything it sends for 300-600 ms while a player is 2-5 blocks away, 250 ms recoil, flush on attacks (a public client's documented Dynamic fake lag); keeps 6-10 blocks from its opponent | Probe/Lag |
 | `legit_kite` (probe) | the same spacing without the cheat | none |
 
+| 0.13.0 profile (slow evidence: run with the probes, `--duration 240`) | technique | expected detection |
+|---|---|---|
+| `legit_fitts` | takes every item of a scattered loot chest (11-17 items in 27 slots, a new layout every 2 s), nearest item next, each move as long as a real player's move of about the same length (VPT, `human-data/fitts-vpt.json`) | none |
+| `stealer_tick` | a public client's "humanised" stealer: 1-2 ticks before the first click, then a random 2-4 ticks between clicks, random order | Inventory/Fitts (and ChestStealer/Reaction for the short start) |
+| `stealer_ms` | a sleep-based stealer: 100 ms plus a random 0-100 ms between clicks, from its own timer, slot order | Inventory/Fitts |
+
 The earlier profiles are described in `bots/profiles.js`.
 
 ## Real-player replay
@@ -270,7 +276,20 @@ connection target in the client JVMs, with the calling stack, answered with a fa
 127.0.0.2) and before/after snapshots. `analyze_sandbox.py` writes `results/sandbox-<run>/report.md`
 with a verdict per client against the vanilla clients of the same run.
 
+Third-party clients are kept on the host only as sealed vaults (0.13.0, `client/vault.py`): the jar
+XORed with a SHAKE-256 keystream behind a JSON header, inert at rest (no launcher or mod loader can
+load it, no antivirus signature matches it). `client/sandbox/fetch_in_sandbox.py` pins a release
+asset from its GitHub metadata (size and SHA-256 digest), downloads it inside a Windows Sandbox VM
+that has a network adapter and runs nothing it downloads, and files the sealed copy after checking it
+again in memory; the test VM unseals vaults inside before the clients start. On the host,
+`vault.py audit` and `jar_audit.py` read vaults in memory; writing a plain jar is refused outside the
+VM. See [research/fitts-scale-and-vault.md](research/fitts-scale-and-vault.md).
+
 ```
+python client/sandbox/fetch_in_sandbox.py --manifest thirdparty/fetch-r14.json --pin OWNER/REPO TAG ASSET client/thirdparty/jars/x.jar --license GPL-3.0
+python client/sandbox/fetch_in_sandbox.py --manifest thirdparty/fetch-r14.json   # fetch and seal in a VM
+python -I client/vault.py audit client/thirdparty/jars/x.jar.vault                # static audit, in memory
+python client/sandbox/run_batch.py thirdparty/r14-stealers.json --scenario loot --duration 300
 python client/sandbox/run_in_sandbox.py --selftest     # the monitor against a stealer-like canary
 python client/sandbox/run_in_sandbox.py -- --scenario none --duration 240 --third-party thirdparty/x.json
 python client/sandbox/run_batch.py thirdparty/a.json thirdparty/b.json --duration 240
@@ -310,6 +329,17 @@ while rising and level before landing (the inputs behind a public "Ely Bounce" r
 The driver's `eatwalk` mode wanders with golden apples in the first hotbar slot and holds use for
 35-45 ticks at a time (for NoSlow modules). Chat commands may quote names with spaces (BlackOut's
 modules): the runner passes `"` to the client as `%22`, which the driver decodes.
+
+Looting and scale (0.13.0): `--scenario loot` gives two clients a chest each with 11-17 items
+scattered over its 27 slots (a new layout every 2 s, their inventories emptied); the driver's `loot`
+mode walks up, looks at the lid, opens the chest and shift-clicks every item, nearest next, each move
+taking the time of a real player's move of about the same length (`augur.driver.fitts` points at
+`human-data/fitts-vpt.json`, written by `human-data/fitts_vpt.py`). With `"driver": {"lootHands":
+"false"}` (a stealer mod loaded) it only opens and closes. `--scenario scale` sets five wandering
+clients' `scale` attribute (0.5 and 0.75 on the obstacle course; 1.5 and 2.0 among the trapdoor
+ladders, shulker boxes and boats; one whose scale the server changes every 6 s). Specs:
+`r14-stealers.json` (Meteor, Wurst and ThunderHack stealers), `r14-leaveshack.json`,
+`r14-wavexin.json`, `r14-legit-hcscr.json`.
 
 The driver's `fight` target (0.10.0) is the nearest player it has *seen*: a player becomes a target
 after six ticks inside a 70-degree cone of the camera, as a person notices someone, and with no
