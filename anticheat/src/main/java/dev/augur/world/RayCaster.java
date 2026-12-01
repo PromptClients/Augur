@@ -60,10 +60,18 @@ public final class RayCaster {
                 double[] boxes = table.outline(id);
                 double best = Double.MAX_VALUE;
                 int bestFace = -1;
+                double bx = x;
+                double by = y;
+                double bz = z;
+                if (boxes.length > 0 && table.offsetMovesOutline(id)) {
+                    bx += table.offsetX(id, x, z);
+                    by += table.offsetY(id, x, z);
+                    bz += table.offsetZ(id, x, z);
+                }
                 for (int i = 0; i < boxes.length; i += 6) {
                     double t = intersect(ox, oy, oz, dx, dy, dz,
-                            x + boxes[i], y + boxes[i + 1], z + boxes[i + 2],
-                            x + boxes[i + 3], y + boxes[i + 4], z + boxes[i + 5]);
+                            bx + boxes[i], by + boxes[i + 1], bz + boxes[i + 2],
+                            bx + boxes[i + 3], by + boxes[i + 4], bz + boxes[i + 5]);
                     if (t >= 0.0 && t < best) {
                         best = t;
                         bestFace = lastFace;

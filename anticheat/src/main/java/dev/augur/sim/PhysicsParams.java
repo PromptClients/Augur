@@ -71,10 +71,19 @@ public final class PhysicsParams {
 
     /** {@code (float) AttributeInstance.getValue()} for movement_speed, with or without the sprint modifier. */
     public float movementSpeed(boolean sprintModifier) {
+        return movementSpeed(sprintModifier, 0.0);
+    }
+
+    /**
+     * {@code (float) AttributeInstance.getValue()} for movement_speed with the powder-snow freezing
+     * modifier {@code frostAdd} (an ADD_VALUE amount; the packets' own one is never stored).
+     */
+    public float movementSpeed(boolean sprintModifier, double frostAdd) {
         double d = speedBase;
         for (double a : speedAdd) {
             d += a;
         }
+        d += frostAdd;
         double e = d;
         for (double a : speedMulBase) {
             e += d * a;

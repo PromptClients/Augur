@@ -12,14 +12,20 @@ import java.util.logging.Logger;
  * For every block state we record the context-free collision and outline shapes
  * ({@code BlockGetter = EmptyBlockGetter}, {@code pos = 0,0,0}), the block's friction,
  * speed and jump factors, and movement-relevant tags. States whose shapes depend on context we
- * cannot reproduce (random position offsets, block entities) are flagged {@link BlockTable#DYNAMIC}
- * so the prediction engine treats them as uncertain rather than guessing.</p>
+ * cannot reproduce (block entities, moving pistons) are flagged {@link BlockTable#DYNAMIC}
+ * so the prediction engine treats them as uncertain rather than guessing. Since 0.11.0 states with
+ * a random render offset (plants, bamboo, pointed dripstone) store their unmoved shapes and are
+ * flagged {@link BlockTable#OFFSET}: the offset is a pure function of the position, and the loader
+ * checks Augur's copy of it against the server's offsets and shapes at a spread of positions.</p>
  *
  * <p>Runs once on the main thread during {@code onEnable}; the cost (~27k states) is paid once.</p>
  */
 public final class NmsBlockTableLoader {
     private NmsBlockTableLoader() {
     }
+
+    /** State names ({@code BlockState.toString()}) of the last table loaded, for {@link BlockTableDump}. */
+    public static volatile String[] lastStateNames = new String[0];
 
     public static BlockTable load(Logger logger) throws ReflectiveOperationException {
         Class<?> blockCls = Class.forName("net.minecraft.world.level.block.Block");
@@ -75,6 +81,23 @@ public final class NmsBlockTableLoader {
         Method friction = blockCls.getMethod("getFriction");
         Method speed = blockCls.getMethod("getSpeedFactor");
         Method jump = blockCls.getMethod("getJumpFactor");
+        Class<?> vec3Cls = Class.forName("net.minecraft.world.phys.Vec3");
+        // Offsets are optional: without these methods offset states stay DYNAMIC (as before 0.11.0).
+        Method getOffset = findMethod(stateBase, "getOffset", getterCls, posCls);
+        Method maxHorizontal = findMethod(blockCls, "getMaxHorizontalOffset");
+        Method maxVertical = findMethod(blockCls, "getMaxVerticalOffset");
+        boolean offsetsAvailable = getOffset != null && maxHorizontal != null && maxVertical != null;
+        if (!offsetsAvailable) {
+            logger.warning("Block offsets: vanilla methods not found; plants with a render offset stay context-dependent");
+        }
+        Field vecX = vec3Cls.getField("x");
+        Field vecY = vec3Cls.getField("y");
+        Field vecZ = vec3Cls.getField("z");
+        java.lang.reflect.Constructor<?> newPos = posCls.getConstructor(int.class, int.class, int.class);
+        Object[] probePos = new Object[OFFSET_PROBES.length / 2];
+        for (int i = 0; i < probePos.length; i++) {
+            probePos[i] = newPos.newInstance(OFFSET_PROBES[2 * i], 64, OFFSET_PROBES[2 * i + 1]);
+        }
         Field minX = aabbCls.getField("minX");
         Field minY = aabbCls.getField("minY");
         Field minZ = aabbCls.getField("minZ");
@@ -97,6 +120,17 @@ public final class NmsBlockTableLoader {
         Object scaffolding = blocks.getField("SCAFFOLDING").get(null);
         Object bubble = blocks.getField("BUBBLE_COLUMN").get(null);
         Object movingPiston = blocks.getField("MOVING_PISTON").get(null);
+        // 0.11.0: entity-dependent collision (scaffolding, powder snow) and bubble column drag.
+        Class<?> scaffoldingCls = Class.forName("net.minecraft.world.level.block.ScaffoldingBlock");
+        Class<?> powderCls = Class.forName("net.minecraft.world.level.block.PowderSnowBlock");
+        Class<?> bubbleCls = Class.forName("net.minecraft.world.level.block.BubbleColumnBlock");
+        Object scaffoldDistance = scaffoldingCls.getField("DISTANCE").get(null);
+        Object scaffoldBottom = scaffoldingCls.getField("BOTTOM").get(null);
+        Object dragDown = bubbleCls.getField("DRAG_DOWN").get(null);
+        BlockTable.installContextShapes(
+                staticShape(scaffoldingCls, "STABLE_SHAPE", toAabbs, minX, minY, minZ, maxX, maxY, maxZ),
+                staticShape(scaffoldingCls, "UNSTABLE_SHAPE_BOTTOM", toAabbs, minX, minY, minZ, maxX, maxY, maxZ),
+                staticShape(powderCls, "FALLING_COLLISION_SHAPE", toAabbs, minX, minY, minZ, maxX, maxY, maxZ));
         Object[][] hosts = {
                 {blocks.getField("STONE").get(null), BlockTable.HOST_STONE},
                 {blocks.getField("GRANITE").get(null), BlockTable.HOST_STONE},
@@ -111,12 +145,17 @@ public final class NmsBlockTableLoader {
         int n = (Integer) size.invoke(registry);
         BlockTable.Builder builder = BlockTable.builder(n, "nms");
         int dynamic = 0;
+        String[] stateNames = new String[n];
+        int offsetStates = 0;
+        int offsetRejected = 0;
+        java.util.List<String> rejectedNames = new java.util.ArrayList<>();
         for (int id = 0; id < n; id++) {
             Object state = byId.invoke(registry, id);
             if (state == null) {
                 continue;
             }
             Object block = getBlock.invoke(state);
+            stateNames[id] = String.valueOf(state);
             int flags = 0;
             if ((Boolean) isAir.invoke(state)) {
                 flags |= BlockTable.AIR;
@@ -179,14 +218,23 @@ public final class NmsBlockTableLoader {
             if ((Boolean) isBlock.invoke(state, berry)) {
                 flags |= BlockTable.STUCK | BlockTable.BERRY;
             }
+            // Simulated since 0.11.0 (exempt before): see BlockTable#CTX_SCAFFOLDING.
+            byte contextKind = BlockTable.CTX_NONE;
             if ((Boolean) isBlock.invoke(state, powderSnow)) {
-                flags |= BlockTable.POWDER_SNOW | BlockTable.SPECIAL_MOVEMENT;
+                flags |= BlockTable.POWDER_SNOW;
+                contextKind = BlockTable.CTX_POWDER_SNOW;
             }
             if ((Boolean) isBlock.invoke(state, scaffolding)) {
-                flags |= BlockTable.SCAFFOLDING | BlockTable.SPECIAL_MOVEMENT;
+                flags |= BlockTable.SCAFFOLDING;
+                boolean unstableBottom = (Integer) getValue.invoke(state, scaffoldDistance) != 0
+                        && (Boolean) getValue.invoke(state, scaffoldBottom);
+                contextKind = unstableBottom ? BlockTable.CTX_SCAFFOLDING_BOTTOM : BlockTable.CTX_SCAFFOLDING;
             }
             if ((Boolean) isBlock.invoke(state, bubble)) {
-                flags |= BlockTable.BUBBLE_COLUMN | BlockTable.SPECIAL_MOVEMENT;
+                flags |= BlockTable.BUBBLE_COLUMN;
+                if ((Boolean) getValue.invoke(state, dragDown)) {
+                    flags |= BlockTable.BUBBLE_DOWN;
+                }
             }
             if (bedBlockCls.isInstance(block)) {
                 flags |= BlockTable.BED;
@@ -203,7 +251,8 @@ public final class NmsBlockTableLoader {
                     hostKind = (Byte) h[1];
                 }
             }
-            boolean isDynamic = (Boolean) hasOffset.invoke(state) || (Boolean) isBlock.invoke(state, movingPiston)
+            boolean offsetState = (Boolean) hasOffset.invoke(state);
+            boolean isDynamic = (Boolean) isBlock.invoke(state, movingPiston)
                     || block.getClass().getSimpleName().contains("ShulkerBox");
 
             double[] collision = null;
@@ -215,6 +264,81 @@ public final class NmsBlockTableLoader {
                         minX, minY, minZ, maxX, maxY, maxZ);
             } catch (ReflectiveOperationException | RuntimeException e) {
                 isDynamic = true;
+            }
+            byte offsetType = BlockTable.OFFSET_NONE;
+            float offH = 0.0F;
+            float offV = 0.0F;
+            byte offsetShapes = 0;
+            if (offsetState && !offsetsAvailable) {
+                isDynamic = true;
+            } else if (offsetState && !isDynamic) {
+                // Vanilla applies the offset to some shapes and not others (short grass keeps its outline
+                // where it is, flowers move theirs). For each shape, take the variant (moved with the
+                // offset or not) that gives the server's own shape at every probe position, and require
+                // Augur's offset function to give the server's offset there.
+                try {
+                    offH = (Float) maxHorizontal.invoke(block);
+                    offV = (Float) maxVertical.invoke(block);
+                    Object o0 = getOffset.invoke(state, emptyGetter, zero);
+                    double x0 = vecX.getDouble(o0);
+                    double y0 = vecY.getDouble(o0);
+                    double z0 = vecZ.getDouble(o0);
+                    double[][] nmsOff = new double[probePos.length][];
+                    double[][] nmsCol = new double[probePos.length][];
+                    double[][] nmsOut = new double[probePos.length][];
+                    for (int pi = 0; pi < probePos.length; pi++) {
+                        Object o = getOffset.invoke(state, emptyGetter, probePos[pi]);
+                        nmsOff[pi] = new double[] {vecX.getDouble(o), vecY.getDouble(o), vecZ.getDouble(o)};
+                        nmsCol[pi] = boxes(toAabbs.invoke(getCollisionShape.invoke(state, emptyGetter, probePos[pi])),
+                                minX, minY, minZ, maxX, maxY, maxZ);
+                        nmsOut[pi] = boxes(toAabbs.invoke(getShape.invoke(state, emptyGetter, probePos[pi])),
+                                minX, minY, minZ, maxX, maxY, maxZ);
+                    }
+                    for (byte type = BlockTable.OFFSET_XZ; type <= BlockTable.OFFSET_XYZ && offsetType == BlockTable.OFFSET_NONE; type++) {
+                        boolean offOk = true;
+                        for (int pi = 0; pi < probePos.length && offOk; pi++) {
+                            int px = OFFSET_PROBES[2 * pi];
+                            int pz = OFFSET_PROBES[2 * pi + 1];
+                            offOk = nmsOff[pi][0] == BlockTable.offsetX(type, offH, px, pz)
+                                    && nmsOff[pi][1] == BlockTable.offsetY(type, offV, px, pz)
+                                    && nmsOff[pi][2] == BlockTable.offsetZ(type, offH, px, pz);
+                        }
+                        if (!offOk) {
+                            continue;
+                        }
+                        // 0 = unmoved, 1 = moved, -1 = neither reproduces the server's shapes.
+                        int colMode = shapeMode(collision, x0, y0, z0, nmsCol, nmsOff);
+                        int outMode = shapeMode(outline, x0, y0, z0, nmsOut, nmsOff);
+                        if (colMode < 0 || outMode < 0) {
+                            continue;
+                        }
+                        offsetType = type;
+                        offsetShapes = (byte) ((colMode == 1 ? BlockTable.OFFSET_MOVES_COLLISION : 0)
+                                | (outMode == 1 ? BlockTable.OFFSET_MOVES_OUTLINE : 0));
+                        if (colMode == 1) {
+                            collision = move(collision, -x0, -y0, -z0);
+                        }
+                        if (outMode == 1) {
+                            outline = move(outline, -x0, -y0, -z0);
+                        }
+                    }
+                } catch (ReflectiveOperationException | RuntimeException e) {
+                    offsetType = BlockTable.OFFSET_NONE;
+                }
+                if (offsetType == BlockTable.OFFSET_NONE) {
+                    isDynamic = true;
+                    if (offsetRejected++ < 64) {
+                        rejectedNames.add(String.valueOf(state));
+                    }
+                } else {
+                    offsetStates++;
+                }
+            }
+            if (contextKind != BlockTable.CTX_NONE) {
+                // The shape recorded above came from CollisionContext.empty(), whose isAbove answers
+                // its canAscend argument: scaffolding gave its stable shape. The engine adds the
+                // right shape per entity instead (CollisionSpace#context).
+                collision = null;
             }
             if (isDynamic) {
                 flags |= BlockTable.DYNAMIC;
@@ -228,6 +352,13 @@ public final class NmsBlockTableLoader {
             if (hostKind != BlockTable.HOST_NONE) {
                 builder.host(id, hostKind);
             }
+            if (offsetType != BlockTable.OFFSET_NONE) {
+                builder.offset(id, offsetType, offsetShapes, offH, offV);
+            }
+            if (contextKind != BlockTable.CTX_NONE) {
+                // The shape recorded with an empty context is none; the engine adds it per entity.
+                builder.context(id, contextKind);
+            }
             if (fluidHeight > 0.0F) {
                 builder.fluidHeight(id, fluidHeight);
             }
@@ -236,8 +367,91 @@ public final class NmsBlockTableLoader {
                 (Integer) getId.invoke(null, defaultState.invoke(blocks.getField("DEEPSLATE_DIAMOND_ORE").get(null))),
                 (Integer) getId.invoke(null, defaultState.invoke(blocks.getField("ANCIENT_DEBRIS").get(null))));
         BlockTable table = builder.build();
-        logger.info("Block table: " + n + " states from the server registry (" + dynamic + " context-dependent)");
+        lastStateNames = stateNames;
+        logger.info("Block table: " + n + " states from the server registry (" + dynamic + " context-dependent, "
+                + offsetStates + " with exact render offsets" + (offsetRejected > 0 ? ", " + offsetRejected
+                + " offset states not reproduced" : "") + ")");
+        if (!rejectedNames.isEmpty()) {
+            logger.info("Offset states kept context-dependent: " + String.join(", ", rejectedNames));
+        }
         return table;
+    }
+
+    /** Boxes of a private static VoxelShape field (null if it cannot be read: the defaults stay). */
+    private static double[] staticShape(Class<?> cls, String field, Method toAabbs, Field minX, Field minY, Field minZ,
+                                        Field maxX, Field maxY, Field maxZ) {
+        try {
+            Field f = cls.getDeclaredField(field);
+            f.setAccessible(true);
+            return boxes(toAabbs.invoke(f.get(null)), minX, minY, minZ, maxX, maxY, maxZ);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** A method declared on the class or a superclass (any access), made accessible; null if absent. */
+    private static Method findMethod(Class<?> cls, String name, Class<?>... params) {
+        for (Class<?> c = cls; c != null; c = c.getSuperclass()) {
+            try {
+                Method m = c.getDeclaredMethod(name, params);
+                m.setAccessible(true);
+                return m;
+            } catch (NoSuchMethodException | RuntimeException e) {
+                // keep looking up the hierarchy
+            }
+        }
+        return null;
+    }
+
+    /** Probe positions (x, z pairs) for the offset check: both signs, large and small coordinates. */
+    private static final int[] OFFSET_PROBES = {
+            1, 0, 0, 1, -1, -1, 7, -13, -29, 31, 123, 456, -789, 1011, 29_999_999, -29_999_999,
+            4096, -4097, 65_535, 65_536, -1_000_003, 999_983, 17, 17, -12_345, -54_321};
+
+    /**
+     * Whether a shape recorded at 0,0,0 (moved by the offset there, x0/y0/z0, or not) reproduces the
+     * server's shape at every probe: 0 when it does unmoved, 1 when moved with the offset, -1 if
+     * neither. An empty shape is "unmoved".
+     */
+    private static int shapeMode(double[] atZero, double x0, double y0, double z0, double[][] nms, double[][] off) {
+        boolean unmoved = true;
+        boolean moved = true;
+        double[] base = move(atZero, -x0, -y0, -z0);
+        for (int pi = 0; pi < nms.length; pi++) {
+            unmoved &= sameBoxes(nms[pi], atZero);
+            moved &= sameBoxes(nms[pi], move(base, off[pi][0], off[pi][1], off[pi][2]));
+        }
+        return unmoved ? 0 : (moved ? 1 : -1);
+    }
+
+    private static double[] move(double[] boxes, double dx, double dy, double dz) {
+        if (boxes == null) {
+            return null;
+        }
+        double[] out = boxes.clone();
+        for (int i = 0; i < out.length; i += 6) {
+            out[i] += dx;
+            out[i + 1] += dy;
+            out[i + 2] += dz;
+            out[i + 3] += dx;
+            out[i + 4] += dy;
+            out[i + 5] += dz;
+        }
+        return out;
+    }
+
+    private static boolean sameBoxes(double[] a, double[] b) {
+        int la = a == null ? 0 : a.length;
+        int lb = b == null ? 0 : b.length;
+        if (la != lb) {
+            return false;
+        }
+        for (int i = 0; i < la; i++) {
+            if (Math.abs(a[i] - b[i]) > 1.0E-9) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static double[] boxes(Object list, Field minX, Field minY, Field minZ, Field maxX, Field maxY, Field maxZ)

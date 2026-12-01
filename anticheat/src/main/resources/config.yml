@@ -535,6 +535,23 @@ checks:
     fireball-fraction: 0.3  # rounds whose decoy is a fireball flying in from behind (AntiFireball) instead of a player
     pong-timeout-ticks: 100
     alpha: 1.0e-6           # anytime-valid false-positive bound of the whole session
+    lag-rounds: true        # 0.11.0: every other player round is a Probe/Lag round (a second coin: near or far)
+    lag-near-min: 3.0       # near decoys (inside common fake-lag ranges of 2-5 blocks), blocks behind the player
+    lag-near-max: 3.8
+    lag-far-min: 7.0        # far decoys (outside them)
+    lag-far-max: 8.5
+    lag-pings: 10           # the decoy stays until this many per-tick pings were answered (~0.5 s)
+    lag-suspect-excess-ms: 250  # an answer this much slower than the median with a player within 6 blocks makes the
+    lag-suspect-seconds: 300    # player a lag suspect for this long: its decoy rounds are all lag rounds
+  probe-lag:                # Probe/Lag (0.11.0): fake lag that holds the client's packets when an enemy is near.
+    enabled: true           # The lag rounds of probe-decoy (same schedule and mode) show the decoy near or far by a
+    alert-vl: 1.0           # coin; a network cannot know where an unseen entity stands, so answer delays that follow
+    decay-per-second: 0.005 # the coin are evidence (anytime-valid martingale, alpha below)
+    hold-floor-ms: 80.0     # excess round trip below this counts as nothing
+    hold-scale-ms: 300.0    # ... and this much above the floor as full evidence for one round
+    max-bet: 0.8
+    warmup-bet: 0.3
+    alpha: 1.0e-6
   probe-totem:              # Probe/Totem: show this client alone an empty offhand (nothing changes on the
     enabled: true           # server); an AutoTotem refills it on its next tick, a hand cannot in ~150 ms
     mode: suspects          # suspects: only players an automation check alerted on (for suspect-seconds); always: anyone eligible

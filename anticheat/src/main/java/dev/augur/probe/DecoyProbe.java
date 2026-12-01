@@ -33,6 +33,16 @@ import java.util.function.LongSupplier;
  * entity id from the server's own counter, despawned when the window closes. Attacks on it are
  * cancelled before the server or the other checks see them. Thread use: rounds start and end on the
  * player's netty thread; every method is synchronized.</p>
+ *
+ * <p><b>Lag rounds (0.11.0, Probe/Lag).</b> Fake-lag modules hold back everything the client sends
+ * while an enemy is within a few blocks (2-5 by default in a common client), so an opponent sees an
+ * old position. Every other player round (and every round for a player whose answers were held
+ * back near another player) is a lag round: a second coin, drawn after all four candidate spots
+ * passed the test, puts the decoy near (inside those ranges) or far (outside them), and the decoy
+ * stays until the client answered {@code lag-pings} per-tick pings. The response is how far the
+ * slowest of those answers exceeded the player's median round trip before the round. A network
+ * cannot know where an unseen entity stands, so for a legitimate client that excess is independent
+ * of the distance coin; {@code ProbeLag} bets on it with an anytime-valid martingale.</p>
  */
 public final class DecoyProbe {
     /** A finished round, handed to {@code ProbeDecoy}. */
@@ -47,6 +57,12 @@ public final class DecoyProbe {
         public double turnDegrees;
         public int responseMoves;
         public double pingMillis;
+        /** A lag round (0.11.0): the distance coin and the slowest answer's excess round trip. */
+        public boolean lagRound;
+        public boolean near;
+        public double lagExcessMillis;
+        public double baselineMillis;
+        public int lagPongs;
     }
 
     /** The decoy as sent: what the packets need. */
@@ -89,6 +105,8 @@ public final class DecoyProbe {
     private static final int IDLE = 0;
     private static final int SENT = 1;
     private static final int WINDOW = 2;
+    /** Lag rounds: the turn window closed, the decoy stays until {@code lag-pings} answers. */
+    private static final int LAGWAIT = 3;
 
     private final boolean enabled;
     private final boolean always;
@@ -105,6 +123,12 @@ public final class DecoyProbe {
     private final double angleMax;
     private final int pongTimeoutTicks;
     private final double fireballFraction;
+    private final boolean lagEnabled;
+    private final double nearMin;
+    private final double nearMax;
+    private final double farMin;
+    private final double farMax;
+    private final int lagPings;
     private final SplittableRandom random;
     private final IntSupplier entityIds;
 
@@ -135,6 +159,13 @@ public final class DecoyProbe {
 
     private long rounds;
     private long aborted;
+    private long playerRounds;
+    private boolean lagRound;
+    private boolean near;
+    private double baselineMillis;
+    private double lagExcess;
+    private int lagPongs;
+    private long lastAcked;
 
     public DecoyProbe(CheckConfig config, IntSupplier entityIds) {
         this.enabled = config.enabled();
@@ -154,6 +185,12 @@ public final class DecoyProbe {
         this.angleMax = Math.max(angleMin, Math.min(80.0, config.getDouble("side-angle-max", 55.0)));
         this.pongTimeoutTicks = Math.max(20, config.getInt("pong-timeout-ticks", 100));
         this.fireballFraction = Math.max(0.0, Math.min(1.0, config.getDouble("fireball-fraction", 0.3)));
+        this.lagEnabled = config.getBoolean("lag-rounds", true);
+        this.nearMin = Math.max(2.0, config.getDouble("lag-near-min", 3.0));
+        this.nearMax = Math.max(nearMin, config.getDouble("lag-near-max", 3.8));
+        this.farMin = Math.max(nearMax + 2.0, config.getDouble("lag-far-min", 7.0));
+        this.farMax = Math.max(farMin, Math.min(12.0, config.getDouble("lag-far-max", 8.5)));
+        this.lagPings = Math.max(4, Math.min(30, config.getInt("lag-pings", 10)));
         long seed = config.getInt("seed", 0);
         this.random = seed != 0 ? new SplittableRandom(seed) : new SplittableRandom(new SecureRandom().nextLong());
         this.entityIds = entityIds;
@@ -182,6 +219,26 @@ public final class DecoyProbe {
      */
     public synchronized boolean maybeStart(long tick, boolean eligible, boolean suspect, double px, double py, double pz,
                                            float yaw, SpotTest test, LongSupplier sentSeq, Sender out) {
+        return maybeStart(tick, eligible, suspect, false, px, py, pz, yaw, test, sentSeq, out);
+    }
+
+    /**
+     * As above; {@code lagSuspect} (the player's answers were held back near another player) makes
+     * every player round a lag round. Neither flag depends on a coin.
+     */
+    public synchronized boolean maybeStart(long tick, boolean eligible, boolean suspect, boolean lagSuspect, double px,
+                                           double py, double pz, float yaw, SpotTest test, LongSupplier sentSeq,
+                                           Sender out) {
+        return maybeStart(tick, eligible, suspect, lagSuspect, true, px, py, pz, yaw, test, sentSeq, out);
+    }
+
+    /**
+     * As above; {@code lagAllowed} is false while a real player is close enough to trigger a fake
+     * lag by itself (a decoy then adds nothing), and makes the round a plain one.
+     */
+    public synchronized boolean maybeStart(long tick, boolean eligible, boolean suspect, boolean lagSuspect,
+                                           boolean lagAllowed, double px, double py, double pz, float yaw, SpotTest test,
+                                           LongSupplier sentSeq, Sender out) {
         if (phase == SENT && tick - startTick > pongTimeoutTicks) {
             abortLocked();
         }
@@ -200,21 +257,32 @@ public final class DecoyProbe {
         // The kind, angle and distance are drawn before the coin and do not depend on it.
         int kind = random.nextDouble() < fireballFraction ? FIREBALL : PLAYER;
         double theta = angleMin + random.nextDouble() * (angleMax - angleMin);
-        double dist = distMin + random.nextDouble() * (distMax - distMin);
+        // Lag rounds (0.11.0): every other player round, or all of them for a lag suspect.
+        boolean lag = lagEnabled && lagAllowed && kind == PLAYER && (lagSuspect || (playerRounds & 1L) == 1L);
+        double dist = lag ? nearMin + random.nextDouble() * (nearMax - nearMin) : distMin + random.nextDouble() * (distMax - distMin);
+        double farDist = farMin + random.nextDouble() * (farMax - farMin);
         if (kind == FIREBALL) {
             dist += 1.2;
         }
         double back = yaw + 180.0;
         double[] lx = spot(px, pz, back + theta, dist);
         double[] rx = spot(px, pz, back - theta, dist);
+        double[] flx = lag ? spot(px, pz, back + theta, farDist) : null;
+        double[] frx = lag ? spot(px, pz, back - theta, farDist) : null;
         double sy = kind == FIREBALL ? py + 1.1 : py;
-        if (!test.ok(lx[0], sy, lx[1], kind) || !test.ok(rx[0], sy, rx[1], kind)) {
+        if (!test.ok(lx[0], sy, lx[1], kind) || !test.ok(rx[0], sy, rx[1], kind)
+                || (lag && (!test.ok(flx[0], sy, flx[1], kind) || !test.ok(frx[0], sy, frx[1], kind)))) {
             // Not here: try again a little later (the decision did not look at the coin).
             nextRoundTick = tick + 10;
             return false;
         }
+        if (kind == PLAYER) {
+            playerRounds++;
+        }
+        lagRound = lag;
+        near = !lag || random.nextBoolean();
         side = random.nextBoolean() ? 1 : -1;
-        double[] at = side == 1 ? lx : rx;
+        double[] at = near ? (side == 1 ? lx : rx) : (side == 1 ? flx : frx);
         double a = back + side * theta;
         // Direction of the shortest turn from the current yaw to the decoy's bearing.
         expectSign = wrap(a - yaw) >= 0.0 ? 1 : -1;
@@ -254,6 +322,9 @@ public final class DecoyProbe {
         responseKind = null;
         responseTurn = 0.0;
         responseMoves = -1;
+        lagExcess = 0.0;
+        lagPongs = 0;
+        baselineMillis = 0.0;
         rounds++;
         out.spawn(spec);
         // No ping of its own (extra mid-tick pings disturb the timer checks): the spawn is written
@@ -288,22 +359,65 @@ public final class DecoyProbe {
      * client could draw the decoy carry no information about the coin either.
      */
     public synchronized Round onPong(long acked, long now) {
+        return onPong(acked, now, Double.NaN, Double.NaN);
+    }
+
+    /**
+     * As above, with the round trip of the answered ping and the player's median round trip before
+     * it (lag rounds: from the first answer after the spawn up to {@code lag-pings} answers, the
+     * largest excess is kept).
+     */
+    public synchronized Round onPong(long acked, long now, double rttMillis, double medianBeforeMillis) {
+        lastAcked = Math.max(lastAcked, acked);
         if (phase == SENT && acked >= spawnSeq + 1) {
             phase = WINDOW;
             pongNanos = now;
             moves = 0;
             pongsAfter = 0;
+            baselineMillis = medianBeforeMillis;
+            recordLag(rttMillis);
             return null;
         }
+        if (phase == WINDOW || phase == LAGWAIT) {
+            recordLag(rttMillis);
+        }
         if (phase == WINDOW && ++pongsAfter >= windowPings) {
+            return closeTurnWindow(acked);
+        }
+        if (phase == LAGWAIT && acked >= spawnSeq + lagPings) {
             return finishLocked();
         }
         return null;
     }
 
+    private void recordLag(double rttMillis) {
+        if (lagRound && !Double.isNaN(rttMillis) && !Double.isNaN(baselineMillis)) {
+            lagPongs++;
+            lagExcess = Math.max(lagExcess, rttMillis - baselineMillis);
+        }
+    }
+
+    /** The turn window closed: a plain round ends, a lag round keeps its decoy until enough answers. */
+    private Round closeTurnWindow(long acked) {
+        if (lagRound && acked < spawnSeq + lagPings) {
+            phase = LAGWAIT;
+            return null;
+        }
+        return finishLocked();
+    }
+
     /** Netty thread: a movement packet with the tick's yaw. Returns the finished round, or null. */
     public synchronized Round onMove(float yaw) {
         if (phase == IDLE) {
+            return null;
+        }
+        if (phase == LAGWAIT) {
+            // The turn window is over: later turns are not responses.
+            if (++moves > pongTimeoutTicks) {
+                // The client keeps moving without answering pings: count the wait as held.
+                lagExcess = Math.max(lagExcess, (System.nanoTime() - pongNanos) / 1.0E6);
+                return finishLocked();
+            }
             return null;
         }
         if (phase == WINDOW) {
@@ -320,7 +434,7 @@ public final class DecoyProbe {
         if (phase != WINDOW || moves < windowMoves) {
             return null;
         }
-        return finishLocked();
+        return closeTurnWindow(lastAcked);
     }
 
     /** Whether an entity id is (or was recently) a decoy: attacks on it are cancelled. */
@@ -335,7 +449,8 @@ public final class DecoyProbe {
 
     /** Netty thread: an attack or interaction on a decoy. */
     public synchronized void onDecoyHit(int entityId) {
-        if (phase == IDLE || entityId != spec.entityId || response) {
+        // Not after the turn window (a lag round keeps the decoy longer; a hand could reach it then).
+        if (phase == IDLE || phase == LAGWAIT || entityId != spec.entityId || response) {
             return;
         }
         // Before any turn: an aura that attacks without rotating (vanilla cannot target an entity
@@ -369,6 +484,11 @@ public final class DecoyProbe {
         round.turnDegrees = responseTurn;
         round.responseMoves = responseMoves;
         round.pingMillis = (pongNanos - startNanos) / 1.0E6;
+        round.lagRound = lagRound;
+        round.near = near;
+        round.lagExcessMillis = lagExcess;
+        round.baselineMillis = baselineMillis;
+        round.lagPongs = lagPongs;
         return round;
     }
 

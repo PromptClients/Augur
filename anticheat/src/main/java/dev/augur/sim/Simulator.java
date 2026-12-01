@@ -18,8 +18,10 @@ import dev.augur.world.BlockTable;
  * slides are simulated. Water and lava follow {@code Entity.baseTick} (fluid contact, flow push,
  * eye submersion, swimming), {@code LocalPlayer.aiStep} (sinking while sneaking),
  * {@code LivingEntity.aiStep} (swimming up) and the water and lava branches of
- * {@code LivingEntity.travel} and {@code Player.travel}. Powder snow, riding and creative flight
- * are outside this model; the engine detects those environments and does not predict them.</p>
+ * {@code LivingEntity.travel} and {@code Player.travel}. Since 0.11.0 scaffolding and powder snow
+ * (their entity-dependent collision, the powder-snow multiplier, climb and freezing slowdown) and
+ * bubble columns are simulated too. Riding and creative flight are outside this model; the engine
+ * detects those and does not predict them.</p>
  */
 public final class Simulator {
     /** {@code (double) 0.3F}: half of the 0.6F player width, as vanilla's float dimensions produce. */
@@ -154,6 +156,7 @@ public final class Simulator {
         s.bounced = false;
         s.stepped = false;
         s.honeySlide = false;
+        s.bubble = false;
 
         // Attacks happen in handleKeybinds, before the player ticks.
         for (int i = 0; i < in.attackSlowdowns; i++) {
@@ -235,7 +238,7 @@ public final class Simulator {
         float friction = t.friction(cs.id(posX, posY, posZ));
         float inertia = s.onGround ? friction * 0.91F : 0.91F;
         float speed = s.onGround
-                ? p.movementSpeed(in.sprintModifier) * (0.21600002F / (friction * friction * friction))
+                ? p.movementSpeed(in.sprintModifier, in.frostAdd) * (0.21600002F / (friction * friction * friction))
                 : (in.sprint ? 0.025999999F : 0.02F);
 
         // moveRelative
@@ -277,7 +280,9 @@ public final class Simulator {
 
         // ---- back in handleRelativeFrictionAndCalculateMovement / travel ----
         s.climbableAfter = onClimbable(s, cs, t);
-        if ((s.horizontalCollision || in.jump) && s.climbableAfter) {
+        // Also inside powder snow (the post-move feet block) for a player who may walk on it.
+        s.powderClimbAfter = in.powderWalk && inPowderSnow(s, cs, t);
+        if ((s.horizontalCollision || in.jump) && (s.climbableAfter || s.powderClimbAfter)) {
             vy = 0.2;
         }
         double d8 = vy;
@@ -308,6 +313,7 @@ public final class Simulator {
         s.bounced = false;
         s.stepped = false;
         s.honeySlide = false;
+        s.bubble = false;
         s.inFluid = true;
         for (int i = 0; i < in.attackSlowdowns; i++) {
             vx *= 0.6;
@@ -404,6 +410,7 @@ public final class Simulator {
         }
         s.climbing = false;
         s.climbableAfter = false;
+        s.powderClimbAfter = false;
         moveWaterCheck = !touchingWater;
         if (touchingWater) {
             double startY = s.y;
@@ -415,7 +422,7 @@ public final class Simulator {
             }
             if (h > 0.0F) {
                 f += (0.54600006F - f) * h;
-                g += (p.movementSpeed(in.sprintModifier) - g) * h;
+                g += (p.movementSpeed(in.sprintModifier, in.frostAdd) - g) * h;
             }
             if (p.dolphinsGrace) {
                 f = 0.96F;
@@ -587,6 +594,9 @@ public final class Simulator {
             vz = 0.0;
             s.fallDistance = 0.0F;
         }
+        // CollisionContext.of(player) for this move (0.11.0): feet height before the move, the shift
+        // key (isDescending), the fall distance and leather boots decide scaffolding and powder snow.
+        cs.context(s.y, in.shiftDown, s.fallDistance, in.powderWalk);
         float step = (float) p.stepHeight;
         double preX = mx;
         double preZ = mz;
@@ -640,6 +650,8 @@ public final class Simulator {
         s.verticalCollision = my != cy;
         boolean below = s.verticalCollision && my < 0.0;
         s.onGround = below;
+        // findSupportingBlock and later queries see the moved entity.
+        cs.context(s.y, in.shiftDown, s.fallDistance, in.powderWalk);
         checkSupportingBlock(s, below, cx, cz, cs, height);
 
         // LivingEntity.fall: the water check at the new position (when not already touching water).
@@ -691,8 +703,11 @@ public final class Simulator {
                 vz *= e;
             }
         }
-        // tryCheckInsideBlocks: honey blocks slow a wall slide (HoneyBlock.entityInside).
-        if ((cs.envFlags & BlockTable.HONEY) != 0) {
+        // tryCheckInsideBlocks, cell by cell in x, y, z order: honey blocks slow a wall slide
+        // (HoneyBlock.entityInside); bubble columns push the velocity up or down (0.11.0,
+        // BubbleColumnBlock.entityInside: onAboveBubbleCol with air above the cell, otherwise
+        // onInsideBubbleColumn), once per overlapped cell.
+        if ((cs.envFlags & (BlockTable.HONEY | BlockTable.BUBBLE_COLUMN)) != 0) {
             setBox(box2, s.x, s.y, s.z, height);
             int x0 = Mth.floor(box2[0] + 1.0E-7);
             int x1 = Mth.floor(box2[3] - 1.0E-7);
@@ -703,7 +718,19 @@ public final class Simulator {
             for (int bx = x0; bx <= x1; bx++) {
                 for (int by = y0; by <= y1; by++) {
                     for (int bz = z0; bz <= z1; bz++) {
-                        if ((t.flags(cs.id(bx, by, bz)) & BlockTable.HONEY) == 0 || s.onGround
+                        int cellFlags = t.flags(cs.id(bx, by, bz));
+                        if ((cellFlags & BlockTable.BUBBLE_COLUMN) != 0) {
+                            boolean down = (cellFlags & BlockTable.BUBBLE_DOWN) != 0;
+                            if ((t.flags(cs.id(bx, by + 1, bz)) & BlockTable.AIR) != 0) {
+                                vy = down ? Math.max(-0.9, vy - 0.03) : Math.min(1.8, vy + 0.1);
+                            } else {
+                                vy = down ? Math.max(-0.3, vy - 0.03) : Math.min(0.7, vy + 0.06);
+                                s.fallDistance = 0.0F;
+                            }
+                            s.bubble = true;
+                            continue;
+                        }
+                        if ((cellFlags & BlockTable.HONEY) == 0 || s.onGround
                                 || s.y > (double) by + 0.9375 - 1.0E-7 || vy >= -0.08) {
                             continue;
                         }
@@ -751,6 +778,7 @@ public final class Simulator {
         s.bounced = false;
         s.stepped = false;
         s.honeySlide = false;
+        s.bubble = false;
         s.swimming = false;
         s.eyeWater = false;
         s.inFluid = false;
@@ -827,6 +855,7 @@ public final class Simulator {
         vz *= (double) 0.99F;
         s.climbing = false;
         s.climbableAfter = false;
+        s.powderClimbAfter = false;
         moveWaterCheck = true;
         entityMove(s, in, p, cs, height, vx, vy, vz);
         s.vx = ovx;
@@ -1032,6 +1061,12 @@ public final class Simulator {
         }
         onPos(s, 0.500001F, cs, t);
         return t.speedFactor(cs.id(posX, posY, posZ));
+    }
+
+    /** {@code getInBlockState().is(POWDER_SNOW)}: the feet cell holds powder snow. */
+    private boolean inPowderSnow(SimState s, CollisionSpace cs, BlockTable t) {
+        return (cs.envFlags & BlockTable.POWDER_SNOW) != 0
+                && (t.flags(cs.id(blockX(s), blockY(s), blockZ(s))) & BlockTable.POWDER_SNOW) != 0;
     }
 
     private boolean onClimbable(SimState s, CollisionSpace cs, BlockTable t) {

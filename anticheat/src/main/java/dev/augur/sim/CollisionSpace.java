@@ -39,6 +39,24 @@ public final class CollisionSpace {
     private ClientWorld world;
     private BlockTable table;
 
+    // ---- 0.11.0: entity-dependent collision (scaffolding, powder snow) ----
+    /** Boxes gathered from ordinary blocks; context boxes follow them in {@link #boxes}. */
+    private int baseCount;
+    private int ctxCount;
+    private int[] ctxX = new int[16];
+    private int[] ctxY = new int[16];
+    private int[] ctxZ = new int[16];
+    private byte[] ctxKind = new byte[16];
+    private boolean ctxValid;
+    private double ctxBottom;
+    private boolean ctxDescending;
+    private boolean ctxFalling;
+    private boolean ctxPowderWalk;
+    /** The entity's collision context applies to some gathered block. */
+    public boolean contextBlocks() {
+        return ctxCount > 0;
+    }
+
     public int size() {
         return count;
     }
@@ -54,6 +72,8 @@ public final class CollisionSpace {
         this.table = t;
         this.late = lateView;
         this.count = 0;
+        this.ctxCount = 0;
+        this.ctxValid = false;
         this.envFlags = 0;
         this.unloaded = false;
         this.regionMinX = minX;
@@ -89,17 +109,29 @@ public final class CollisionSpace {
                     if (touch) {
                         envFlags |= flags;
                     }
+                    byte kind = t.contextKind(id);
+                    if (kind != BlockTable.CTX_NONE) {
+                        addContextCell(bx, by, bz, kind);
+                    }
                     if ((flags & BlockTable.NO_COLLISION) != 0) {
                         continue;
                     }
                     double[] shape = t.collision(id);
+                    double ox = bx;
+                    double oy = by;
+                    double oz = bz;
+                    if ((flags & BlockTable.OFFSET) != 0 && t.offsetMovesCollision(id)) {
+                        ox += t.offsetX(id, bx, bz);
+                        oy += t.offsetY(id, bx, bz);
+                        oz += t.offsetZ(id, bx, bz);
+                    }
                     for (int i = 0; i < shape.length; i += 6) {
-                        double aMinX = bx + shape[i];
-                        double aMinY = by + shape[i + 1];
-                        double aMinZ = bz + shape[i + 2];
-                        double aMaxX = bx + shape[i + 3];
-                        double aMaxY = by + shape[i + 4];
-                        double aMaxZ = bz + shape[i + 5];
+                        double aMinX = ox + shape[i];
+                        double aMinY = oy + shape[i + 1];
+                        double aMinZ = oz + shape[i + 2];
+                        double aMaxX = ox + shape[i + 3];
+                        double aMaxY = oy + shape[i + 4];
+                        double aMaxZ = oz + shape[i + 5];
                         if (aMaxX < minX || aMinX > maxX || aMaxY < minY || aMinY > maxY || aMaxZ < minZ || aMinZ > maxZ) {
                             continue;
                         }
@@ -108,7 +140,89 @@ public final class CollisionSpace {
                 }
             }
         }
+        baseCount = count;
     }
+
+    private void addContextCell(int bx, int by, int bz, byte kind) {
+        if (ctxCount == ctxX.length) {
+            int n = ctxCount * 2;
+            ctxX = java.util.Arrays.copyOf(ctxX, n);
+            ctxY = java.util.Arrays.copyOf(ctxY, n);
+            ctxZ = java.util.Arrays.copyOf(ctxZ, n);
+            ctxKind = java.util.Arrays.copyOf(ctxKind, n);
+        }
+        ctxX[ctxCount] = bx;
+        ctxY[ctxCount] = by;
+        ctxZ[ctxCount] = bz;
+        ctxKind[ctxCount] = kind;
+        ctxCount++;
+    }
+
+    /**
+     * Sets the colliding entity's context ({@code CollisionContext.of(entity)}): its feet height
+     * when the context is created, whether it is descending (the shift key), whether its fall
+     * distance is above 2.5 and whether it may walk on powder snow (leather boots). Rebuilds the
+     * boxes of scaffolding and powder snow cells; free when there are none.
+     */
+    public void context(double entityBottom, boolean descending, float fallDistance, boolean powderWalk) {
+        if (ctxCount == 0) {
+            return;
+        }
+        boolean falling = fallDistance > 2.5F;
+        if (ctxValid && entityBottom == ctxBottom && descending == ctxDescending && falling == ctxFalling
+                && powderWalk == ctxPowderWalk) {
+            return;
+        }
+        ctxValid = true;
+        ctxBottom = entityBottom;
+        ctxDescending = descending;
+        ctxFalling = falling;
+        ctxPowderWalk = powderWalk;
+        count = baseCount;
+        for (int i = 0; i < ctxCount; i++) {
+            int by = ctxY[i];
+            double[] shape = null;
+            switch (ctxKind[i]) {
+                case BlockTable.CTX_SCAFFOLDING, BlockTable.CTX_SCAFFOLDING_BOTTOM -> {
+                    // EntityCollisionContext.isAbove: bottom > y + shape.maxY - 1.0E-5F.
+                    if (entityBottom > (double) by + 1.0 - (double) 1.0E-5F && !descending) {
+                        shape = BlockTable.scaffoldingStableShape();
+                    } else if (ctxKind[i] == BlockTable.CTX_SCAFFOLDING_BOTTOM && entityBottom > (double) by - (double) 1.0E-5F) {
+                        shape = BlockTable.scaffoldingBottomShape();
+                    }
+                }
+                case BlockTable.CTX_POWDER_SNOW -> {
+                    if (falling) {
+                        shape = BlockTable.powderSnowFallingShape();
+                    } else if (powderWalk && entityBottom > (double) by + 1.0 - (double) 1.0E-5F && !descending) {
+                        shape = UNIT;
+                    }
+                }
+                default -> {
+                }
+            }
+            if (shape == null) {
+                continue;
+            }
+            int bx = ctxX[i];
+            int bz = ctxZ[i];
+            for (int k = 0; k < shape.length; k += 6) {
+                double aMinX = bx + shape[k];
+                double aMinY = by + shape[k + 1];
+                double aMinZ = bz + shape[k + 2];
+                double aMaxX = bx + shape[k + 3];
+                double aMaxY = by + shape[k + 4];
+                double aMaxZ = bz + shape[k + 5];
+                if (aMaxX < regionMinX || aMinX > regionMaxX || aMaxY < regionMinY || aMinY > regionMaxY
+                        || aMaxZ < regionMinZ || aMinZ > regionMaxZ) {
+                    continue;
+                }
+                add(aMinX, aMinY, aMinZ, aMaxX, aMaxY, aMaxZ, bx, by, bz);
+            }
+        }
+    }
+
+    private static final double[] UNIT = {0, 0, 0, 1, 1, 1};
 
     private void add(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, int bx, int by, int bz) {
         if (count == blockX.length) {
@@ -347,6 +461,15 @@ public final class CollisionSpace {
             out[j + 1] = v;
         }
         return n;
+    }
+
+    /** {@link #noCollision} against ordinary blocks only, without scaffolding and powder snow boxes. */
+    public boolean noCollisionIgnoringContext(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        int n = count;
+        count = Math.min(count, baseCount);
+        boolean free = noCollision(minX, minY, minZ, maxX, maxY, maxZ);
+        count = n;
+        return free;
     }
 
     /** True if no gathered box intersects the given box (strict overlap, like {@code noCollision}). */
@@ -683,6 +806,25 @@ public final class CollisionSpace {
     }
 
     /** Debugging: every water cell of a box with its height and flow, "x,y,z:h:fx,fy,fz;". */
+    /** Debugging: boxes intersecting a region, relative to the region's block origin; '*' marks context boxes. */
+    public String debugBoxes(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        StringBuilder b = new StringBuilder("ctx(" + ctxBottom + "," + ctxDescending + "," + ctxFalling + "," + ctxPowderWalk + ")");
+        for (int i = 0, o = 0; i < count; i++, o += 6) {
+            if (boxes[o] < maxX && boxes[o + 3] > minX && boxes[o + 1] < maxY && boxes[o + 4] > minY
+                    && boxes[o + 2] < maxZ && boxes[o + 5] > minZ) {
+                b.append(i >= baseCount ? " *" : " ").append('[');
+                for (int k = 0; k < 6; k++) {
+                    b.append(k == 0 ? "" : ",").append(Math.round(boxes[o + k] * 1000.0) / 1000.0);
+                }
+                b.append(']');
+            }
+        }
+        for (int i = 0; i < ctxCount; i++) {
+            b.append(" cell(").append(ctxX[i]).append(',').append(ctxY[i]).append(',').append(ctxZ[i]).append(':').append(ctxKind[i]).append(')');
+        }
+        return b.toString();
+    }
+
     public String debugFluidCells(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         StringBuilder b = new StringBuilder();
         int i = floor(minX + 0.001);
@@ -737,6 +879,8 @@ public final class CollisionSpace {
     public static final int STUCK_NONE = 0;
     public static final int STUCK_WEB = 1;
     public static final int STUCK_BERRY = 2;
+    /** Powder snow (0.11.0): 0.9/1.5/0.9, only while the feet cell is powder snow. */
+    public static final int STUCK_POWDER = 3;
 
     /**
      * The stuck multiplier {@code Entity.checkInsideBlocks} leaves behind for a box: cells from
@@ -761,6 +905,13 @@ public final class CollisionSpace {
                     int f = table.flags(id);
                     if ((f & BlockTable.STUCK) != 0) {
                         result = (f & BlockTable.BERRY) != 0 ? STUCK_BERRY : STUCK_WEB;
+                    } else if ((f & BlockTable.POWDER_SNOW) != 0) {
+                        // PowderSnowBlock.entityInside: a living entity is only slowed while its
+                        // feet block (getInBlockState) is powder snow.
+                        int fid = id(floor((minX + maxX) * 0.5), floor(minY), floor((minZ + maxZ) * 0.5));
+                        if (fid != ClientWorld.UNLOADED && (table.flags(fid) & BlockTable.POWDER_SNOW) != 0) {
+                            result = STUCK_POWDER;
+                        }
                     }
                 }
             }

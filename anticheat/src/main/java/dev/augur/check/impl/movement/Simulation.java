@@ -78,9 +78,13 @@ public final class Simulation extends Check {
         }
         String kind = ignoredVelocity ? "velocity" : kind(r, c);
         double weight = r.offset >= strong ? 1.0 : (r.offset >= 0.02 ? 0.5 : 0.25);
-        if (c.tick - lastViolationTick <= 3 && r.offset < strong) {
+        boolean climbUp = r.climbing && r.offsetY > 0.0 && "vertical".equals(kind) && r.offset >= 0.02;
+        if (c.tick - lastViolationTick <= 3 && r.offset < strong && !climbUp) {
             // Right after an unexplained tick the state was re-anchored from an estimated
-            // velocity; small follow-up offsets are weaker evidence.
+            // velocity; small follow-up offsets are weaker evidence. Not rising faster than a
+            // climb allows while on a ladder, vines or scaffolding (0.11.0): a fast-climb module
+            // cancels the same gravity every tick, and a real Meteor FastClimb stayed below the
+            // alert level over six-tick scaffolding climbs.
             weight = Math.min(weight, 0.25);
         }
         lastViolationTick = c.tick;

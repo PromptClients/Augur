@@ -45,6 +45,10 @@ public final class SimState {
     public boolean inFluid;
     /** The sneak edge back-off shortened the last tick's movement. */
     public boolean backedOff;
+    /** The last simulated tick was pushed by a bubble column (0.11.0). */
+    public boolean bubble;
+    /** Inside powder snow after the move, wearing leather boots: the 0.2 climb applies like a ladder's. */
+    public boolean powderClimbAfter;
 
     public void copyFrom(SimState o) {
         x = o.x;
@@ -77,5 +81,7 @@ public final class SimState {
         eyeUnknown = o.eyeUnknown;
         inFluid = o.inFluid;
         backedOff = o.backedOff;
+        bubble = o.bubble;
+        powderClimbAfter = o.powderClimbAfter;
     }
 }

@@ -131,9 +131,12 @@ public final class RiddenMob {
                             continue;
                         }
                         double[] boxes = t.collision(id);
+                        double ox = t.offsetMovesCollision(id) ? bx + t.offsetX(id, bx, bz) : bx;
+                        double oy = t.offsetMovesCollision(id) ? by + t.offsetY(id, bx, bz) : by;
+                        double oz = t.offsetMovesCollision(id) ? bz + t.offsetZ(id, bx, bz) : bz;
                         for (int i = 0; i < boxes.length; i += 6) {
-                            if (Math.abs(by + boxes[i + 4] - y) < 1.0E-5 && bx + boxes[i] < maxX
-                                    && bx + boxes[i + 3] > minX && bz + boxes[i + 2] < maxZ && bz + boxes[i + 5] > minZ) {
+                            if (Math.abs(oy + boxes[i + 4] - y) < 1.0E-5 && ox + boxes[i] < maxX
+                                    && ox + boxes[i + 3] > minX && oz + boxes[i + 2] < maxZ && oz + boxes[i + 5] > minZ) {
                                 return true;
                             }
                         }
@@ -166,9 +169,12 @@ public final class RiddenMob {
                             special = true;
                         }
                         double[] boxes = t.collision(id);
+                        double ox = t.offsetMovesCollision(id) ? bx + t.offsetX(id, bx, bz) : bx;
+                        double oy = t.offsetMovesCollision(id) ? by + t.offsetY(id, bx, bz) : by;
+                        double oz = t.offsetMovesCollision(id) ? bz + t.offsetZ(id, bx, bz) : bz;
                         for (int i = 0; i < boxes.length; i += 6) {
-                            if (Math.abs(by + boxes[i + 4] - y) < 1.0E-5 && bx + boxes[i] < maxX
-                                    && bx + boxes[i + 3] > minX && bz + boxes[i + 2] < maxZ && bz + boxes[i + 5] > minZ) {
+                            if (Math.abs(oy + boxes[i + 4] - y) < 1.0E-5 && ox + boxes[i] < maxX
+                                    && ox + boxes[i + 3] > minX && oz + boxes[i + 2] < maxZ && oz + boxes[i + 5] > minZ) {
                                 supported = true;
                             }
                         }

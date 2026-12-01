@@ -154,6 +154,34 @@ public final class PredictionContext {
         pushZ[pushCount] = pz;
         pushCount++;
     }
+    /**
+     * 0.11.0: the player may walk on powder snow (leather boots, as the server sees them now), and
+     * whether that changed recently enough that the client may still have the other value.
+     */
+    public boolean powderWalk;
+    public boolean powderWalkUncertain;
+    /**
+     * 0.11.0: freezing modifiers of movement_speed (ADD_VALUE amounts, -0.05 x the frozen fraction)
+     * the client may have applied this tick, besides none: one per frozen-ticks value the server
+     * had during the last round trip. Empty unless the player was frozen recently.
+     */
+    public static final int MAX_FROST = 24;
+    public final double[] frost = new double[MAX_FROST];
+    public int frostCount;
+
+    /** Adds a freezing-modifier candidate (no duplicates, no zero). */
+    public void addFrost(double amount) {
+        if (amount == 0.0 || frostCount >= MAX_FROST) {
+            return;
+        }
+        for (int i = 0; i < frostCount; i++) {
+            if (frost[i] == amount) {
+                return;
+            }
+        }
+        frost[frostCount++] = amount;
+    }
+
     /** Evaluate the no-movement-keys hypotheses fully (an inventory screen may be open). */
     public boolean needNoInputOffset;
 
@@ -197,5 +225,6 @@ public final class PredictionContext {
         spinBoxPossible = false;
         riptideBouncePossible = false;
         selfFlagsUncertain = false;
+        frostCount = 0;
     }
 }

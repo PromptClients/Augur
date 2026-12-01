@@ -193,6 +193,60 @@ class RiptideCrawlTest {
         return w;
     }
 
+    /**
+     * 0.11.0: a real client wading under a carpet over shallow water, shift held. A pose forced to
+     * swimming by the ceiling is not crouching, so shift does not slow it; in water nothing does
+     * (the crawl slowdown is out of water only); shift still sinks it.
+     */
+    @Test
+    void crawlingInShallowWaterWithShiftHeldIsNotSlowedBySneaking() {
+        ClientWorld w = lowCeiling();
+        for (int x = -12; x <= 12; x++) {
+            for (int z = -12; z <= 12; z++) {
+                TestWorlds.place(w, x, 64, z, TestWorlds.WATER);
+            }
+        }
+        Client c = new Client(w, 0.5, 64.0, 0.5);
+        c.in.forward = 1;
+        c.in.yaw = 35.0F;
+        c.in.shiftDown = true;
+        for (int i = 0; i < 3; i++) {
+            c.step(0.0F, 0.0);
+        }
+        int flagged = 0;
+        for (int i = 0; i < 60; i++) {
+            if (i == 20) {
+                c.in.strafe = -1;
+            }
+            c.step(0.0F, 0.0);
+            c.ctx.resetTick();
+            PredictionResult r = sendShift(c);
+            if (flagged(r)) {
+                flagged++;
+            }
+        }
+        assertTrue(flagged == 0, "flagged " + flagged);
+    }
+
+    private static PredictionResult sendShift(Client c) {
+        PredictionContext ctx = c.ctx;
+        ctx.resetTick();
+        ctx.x = c.s.x;
+        ctx.y = c.s.y;
+        ctx.z = c.s.z;
+        ctx.positionChanged = true;
+        ctx.onGround = c.s.onGround;
+        ctx.yaw = c.in.yaw;
+        ctx.pitch = c.pitch;
+        ctx.sprinting = false;
+        ctx.shiftDown = true;
+        ctx.shiftPrevious = true;
+        ctx.modifiers[0] = false;
+        ctx.modifierCount = 1;
+        ctx.versionCount = 1;
+        return c.engine.process(ctx);
+    }
+
     @Test
     void crawlingUnderAOneBlockCeilingIsSimulated() {
         Client c = new Client(lowCeiling(), 0.5, 64.0, 0.5);

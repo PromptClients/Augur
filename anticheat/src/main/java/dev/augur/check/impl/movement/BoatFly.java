@@ -103,9 +103,12 @@ public final class BoatFly extends Check {
                         continue;  // deeper cells only matter for fluids and bubble columns
                     }
                     double[] boxes = t.collision(id);
+                    double ox = t.offsetMovesCollision(id) ? bx + t.offsetX(id, bx, bz) : bx;
+                    double oy = t.offsetMovesCollision(id) ? by + t.offsetY(id, bx, bz) : by;
+                    double oz = t.offsetMovesCollision(id) ? bz + t.offsetZ(id, bx, bz) : bz;
                     for (int i = 0; i < boxes.length; i += 6) {
-                        if (bx + boxes[i] < maxX && bx + boxes[i + 3] > minX && by + boxes[i + 1] < maxY
-                                && by + boxes[i + 4] > minY && bz + boxes[i + 2] < maxZ && bz + boxes[i + 5] > minZ) {
+                        if (ox + boxes[i] < maxX && ox + boxes[i + 3] > minX && oy + boxes[i + 1] < maxY
+                                && oy + boxes[i + 4] > minY && oz + boxes[i + 2] < maxZ && oz + boxes[i + 5] > minZ) {
                             return false;
                         }
                     }

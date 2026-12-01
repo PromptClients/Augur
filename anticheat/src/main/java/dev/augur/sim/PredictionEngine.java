@@ -26,11 +26,10 @@ import dev.augur.world.BlockTable;
 public final class PredictionEngine {
     /**
      * Environments outside the model. Fluids are not listed: water and lava are simulated (unless the
-     * context turns fluid physics off), and bubble columns stay outside. Cobwebs, berry bushes and
-     * honey are simulated.
+     * context turns fluid physics off). Cobwebs, berry bushes and honey are simulated, and since
+     * 0.11.0 scaffolding, powder snow, bubble columns and plants with a render offset too.
      */
-    private static final int UNSUPPORTED = BlockTable.POWDER_SNOW | BlockTable.SCAFFOLDING | BlockTable.BUBBLE_COLUMN
-            | BlockTable.DYNAMIC | BlockTable.SPECIAL_MOVEMENT;
+    private static final int UNSUPPORTED = BlockTable.DYNAMIC | BlockTable.SPECIAL_MOVEMENT;
     /** Crouch pose comes from the shift key (normal), is forced by a low ceiling, or either. */
     private static final int CROUCH_NORMAL = 0;
     private static final int CROUCH_FORCED = 1;
@@ -110,15 +109,33 @@ public final class PredictionEngine {
      * is the same). The first two distinct fitting end states are kept; if the best one fails next
      * tick, the other one is tried.
      */
-    private final SimState fitAltA = new SimState();
-    private final SimState fitAltB = new SimState();
-    private boolean hasAltA;
-    private boolean hasAltB;
+    private static final int MAX_ALTS = 18;
+    /** Hypotheses the start-state alternatives of one tick may spend (a full fluid search is ~1-3k). */
+    private static final int ALT_HYPOTHESIS_BUDGET = 12_000;
+    private final int[] fitAltClass = new int[3];
+    /** Fit an end state must reach to be kept as an alternative (vanilla 1e-9, prismarine ~1e-5). */
+    private static final double ALT_FIT = 2.0E-4;
+    private final SimState[] fitAlts = newStates(MAX_ALTS);
+    private int fitAltCount;
+    /**
+     * Fitting end states kept for the next tick (0.11.0: up to eight instead of two; sneaking on
+     * a scaffolding bridge cuts every input's movement to zero, so all nine key combinations fit
+     * and leave different velocities).
+     */
     private boolean velAlternative;
-    private double velAltVx;
-    private double velAltVy;
-    private double velAltVz;
-    private boolean velAltGround;
+    private final double[] velAltVx = new double[MAX_ALTS];
+    private final double[] velAltVy = new double[MAX_ALTS];
+    private final double[] velAltVz = new double[MAX_ALTS];
+    private final boolean[] velAltGrounds = new boolean[MAX_ALTS];
+    private int velAltCount;
+
+    private static SimState[] newStates(int n) {
+        SimState[] a = new SimState[n];
+        for (int i = 0; i < n; i++) {
+            a[i] = new SimState();
+        }
+        return a;
+    }
 
     // Riptide (0.10.0): the boost is a hypothesis in the tick of a riptide release.
     private boolean riptideNow;
@@ -142,7 +159,10 @@ public final class PredictionEngine {
     // Per-tick environment around the start position.
     private int crouchMode;
     /** Stuck modes (CollisionSpace.STUCK_*) possible for the standing [0] and crouching [1] box. */
-    private final int[][] stuckModes = new int[2][4];
+    private final int[][] stuckModes = new int[2][6];
+    /** Stuck modes (standing, crouching box) at the position a teleport took the player from. */
+    private final int[] carriedStuck = new int[2];
+    private boolean carryStuck;
     private final int[] stuckCount = new int[2];
     private boolean anyStuck;
 
@@ -203,6 +223,17 @@ public final class PredictionEngine {
             // it: a sprinting player keeps ground acceleration, and that tick's zero vertical
             // movement then leaves it airborne for one tick of air friction.
             boolean wasOnGround = state.onGround;
+            // The stuck multiplier the last tick before the teleport left (cobweb, berry bush,
+            // powder snow) is only consumed by the next move: it carries over the teleport
+            // (0.11.0; a real client teleported out of powder snow moved 0.9x and stopped dead).
+            double hw0 = Simulator.HALF_WIDTH;
+            carriedStuck[0] = early.size() >= 0 && early.table() != null
+                    ? early.stuckAt(state.x - hw0, state.y, state.z - hw0, state.x + hw0, state.y + Simulator.HEIGHT_STANDING,
+                    state.z + hw0, 1.0E-7) : CollisionSpace.STUCK_NONE;
+            carriedStuck[1] = early.table() != null
+                    ? early.stuckAt(state.x - hw0, state.y, state.z - hw0, state.x + hw0, state.y + Simulator.HEIGHT_CROUCHING,
+                    state.z + hw0, 1.0E-7) : CollisionSpace.STUCK_NONE;
+            carryStuck = carriedStuck[0] != CollisionSpace.STUCK_NONE || carriedStuck[1] != CollisionSpace.STUCK_NONE;
             anchor(c, (c.teleportRelative & 1) != 0 ? state.vx : 0.0, (c.teleportRelative & 2) != 0 ? state.vy : 0.0,
                     (c.teleportRelative & 4) != 0 ? state.vz : 0.0);
             state.onGround = wasOnGround;
@@ -292,7 +323,9 @@ public final class PredictionEngine {
         }
 
         // Pose: updatePlayerPose at the end of last tick forces a crouch under a low ceiling and a
-        // crawl (swimming pose) where even a crouch does not fit.
+        // crawl (swimming pose) where even a crouch does not fit. Its collision context (0.11.0:
+        // scaffolding, powder snow) is the player at the end of last tick.
+        poseContext(c, twoViews);
         boolean standFree = fits(early, sx, sy, sz, Simulator.HEIGHT_STANDING);
         boolean standFreeLate = !twoViews || fits(late, sx, sy, sz, Simulator.HEIGHT_STANDING);
         r.glide = c.glideMode != PredictionContext.GLIDE_NONE;
@@ -312,11 +345,21 @@ public final class PredictionEngine {
                 // Not even the swimming pose fits: the box starts inside blocks, which a
                 // consistent world never shows (the client has not loaded those blocks yet, after
                 // a join or teleport). Exempt as 0.9.0 did; a real crawl always has room for 0.6.
-                resync(c);
-                r.exemptReason = "embedded";
-                return r;
-            }
-            if (!crouchEarly || !crouchLate) {
+                // Except (0.11.0) inside a scaffolding or powder snow box the player's own context
+                // created (the bottom slab of hanging scaffolding while passing up through it, a
+                // top within 1e-5 of the feet): collisions ignore a box the player already
+                // overlaps, and updatePlayerPose keeps the pose when none fits.
+                if ((early.contextBlocks() || twoViews && late.contextBlocks())
+                        && fitsIgnoringContext(early, sx, sy, sz, Simulator.HEIGHT_GLIDING)
+                        && (!twoViews || fitsIgnoringContext(late, sx, sy, sz, Simulator.HEIGHT_GLIDING))) {
+                    crouchMode = CROUCH_EITHER;
+                    crawlMode = CRAWL_EITHER;
+                } else {
+                    resync(c);
+                    r.exemptReason = "embedded";
+                    return r;
+                }
+            } else if (!crouchEarly || !crouchLate) {
                 // Not even a crouch fits: the swimming pose (crawling). Since 0.10.0 simulated (0.6
                 // box, crawl slowdown) rather than exempted: a plugin that forces the pose with a
                 // client-side barrier over the head (GSit's /crawl) made every tick of it exempt.
@@ -327,13 +370,22 @@ public final class PredictionEngine {
                 }
             }
         }
-        // Stuck multiplier left by last tick's checkInsideBlocks (cobweb / berry bush).
+        // Stuck multiplier left by last tick's checkInsideBlocks (cobweb / berry bush / powder snow).
         anyStuck = false;
+        boolean carried = carryStuck;
+        carryStuck = false;
         for (int hc = 0; hc < 2; hc++) {
             stuckCount[hc] = 0;
             double bh = hc == 0 ? Simulator.HEIGHT_STANDING : Simulator.HEIGHT_CROUCHING;
-            if ((env & BlockTable.STUCK) == 0) {
+            if (carried) {
+                // First tick after a teleport: the multiplier from before it, or none.
                 stuckModes[hc][stuckCount[hc]++] = CollisionSpace.STUCK_NONE;
+                addStuck(hc, carriedStuck[hc]);
+            }
+            if ((env & (BlockTable.STUCK | BlockTable.POWDER_SNOW)) == 0) {
+                if (!carried) {
+                    stuckModes[hc][stuckCount[hc]++] = CollisionSpace.STUCK_NONE;
+                }
                 continue;
             }
             for (int v = 0; v < (twoViews ? 2 : 1); v++) {
@@ -366,20 +418,25 @@ public final class PredictionEngine {
         relaxVelocity = false;
         relaxStuck = false;
         fitSwimTrue = fitSwimFalse = fitEyeTrue = fitEyeFalse = false;
-        hasAltA = hasAltB = false;
+        fitAltCount = 0;
+        java.util.Arrays.fill(fitAltClass, 0);
         // Only fluid ticks have hidden swim state worth tracking (and pay for the full search).
-        trackFits = wetTick;
+        // Also in the grace ticks after a teleport or re-anchor (0.11.0): a still first tick is
+        // explained both by a zero velocity in the air and by resting on the ground, which part
+        // ways on the next tick (a real client teleported onto scaffolding with jump held).
+        trackFits = wetTick || grace > 0;
         // Riptide boosts only apply touching water (the client's touchingWater: this tick's start
         // box, or last tick's) or rained on (TridentItem.releaseUsing checks isTouchingWaterOrRain).
         riptideAllowed = c.riptideStrength > 0.0F && (c.riptideRain || wetTick || prevWet);
         double strict = search(c, twoViews);
-        altScan = wetTick;
+        altScan = wetTick || grace > 0;
         if (!wetTick && strict <= threshold && best.backedOff) {
             // A sneak edge cut the movement: inputs that differ only in what was cut all fit, but
             // leave different velocities. Search again keeping every fitting end state.
             trackFits = true;
             altScan = true;
-            hasAltA = hasAltB = false;
+            fitAltCount = 0;
+            java.util.Arrays.fill(fitAltClass, 0);
             strict = search(c, twoViews);
         }
         if (strict > threshold && groundAlternative) {
@@ -406,18 +463,31 @@ public final class PredictionEngine {
             double vy = state.vy;
             double vz = state.vz;
             boolean g = state.onGround;
-            state.vx = velAltVx;
-            state.vy = velAltVy;
-            state.vz = velAltVz;
-            state.onGround = velAltGround;
-            if (!retainAlternative(c, twoViews, strict)) {
-                state.vx = vx;
-                state.vy = vy;
-                state.vz = vz;
-                state.onGround = g;
-            } else {
+            boolean kept = false;
+            // Budgeted: a client that alternates fitting and failing ticks in water must not make
+            // every failing tick cost eighteen extra searches.
+            int budget = hypotheses + ALT_HYPOTHESIS_BUDGET;
+            for (int ai = 0; ai < velAltCount && strict > threshold && hypotheses < budget; ai++) {
+                state.vx = velAltVx[ai];
+                state.vy = velAltVy[ai];
+                state.vz = velAltVz[ai];
+                state.onGround = velAltGrounds[ai];
+                if (retainAlternative(c, twoViews, strict)) {
+                    strict = bestOffset;
+                    r.startAlternative = "fluid";
+                    kept = true;
+                    vx = state.vx;
+                    vy = state.vy;
+                    vz = state.vz;
+                    g = state.onGround;
+                }
+            }
+            state.vx = vx;
+            state.vy = vy;
+            state.vz = vz;
+            state.onGround = g;
+            if (kept) {
                 strict = bestOffset;
-                r.startAlternative = "fluid";
             }
         }
         if (strict > threshold && c.riptideBouncePossible) {
@@ -710,21 +780,29 @@ public final class PredictionEngine {
         r.riptideUsed = bestInput.riptide;
         r.crawl = bestInput.crawl;
         prevWet = wetTick;
+        if (debugFluidCells && !wetTick && bestOffset > threshold && bestSpace != null && bestSpace.contextBlocks()) {
+            // 0.11.0 debugging: the boxes around the player (context boxes marked) for a failed tick.
+            bestSpace.context(c.y - r.actualY, bestInput.shiftDown, state.fallDistance, bestInput.powderWalk);
+            r.fluidCells = bestSpace.debugBoxes(state.x - 1.0, state.y - 1.0, state.z - 1.0, state.x + 1.0, state.y + 2.5, state.z + 1.0);
+        }
         if (debugFluidCells && wetTick) {
             double dh = state.swimming ? Simulator.HEIGHT_GLIDING : Simulator.HEIGHT_STANDING;
             r.fluidCells = early.debugFluidCells(state.x - Simulator.HALF_WIDTH, state.y, state.z - Simulator.HALF_WIDTH,
                     state.x + Simulator.HALF_WIDTH, state.y + dh, state.z + Simulator.HALF_WIDTH);
         }
-        if (altScan) {
-            SimState alt = hasAltA && velocityDiffers(fitAltA, best) ? fitAltA
-                    : (hasAltB && velocityDiffers(fitAltB, best) ? fitAltB : null);
-            if (alt != null && bestOffset <= threshold) {
-                velAlternative = true;
-                velAltVx = alt.vx;
-                velAltVy = alt.vy;
-                velAltVz = alt.vz;
-                velAltGround = alt.onGround;
+        if (altScan && bestOffset <= threshold) {
+            velAltCount = 0;
+            for (int ai = 0; ai < fitAltCount; ai++) {
+                SimState alt = fitAlts[ai];
+                if (velocityDiffers(alt, best)) {
+                    velAltVx[velAltCount] = alt.vx;
+                    velAltVy[velAltCount] = alt.vy;
+                    velAltVz[velAltCount] = alt.vz;
+                    velAltGrounds[velAltCount] = alt.onGround;
+                    velAltCount++;
+                }
             }
+            velAlternative = velAltCount > 0;
         }
         if (wetTick) {
             // Hidden state for the next tick: certain only if every fitting hypothesis agrees.
@@ -784,8 +862,10 @@ public final class PredictionEngine {
         }
 
         // Held jump is invisible in a tick that ends inside a climbable while airborne: the
-        // movement is the same, only the climb set at the end differs.
-        climbAlternative = bestOffset <= limit && !startOnGround && best.climbableAfter
+        // movement is the same, only the climb set at the end differs. On the ground too (0.11.0):
+        // a jump held during the 10-tick jump delay (noJumpDelay) does not jump but still sets the
+        // climb (a real client walking into scaffolding with jump held climbed the next tick).
+        climbAlternative = bestOffset <= limit && (best.climbableAfter || best.powderClimbAfter)
                 && !bestInput.jump && !best.horizontalCollision && c.versionCount > 0
                 && c.versions[0].levitation <= 0;
         if (climbAlternative) {
@@ -977,6 +1057,8 @@ public final class PredictionEngine {
                                     input.yaw = c.yaw;
                                     input.crawl = false;
                                     input.riptide = riptideNow;
+                                    input.powderWalk = c.powderWalk;
+                                    input.frostAdd = 0.0;
                                     setStuck(input, CollisionSpace.STUCK_NONE, p);
                                     hypotheses++;
                                     trial.copyFrom(state);
@@ -1070,7 +1152,12 @@ public final class PredictionEngine {
                             int sneakOptions = (c.shiftUncertain || c.shiftDown != c.shiftPrevious) ? 2 : 1;
                             int slowOptions = crouchMode == CROUCH_NORMAL ? sneakOptions : (crouchMode == CROUCH_FORCED ? 1 : 2);
                             for (int ki = 0; ki < slowOptions; ki++) {
-                                boolean sneakSlow = crouchMode == CROUCH_FORCED || (ki == 0 ? c.shiftPrevious : !c.shiftPrevious);
+                                // A pose forced to swimming by a low ceiling is not crouching (isCrouching
+                                // reads the pose): no sneak slowdown even with shift held; out of water
+                                // the crawl slows instead (swimPose), in water nothing does (0.11.0, real
+                                // clients wading under a carpet over shallow water).
+                                boolean sneakSlow = !crawlNow
+                                        && (crouchMode == CROUCH_FORCED || (ki == 0 ? c.shiftPrevious : !c.shiftPrevious));
                                 int hc = sneakSlow ? 1 : 0;
                                 int stuckN = relaxStuck ? 1 : stuckCount[hc];
                                 for (int ti = 0; ti < stuckN; ti++) {
@@ -1180,12 +1267,24 @@ public final class PredictionEngine {
                 in.stuckY = 0.75;
                 in.stuckZ = (double) 0.8F;
             }
+            case CollisionSpace.STUCK_POWDER -> {
+                in.stuckX = (double) 0.9F;
+                in.stuckY = 1.5;
+                in.stuckZ = (double) 0.9F;
+            }
             default -> {
                 in.stuckX = 0.0;
                 in.stuckY = 0.0;
                 in.stuckZ = 0.0;
             }
         }
+    }
+
+    /** {@link #fits} against ordinary blocks only (no scaffolding or powder snow boxes). */
+    private static boolean fitsIgnoringContext(CollisionSpace cs, double x, double y, double z, double height) {
+        double hw = Simulator.HALF_WIDTH;
+        return cs.noCollisionIgnoringContext(x - hw + 1.0E-7, y + 1.0E-7, z - hw + 1.0E-7, x + hw - 1.0E-7,
+                y + height - 1.0E-7, z + hw - 1.0E-7);
     }
 
     /** {@code canPlayerFitWithinBlocksAndEntitiesWhen}: no block collision for the pose box (deflated 1e-7). */
@@ -1220,8 +1319,49 @@ public final class PredictionEngine {
         }
     }
 
+    private final SimState optionBest = new SimState();
+
+    /**
+     * One hypothesis, over the hidden client state that only matters in rare places (0.11.0): the
+     * powder-snow freezing modifier the client applied (none, or one from a frozen-ticks value the
+     * server sent recently) and, when it changed recently, whether the player wears leather boots.
+     */
     private double trial(PredictionContext c, CollisionSpace cs, PhysicsParams p, int vi, boolean crouch,
                          double tx, double ty, double tz) {
+        input.powderWalk = c.powderWalk;
+        input.frostAdd = 0.0;
+        int walkN = c.powderWalkUncertain && (cs.envFlags & BlockTable.POWDER_SNOW) != 0 ? 2 : 1;
+        if (c.frostCount == 0 && walkN == 1) {
+            return trialOnce(c, cs, p, vi, crouch, tx, ty, tz);
+        }
+        double bestOff = Double.MAX_VALUE;
+        boolean bestWalk = c.powderWalk;
+        double bestFrost = 0.0;
+        outer:
+        for (int w = 0; w < walkN; w++) {
+            for (int f = -1; f < c.frostCount; f++) {
+                input.powderWalk = w == 0 ? c.powderWalk : !c.powderWalk;
+                input.frostAdd = f < 0 ? 0.0 : c.frost[f];
+                double off = trialOnce(c, cs, p, vi, crouch, tx, ty, tz);
+                if (off < bestOff) {
+                    bestOff = off;
+                    bestWalk = input.powderWalk;
+                    bestFrost = input.frostAdd;
+                    optionBest.copyFrom(trial);
+                    if (off < 1.0E-9) {
+                        break outer;
+                    }
+                }
+            }
+        }
+        trial.copyFrom(optionBest);
+        input.powderWalk = bestWalk;
+        input.frostAdd = bestFrost;
+        return bestOff;
+    }
+
+    private double trialOnce(PredictionContext c, CollisionSpace cs, PhysicsParams p, int vi, boolean crouch,
+                             double tx, double ty, double tz) {
         hypotheses++;
         trial.copyFrom(state);
         if (vi == -2) {
@@ -1248,12 +1388,20 @@ public final class PredictionEngine {
         double dz = trial.z - tz;
         double off = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (trackFits && off <= threshold) {
-            if (!hasAltA) {
-                fitAltA.copyFrom(trial);
-                hasAltA = true;
-            } else if (!hasAltB && velocityDiffers(trial, fitAltA)) {
-                fitAltB.copyFrom(trial);
-                hasAltB = true;
+            // Alternatives only from (near-)exact fits: in water many inputs land within the
+            // threshold, and their end states filled the list before the real one was reached.
+            // At most six per start pose (box height), so a pose that only shows in the next tick
+            // (a swimmer's 0.6 box overlaps fewer bubble-column cells than a standing one) is kept.
+            int cls = h < 1.0 ? 0 : (h < 1.6 ? 1 : 2);
+            if (fitAltCount < MAX_ALTS && off <= ALT_FIT && fitAltClass[cls] < 6) {
+                boolean distinct = true;
+                for (int ai = 0; ai < fitAltCount && distinct; ai++) {
+                    distinct = velocityDiffers(trial, fitAlts[ai]);
+                }
+                if (distinct) {
+                    fitAlts[fitAltCount++].copyFrom(trial);
+                    fitAltClass[cls]++;
+                }
             }
             if (trial.swimming) {
                 fitSwimTrue = true;
@@ -1274,8 +1422,17 @@ public final class PredictionEngine {
                 || a.onGround != b.onGround;
     }
 
+    /** The collision context of the player at the start of this tick, for pose and wall queries. */
+    private void poseContext(PredictionContext c, boolean twoViews) {
+        early.context(state.y, c.shiftPrevious, state.fallDistance, c.powderWalk);
+        if (twoViews) {
+            late.context(state.y, c.shiftPrevious, state.fallDistance, c.powderWalk);
+        }
+    }
+
     /** Some block box is close enough to the player for collisions to matter this tick. */
     private boolean collided(PredictionContext c) {
+        early.context(state.y, c.shiftDown, state.fallDistance, c.powderWalk);
         // Anything beside or above the player (the floor alone does not count).
         return !early.noCollision(state.x - 0.65, state.y + 0.01, state.z - 0.65, state.x + 0.65, state.y + 1.9, state.z + 0.65);
     }

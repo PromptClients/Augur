@@ -57,10 +57,15 @@ public final class BlockInteract {
 
         /** Union of outline boxes of a block in world coordinates into out[6]; false if empty. */
         protected static boolean outlineBounds(int id, int x, int y, int z, double[] out) {
-            double[] b = BlockTable.get().outline(id);
+            BlockTable t = BlockTable.get();
+            double[] b = t.outline(id);
             if (b.length == 0) {
                 return false;
             }
+            boolean moved = t.offsetMovesOutline(id);
+            double bx = moved ? x + t.offsetX(id, x, z) : x;
+            double by = moved ? y + t.offsetY(id, x, z) : y;
+            double bz = moved ? z + t.offsetZ(id, x, z) : z;
             out[0] = Double.MAX_VALUE;
             out[1] = Double.MAX_VALUE;
             out[2] = Double.MAX_VALUE;
@@ -68,12 +73,12 @@ public final class BlockInteract {
             out[4] = -Double.MAX_VALUE;
             out[5] = -Double.MAX_VALUE;
             for (int i = 0; i < b.length; i += 6) {
-                out[0] = Math.min(out[0], x + b[i]);
-                out[1] = Math.min(out[1], y + b[i + 1]);
-                out[2] = Math.min(out[2], z + b[i + 2]);
-                out[3] = Math.max(out[3], x + b[i + 3]);
-                out[4] = Math.max(out[4], y + b[i + 4]);
-                out[5] = Math.max(out[5], z + b[i + 5]);
+                out[0] = Math.min(out[0], bx + b[i]);
+                out[1] = Math.min(out[1], by + b[i + 1]);
+                out[2] = Math.min(out[2], bz + b[i + 2]);
+                out[3] = Math.max(out[3], bx + b[i + 3]);
+                out[4] = Math.max(out[4], by + b[i + 4]);
+                out[5] = Math.max(out[5], bz + b[i + 5]);
             }
             return true;
         }

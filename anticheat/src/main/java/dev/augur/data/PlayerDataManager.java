@@ -113,6 +113,8 @@ public final class PlayerDataManager {
                     p.getActiveItemHand() != org.bukkit.inventory.EquipmentSlot.OFF_HAND,
                     elytraUsable(p.getInventory().getChestplate()));
             refreshVehicle(p, data);
+            ItemStack boots = p.getInventory().getBoots();
+            data.setPowderSnowState(boots != null && boots.getType() == Material.LEATHER_BOOTS, p.getFreezeTicks());
             data.setElytraInHand(hand.getType() == Material.ELYTRA
                     || p.getInventory().getItemInOffHand().getType() == Material.ELYTRA);
             refreshTotems(p, data);

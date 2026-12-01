@@ -87,6 +87,15 @@ public final class AugurPlugin extends JavaPlugin implements Listener {
     private void loadWorldTables() {
         try {
             BlockTable.install(NmsBlockTableLoader.load(getLogger()));
+            java.nio.file.Path trigger = getDataFolder().toPath().resolve("dump-block-table");
+            if (java.nio.file.Files.exists(trigger)) {
+                // Offline tools (real-player replays) read the exact table from this file.
+                java.nio.file.Path out = getDataFolder().toPath().resolve("block-table.tsv");
+                dev.augur.world.BlockTableDump.write(BlockTable.get(), NmsBlockTableLoader.lastStateNames, out);
+                getLogger().info("Block table written to " + out);
+            }
+        } catch (java.io.IOException e) {
+            getLogger().warning("Could not write the block table: " + e);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             getLogger().warning("Could not read block shapes from the server (" + e
                     + "); movement prediction and block checks are disabled");

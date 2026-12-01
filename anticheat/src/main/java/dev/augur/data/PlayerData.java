@@ -309,6 +309,8 @@ public final class PlayerData {
         this.totemProbe = new dev.augur.probe.TotemProbe(config.check("probe-totem"));
         this.decoyProbe = new dev.augur.probe.DecoyProbe(config.check("probe-decoy"),
                 dev.augur.world.NmsEntityIds::next);
+        this.lagSuspectExcessMs = Math.max(100.0, config.check("probe-decoy").getDouble("lag-suspect-excess-ms", 250.0));
+        this.lagSuspectTicks = Math.round(Math.max(10.0, config.check("probe-decoy").getDouble("lag-suspect-seconds", 300.0)) * 20.0);
         this.guard = new dev.augur.guard.Guard(config.check("guard"));
         this.totemSuspectNanos = (long) (config.check("probe-totem").getDouble("suspect-seconds", 600.0) * 1.0E9);
         this.checks = CheckRegistry.create(this, config);
@@ -499,11 +501,14 @@ public final class PlayerData {
         }
         int mode = clientState.latest().gameMode();
         double speed = Math.hypot(x - prevX, z - prevZ);
+        boolean lagSuspect = tick < lagSuspectUntil;
         boolean eligible = (user == null || user.getEncoderState() == ConnectionState.PLAY) && !exempt && hasPosition
                 && (mode == 0 || mode == 2) && !clientFlying && speed < 0.6 && lastGlideMode == dev.augur.sim.PredictionContext.GLIDE_NONE
-                && (decoyProbe.always() || tick < aimSuspectUntil);
-        decoyProbe.maybeStart(tick, eligible, tick < aimSuspectUntil, x, y, z, yaw, this::decoySpotOk,
-                transactions::sentSeq, decoySender);
+                && (decoyProbe.always() || tick < aimSuspectUntil || lagSuspect);
+        // Lag rounds only with no real player within 6.5 blocks: a fake lag would already hold.
+        boolean lagAllowed = !entities.anyPlayerNear(x, y, z, 6.5, 3.0);
+        decoyProbe.maybeStart(tick, eligible, tick < aimSuspectUntil || lagSuspect, lagSuspect, lagAllowed, x, y, z, yaw,
+                this::decoySpotOk, transactions::sentSeq, decoySender);
     }
 
     /**
@@ -605,6 +610,10 @@ public final class PlayerData {
      * and WallHit do not count, since the probe itself changes what they measure.
      */
     private long aimSuspectUntil = Long.MIN_VALUE / 2;
+    /** 0.11.0: answers were held back near another player (Probe/Lag rounds); movement ticks. */
+    private long lagSuspectUntil = Long.MIN_VALUE / 2;
+    private final double lagSuspectExcessMs;
+    private final long lagSuspectTicks;
     private long aimSuspectTick = Long.MIN_VALUE / 2;
 
     public boolean aimSuspect() {
@@ -974,6 +983,7 @@ public final class PlayerData {
             p.exempt = true;
             p.exemptReason = "no-block-table";
         }
+        fillPowderSnow(p);
         p.sprinting = sprinting;
         p.sprintUncertain = tick - sprintChangedTick <= 1;
         long flagsAcked = transactions.ackedSeq();
@@ -1460,9 +1470,16 @@ public final class PlayerData {
     public void handlePong(int id, long now) {
         boolean ours = TransactionTracker.isOurs(id);
         int before = transactions.outOfOrderCount();
+        double medianBefore = transactions.medianRttMillis();
         boolean matched = transactions.onPong(id, now);
         if (ours) {
-            dev.augur.probe.DecoyProbe.Round decoyRound = decoyProbe.onPong(transactions.ackedSeq(), now);
+            double rtt = matched ? transactions.lastRttMillis() : Double.NaN;
+            if (matched && rtt - medianBefore >= lagSuspectExcessMs && entities.anyPlayerNear(x, y, z, 6.0, 3.0)) {
+                // An answer held back with another player close by: fake lag looks like this (and
+                // so does a lag spike). Only schedules lag rounds; the evidence is the probe's.
+                lagSuspectUntil = tick + lagSuspectTicks;
+            }
+            dev.augur.probe.DecoyProbe.Round decoyRound = decoyProbe.onPong(transactions.ackedSeq(), now, rtt, medianBefore);
             if (decoyRound != null) {
                 dispatchDecoyRound(decoyRound);
             }
@@ -2493,6 +2510,50 @@ public final class PlayerData {
         riptideOff = offHand;
         if (rainedOn) {
             rainedOnNanos = System.nanoTime();
+        }
+    }
+
+    // ---- powder snow (0.11.0) ----
+    private volatile boolean leatherBoots;
+    private volatile long bootsChangedNanos;
+    private final long[] frozenNanos = new long[64];
+    private final int[] frozenTicks = new int[64];
+    private int frozenNext;
+
+    /**
+     * Main thread, every tick: whether the player wears leather boots (it may walk on powder snow)
+     * and its frozen ticks, which the client turns into a movement-speed modifier from the synced
+     * value (LivingEntity.tryAddFrost).
+     */
+    public void setPowderSnowState(boolean boots, int freezeTicks) {
+        long now = System.nanoTime();
+        if (boots != leatherBoots) {
+            leatherBoots = boots;
+            bootsChangedNanos = now;
+        }
+        synchronized (frozenTicks) {
+            frozenNanos[frozenNext] = now;
+            frozenTicks[frozenNext] = freezeTicks;
+            frozenNext = (frozenNext + 1) % frozenTicks.length;
+        }
+    }
+
+    /** Leather boots and the freezing modifiers the client may be using (see {@link PredictionContext#frost}). */
+    private void fillPowderSnow(PredictionContext p) {
+        long now = System.nanoTime();
+        long window = (long) (transactions.medianRttMillis() * 1.0E6) + 400_000_000L;
+        p.powderWalk = leatherBoots;
+        p.powderWalkUncertain = now - bootsChangedNanos <= window;
+        synchronized (frozenTicks) {
+            // Newest first: thawing changes the value by 2 every tick, more values than fit.
+            for (int k = 1; k <= frozenTicks.length; k++) {
+                int i = Math.floorMod(frozenNext - k, frozenTicks.length);
+                if (frozenNanos[i] != 0L && now - frozenNanos[i] <= window && frozenTicks[i] > 0) {
+                    // LivingEntity.tryAddFrost: (double) (-0.05F * getPercentFrozen()), 140 ticks to freeze.
+                    float percent = (float) Math.min(frozenTicks[i], 140) / 140.0F;
+                    p.addFrost((double) (-0.05F * percent));
+                }
+            }
         }
     }
 

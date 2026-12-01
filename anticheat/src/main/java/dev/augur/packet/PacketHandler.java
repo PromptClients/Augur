@@ -701,6 +701,11 @@ public final class PacketHandler extends PacketListenerAbstract {
                         sprintMod = true;
                         continue;
                     }
+                    if (id.endsWith("powder_snow") || "1eaf83ff-7207-4596-b37a-d7a07b3ec4ce".equals(id)) {
+                        // The client recomputes the freezing modifier after every travel from its
+                        // synced frozen ticks (0.11.0): the engine tries the recent values itself.
+                        continue;
+                    }
                     switch (m.getOperation()) {
                         case ADDITION -> add[nAdd++] = m.getAmount();
                         case MULTIPLY_BASE -> base[nBase++] = m.getAmount();

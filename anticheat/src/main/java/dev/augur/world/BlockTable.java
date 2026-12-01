@@ -61,6 +61,47 @@ public final class BlockTable {
     public static final int SOLID_WEST = 1 << 28;
     /** Full opaque cube (canOcclude, full collision and outline): hides the faces of its neighbours. */
     public static final int OPAQUE = 1 << 29;
+    /**
+     * 0.11.0: shapes are moved by the block's random render offset (plants, bamboo, pointed
+     * dripstone), which {@link #offsetX}/{@link #offsetY}/{@link #offsetZ} reproduce exactly from the
+     * position. The stored shapes are the unmoved ones. Before 0.11.0 these states were
+     * {@link #DYNAMIC}, and the engine exempted every tick near short grass or a flower.
+     */
+    public static final int OFFSET = 1 << 30;
+    /** A bubble column with {@code DRAG_DOWN=true} (soul sand); otherwise it pushes up (magma). */
+    public static final int BUBBLE_DOWN = 1 << 31;
+
+    /**
+     * 0.11.0: collision shapes that depend on the entity ({@code EntityCollisionContext}): the
+     * table stores none for these states; {@code CollisionSpace} adds the right one per hypothesis.
+     * Scaffolding: the stable shape when the entity's feet are above the block and it is not
+     * descending; the bottom slab of an unsupported bottom scaffolding when the feet are above the
+     * block below. Powder snow: a 0.9-high box after a fall over 2.5 blocks, the full block for an
+     * entity in leather boots above it and not descending, nothing otherwise.
+     */
+    public static final byte CTX_NONE = 0;
+    public static final byte CTX_SCAFFOLDING = 1;
+    /** Scaffolding with {@code DISTANCE != 0} and {@code BOTTOM=true}: may also give the bottom slab. */
+    public static final byte CTX_SCAFFOLDING_BOTTOM = 2;
+    public static final byte CTX_POWDER_SNOW = 3;
+
+    /** Vanilla's {@code ScaffoldingBlock.STABLE_SHAPE}, {@code UNSTABLE_SHAPE_BOTTOM} and powder snow's falling shape. */
+    private static volatile double[] scaffoldingStable = {
+            0, 0.875, 0, 1, 1, 1,
+            0, 0, 0, 0.125, 1, 0.125,
+            0.875, 0, 0, 1, 1, 0.125,
+            0, 0, 0.875, 0.125, 1, 1,
+            0.875, 0, 0.875, 1, 1, 1};
+    private static volatile double[] scaffoldingBottom = {0, 0, 0, 1, 0.125, 1};
+    private static volatile double[] powderSnowFalling = {0, 0, 0, 1, (double) 0.9F, 1};
+
+    /** Offset types (vanilla {@code BlockBehaviour.OffsetType}). */
+    public static final byte OFFSET_NONE = 0;
+    public static final byte OFFSET_XZ = 1;
+    public static final byte OFFSET_XYZ = 2;
+    /** Which shapes the offset moves (short grass keeps its outline in place, flowers move it). */
+    public static final byte OFFSET_MOVES_COLLISION = 1;
+    public static final byte OFFSET_MOVES_OUTLINE = 2;
 
     /** Rock a decoy ore can replace: none, stone-like, deepslate-like, nether rock. */
     public static final byte HOST_NONE = 0;
@@ -85,6 +126,11 @@ public final class BlockTable {
     private final int fullCubeId;
     private final byte[] host;
     private final int[] decoyIds;
+    private final byte[] offsetType;
+    private final float[] offsetMaxH;
+    private final float[] offsetMaxV;
+    private final byte[] offsetShapes;
+    private final byte[] contextKind;
 
     private BlockTable(Builder b) {
         this.size = b.size;
@@ -98,6 +144,11 @@ public final class BlockTable {
         this.source = b.source;
         this.host = b.host;
         this.decoyIds = b.decoyIds.clone();
+        this.offsetType = b.offsetType;
+        this.offsetMaxH = b.offsetMaxH;
+        this.offsetMaxV = b.offsetMaxV;
+        this.offsetShapes = b.offsetShapes;
+        this.contextKind = b.contextKind;
         int cube = -1;
         for (int i = 0; i < size && cube < 0; i++) {
             if ((flags[i] & (FULL_COLLISION | DYNAMIC)) == FULL_COLLISION) {
@@ -177,6 +228,120 @@ public final class BlockTable {
         return c == null ? NONE : c;
     }
 
+    /** Offset type of a state ({@link #OFFSET_NONE} unless flagged {@link #OFFSET}). */
+    public byte offsetType(int id) {
+        return known(id) ? offsetType[id] : OFFSET_NONE;
+    }
+
+    /** Vanilla {@code Mth.getSeed(x, 0, z)}, the seed of a block's render offset. */
+    public static long offsetSeed(int x, int z) {
+        long l = (long) (x * 3129871) ^ (long) z * 116129781L;
+        l = l * l * 42317861L + l * 11L;
+        return l >> 16;
+    }
+
+    /** Vanilla {@code Mth.clamp(double, double, double)}. */
+    private static double clamp(double v, double min, double max) {
+        return v < min ? min : Math.min(v, max);
+    }
+
+    /** Entity-dependent collision of a state ({@link #CTX_NONE} for ordinary blocks). */
+    public byte contextKind(int id) {
+        return known(id) ? contextKind[id] : CTX_NONE;
+    }
+
+    public static double[] scaffoldingStableShape() {
+        return scaffoldingStable;
+    }
+
+    public static double[] scaffoldingBottomShape() {
+        return scaffoldingBottom;
+    }
+
+    public static double[] powderSnowFallingShape() {
+        return powderSnowFalling;
+    }
+
+    /** Installs the server's own context shapes (the defaults above are vanilla 1.21.1's). */
+    public static void installContextShapes(double[] stable, double[] bottom, double[] falling) {
+        if (stable != null && stable.length > 0) {
+            scaffoldingStable = stable;
+        }
+        if (bottom != null && bottom.length > 0) {
+            scaffoldingBottom = bottom;
+        }
+        if (falling != null && falling.length > 0) {
+            powderSnowFalling = falling;
+        }
+    }
+
+    /** Which shapes the offset moves ({@link #OFFSET_MOVES_COLLISION} | {@link #OFFSET_MOVES_OUTLINE}). */
+    public byte offsetShapes(int id) {
+        return known(id) ? offsetShapes[id] : 0;
+    }
+
+    public float offsetMaxH(int id) {
+        return known(id) ? offsetMaxH[id] : 0.0F;
+    }
+
+    public float offsetMaxV(int id) {
+        return known(id) ? offsetMaxV[id] : 0.0F;
+    }
+
+    /** The offset moves this state's collision shape (see {@link #OFFSET}). */
+    public boolean offsetMovesCollision(int id) {
+        return known(id) && (offsetShapes[id] & OFFSET_MOVES_COLLISION) != 0;
+    }
+
+    /** The offset moves this state's outline (interaction) shape. */
+    public boolean offsetMovesOutline(int id) {
+        return known(id) && (offsetShapes[id] & OFFSET_MOVES_OUTLINE) != 0;
+    }
+
+    /** X of the block's offset at a position (0 for states without one). */
+    public double offsetX(int id, int x, int z) {
+        return known(id) ? offsetX(offsetType[id], offsetMaxH[id], x, z) : 0.0;
+    }
+
+    /** Y of the block's offset at a position (only {@link #OFFSET_XYZ} states have one). */
+    public double offsetY(int id, int x, int z) {
+        return known(id) ? offsetY(offsetType[id], offsetMaxV[id], x, z) : 0.0;
+    }
+
+    /** Z of the block's offset at a position (0 for states without one). */
+    public double offsetZ(int id, int x, int z) {
+        return known(id) ? offsetZ(offsetType[id], offsetMaxH[id], x, z) : 0.0;
+    }
+
+    /** Vanilla's XZ/XYZ offset function, x part, for a block with the given maximum horizontal offset. */
+    public static double offsetX(byte type, float maxHorizontal, int x, int z) {
+        if (type == OFFSET_NONE) {
+            return 0.0;
+        }
+        long l = offsetSeed(x, z);
+        double f = maxHorizontal;
+        return clamp(((double) ((float) (l & 15L) / 15.0F) - 0.5) * 0.5, -f, f);
+    }
+
+    /** Vanilla's XYZ offset function, y part (0 for XZ offsets). */
+    public static double offsetY(byte type, float maxVertical, int x, int z) {
+        if (type != OFFSET_XYZ) {
+            return 0.0;
+        }
+        long l = offsetSeed(x, z);
+        return ((double) ((float) (l >> 4 & 15L) / 15.0F) - 1.0) * (double) maxVertical;
+    }
+
+    /** Vanilla's XZ/XYZ offset function, z part. */
+    public static double offsetZ(byte type, float maxHorizontal, int x, int z) {
+        if (type == OFFSET_NONE) {
+            return 0.0;
+        }
+        long l = offsetSeed(x, z);
+        double f = maxHorizontal;
+        return clamp(((double) ((float) (l >> 8 & 15L) / 15.0F) - 0.5) * 0.5, -f, f);
+    }
+
     /** Interaction/outline boxes in block-local coordinates (never null). */
     public double[] outline(int id) {
         if (!known(id)) {
@@ -212,6 +377,11 @@ public final class BlockTable {
         private final String source;
         private final byte[] host;
         private final int[] decoyIds = {-1, -1, -1};
+        private final byte[] offsetType;
+        private final float[] offsetMaxH;
+        private final float[] offsetMaxV;
+        private final byte[] offsetShapes;
+        private final byte[] contextKind;
 
         private Builder(int size, String source) {
             this.size = size;
@@ -224,6 +394,11 @@ public final class BlockTable {
             this.outline = new double[size][];
             this.fluidHeight = new float[size];
             this.host = new byte[size];
+            this.offsetType = new byte[size];
+            this.offsetMaxH = new float[size];
+            this.offsetMaxV = new float[size];
+            this.offsetShapes = new byte[size];
+            this.contextKind = new byte[size];
             Arrays.fill(friction, 0.6F);
             Arrays.fill(speedFactor, 1.0F);
             Arrays.fill(jumpFactor, 1.0F);
@@ -273,6 +448,29 @@ public final class BlockTable {
             if ((flags[id] & (FULL_COLLISION | FULL_OUTLINE)) == (FULL_COLLISION | FULL_OUTLINE)) {
                 flags[id] |= OPAQUE;
             }
+            return this;
+        }
+
+        /**
+         * Marks a state with vanilla's render offset; {@code movedShapes} names the shapes it moves
+         * ({@link #OFFSET_MOVES_COLLISION}, {@link #OFFSET_MOVES_OUTLINE}), and those must have been
+         * passed to {@link #set} unmoved. Call after {@link #set}.
+         */
+        public Builder offset(int id, byte type, byte movedShapes, float maxHorizontal, float maxVertical) {
+            if (type == OFFSET_NONE) {
+                return this;
+            }
+            flags[id] |= OFFSET;
+            offsetType[id] = type;
+            offsetShapes[id] = movedShapes;
+            offsetMaxH[id] = maxHorizontal;
+            offsetMaxV[id] = maxVertical;
+            return this;
+        }
+
+        /** Marks a state whose collision depends on the entity ({@link #CTX_SCAFFOLDING} ...). Call after {@link #set}. */
+        public Builder context(int id, byte kind) {
+            contextKind[id] = kind;
             return this;
         }
 

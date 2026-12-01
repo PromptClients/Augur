@@ -37,6 +37,17 @@ public final class TickInput {
     public double stuckX;
     public double stuckY;
     public double stuckZ;
+    /**
+     * 0.11.0: the player may walk on powder snow (leather boots): its collision context and the
+     * 0.2 climb inside it.
+     */
+    public boolean powderWalk;
+    /**
+     * 0.11.0: the powder-snow freezing modifier of movement_speed the client applies this tick (an
+     * ADD_VALUE amount, -0.05 x the frozen fraction; 0 for none). The client recomputes it from its
+     * synced frozen ticks after every travel, and the server's attribute packets carry its own.
+     */
+    public double frostAdd;
 
     public void copyFrom(TickInput o) {
         forward = o.forward;
@@ -57,6 +68,8 @@ public final class TickInput {
         stuckX = o.stuckX;
         stuckY = o.stuckY;
         stuckZ = o.stuckZ;
+        powderWalk = o.powderWalk;
+        frostAdd = o.frostAdd;
     }
 
     public boolean stuck() {
@@ -73,6 +86,6 @@ public final class TickInput {
                 + (sprintModifier != sprint ? " mod=" + sprintModifier : "") + (sneakSlow ? " sneak" : "")
                 + (shiftDown ? " shift" : "") + (useItem ? " use" : "")
                 + (attackSlowdowns > 0 ? " hit" + attackSlowdowns : "") + (stuck() ? " stuck" : "")
-                + (crawl ? " crawl" : "") + (riptide ? " riptide" : "");
+                + (crawl ? " crawl" : "") + (riptide ? " riptide" : "") + (frostAdd != 0.0 ? " frost" : "");
     }
 }
