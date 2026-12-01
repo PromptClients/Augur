@@ -1,0 +1,63 @@
+{
+ "note": "Round 13: BlackOut 1.0.2 (KassuK1/BlackOut, official GitHub release 'latest', SHA-256 b75f6d825ec161564c209c33ab688b8b5cdb2f64a94a5acb0e02b4779bc11a0d), a Meteor 0.5.8 addon for 1.21.1 aimed at crystal PvP and anarchy servers. Statically audited (jar_audit.py: no network code; its 122 top-level classes match the tag's source exactly). Windows Sandbox only. Module names contain spaces: quoted in chat.",
+ "clients": [
+  {
+   "name": "bo_pingspoof",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/blackout-1.0.2.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".s \"Ping Spoof\" Pong true",
+    ".s \"Ping Spoof\" \"Bonus Ping\" 150",
+    ".t \"Ping Spoof\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "BlackOut Ping Spoof (keep-alives and pongs held 150 ms) while fighting"
+  },
+  {
+   "name": "bo_antiaim",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/blackout-1.0.2.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".t \"Anti Aim\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "BlackOut Anti Aim (Custom: random yaw, pitch 90 server-side) while fighting"
+  },
+  {
+   "name": "bo_crystal_idp",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/blackout-1.0.2.jar"
+   ],
+   "mode": "crystal",
+   "chat": [
+    ".s \"Auto Crystal+\" \"ID Predict\" true",
+    ".s \"Auto Crystal+\" \"Instant Attack\" false",
+    ".t \"Auto Crystal+\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "BlackOut Auto Crystal+ with ID prediction on, instant attack off",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true
+  }
+ ]
+}

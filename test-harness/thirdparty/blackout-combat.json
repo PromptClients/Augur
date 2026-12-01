@@ -1,0 +1,62 @@
+{
+ "note": "Round 13: BlackOut 1.0.2 (KassuK1/BlackOut, official GitHub release 'latest', SHA-256 b75f6d825ec161564c209c33ab688b8b5cdb2f64a94a5acb0e02b4779bc11a0d), a Meteor 0.5.8 addon for 1.21.1 aimed at crystal PvP and anarchy servers. Statically audited (jar_audit.py: no network code; its 122 top-level classes match the tag's source exactly). Windows Sandbox only. Module names contain spaces: quoted in chat.",
+ "clients": [
+  {
+   "name": "bo_killaura",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/blackout-1.0.2.jar"
+   ],
+   "mode": "approach",
+   "chat": [
+    ".t \"Kill Aura+\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "BlackOut Kill Aura+ (defaults: rotate on hit, 0.5 s delay)"
+  },
+  {
+   "name": "bo_crystal",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/blackout-1.0.2.jar"
+   ],
+   "mode": "crystal",
+   "chat": [
+    ".t \"Auto Crystal+\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "BlackOut Auto Crystal+ (defaults)",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true
+  },
+  {
+   "name": "bo_offhand",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/blackout-1.0.2.jar"
+   ],
+   "mode": "crystal",
+   "chat": [
+    ".t \"Offhand+\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "BlackOut Offhand+ (AutoTotem) in crystal PvP",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true
+  }
+ ]
+}

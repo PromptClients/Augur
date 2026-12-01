@@ -1,0 +1,38 @@
+{
+ "note": "Round 13: Marlow's Crystal Optimizer 2.0.0 (Bram1903/MarlowsCrystalOptimizer, MIT, official GitHub release, SHA-256 903c8a2d17b1cc667ca1e40948b59e988e75f6182b8a29b973556bdca3ec56c2): removes a struck end crystal on the client at once, a mod most crystal-PvP servers allow. Legit: any alert is a false positive. Windows Sandbox only.",
+ "clients": [
+  {
+   "name": "lg_marlow",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/legit/marlows-crystal-optimizer-2.0.0+mc1.20.5-1.21.4.jar"
+   ],
+   "mode": "crystal",
+   "legit": true,
+   "chat": [],
+   "expected": [],
+   "scenario": "Marlow's Crystal Optimizer, crystal PvP",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true,
+   "driver": {
+    "spacing": "3.2"
+   }
+  },
+  {
+   "name": "lg_marlow2",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/legit/marlows-crystal-optimizer-2.0.0+mc1.20.5-1.21.4.jar"
+   ],
+   "mode": "crystal",
+   "legit": true,
+   "chat": [],
+   "expected": [],
+   "scenario": "Marlow's Crystal Optimizer, crystal PvP (second seed)",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true
+  }
+ ]
+}

@@ -1,0 +1,78 @@
+{
+ "note": "Round 13: BlackOut 1.0.2 (KassuK1/BlackOut, official GitHub release 'latest', SHA-256 b75f6d825ec161564c209c33ab688b8b5cdb2f64a94a5acb0e02b4779bc11a0d), a Meteor 0.5.8 addon for 1.21.1 aimed at crystal PvP and anarchy servers. Statically audited (jar_audit.py: no network code; its 122 top-level classes match the tag's source exactly). Windows Sandbox only. Module names contain spaces: quoted in chat.",
+ "clients": [
+  {
+   "name": "bo_speed",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/blackout-1.0.2.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".t \"Speed+\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "BlackOut Speed+ (Instant, 0.287)",
+   "opponent": false
+  },
+  {
+   "name": "bo_tickshift",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/blackout-1.0.2.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".t \"Tick Shift\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "BlackOut Tick Shift (50 packets, timer 2, stores ticks while standing)",
+   "opponent": false
+  },
+  {
+   "name": "bo_step",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/blackout-1.0.2.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".t \"Step+\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "BlackOut Step+ (2.5 blocks)",
+   "opponent": false,
+   "arena": "course"
+  },
+  {
+   "name": "bo_flight",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/blackout-1.0.2.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".t \"Flight+\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "BlackOut Flight+ (Momentum)",
+   "opponent": false
+  }
+ ]
+}

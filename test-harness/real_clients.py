@@ -278,9 +278,10 @@ class Client:
                         "-Djava.net.useSystemProxies=false"]
             launcher_jvm = ["-XX:-UsePerfData", f"-Duser.home={self.workdir}", f"-Djava.io.tmpdir={self.tmpdir}"]
             jail.grant()
-        # JVM arguments are split on spaces: encode spaces in values (the driver decodes "~").
+        # JVM arguments are split on spaces: encode spaces in values (the driver decodes "~"), and
+        # double quotes (module names with spaces, 0.12.0) as %22 inside the launcher's quoted string.
         jvm = " ".join([f"-Xmx{memory}", "-Djava.awt.headless=true"] + list(extra_jvm) + jail_jvm + monitor_jvm +
-                       [f"-D{k}={str(v).replace(' ', '~')}" for k, v in props.items()])
+                       [f"-D{k}={str(v).replace(' ', '~').replace(chr(34), '%22')}" for k, v in props.items()])
         self.cmd = [str(java)] + launcher_jvm + [f"-Dhmc.offline.username={name}", f"-Dhmc.gamedir={self.gamedir.as_posix()}",
                     "-jar", str(hmc_jar), "--command",
                     f'launch {VERSION} -lwjgl --jvm "{jvm}" --game-args "--quickPlayMultiplayer 127.0.0.1:{game_port}"']
@@ -473,6 +474,28 @@ def arena_commands(index: int, kind: str) -> list[str]:
                      f"fill {x0 + cx} {y} {-5} {x0 + cx} {y + 7} {-5} water"]
         # Powder snow: a 5x5 pit two deep at (-10..-6, 4..8).
         cmds += [f"fill {x0 - 10} {y - 2} {4} {x0 - 6} {y - 1} {8} powder_snow"]
+    if kind == "solid":
+        # 0.12.0: what the engine skipped or could not see before. Trapdoor ladders (a wall with
+        # ladders facing north and open trapdoors facing north above them: climbable), the same
+        # with a trapdoor facing east (not climbable: players fall off the top); closed shulker
+        # boxes as a one-high step and a two-high wall (exempt before, whether open or shut);
+        # parked boats and a chest boat (not modelled before: standing on one was unexplained;
+        # players push them, and a boat beside a player pushes it back); a shulker with no AI.
+        cmds += [f"kill @e[type={t},x={x0 - 20},y={y - 2},z=-20,dx=40,dy=12,dz=40]"
+                 for t in ("minecraft:boat", "minecraft:chest_boat", "minecraft:shulker")]
+        cmds += [f"fill {x0 - 8} {y} {10} {x0 - 4} {y + 6} {10} stone",
+                 f"fill {x0 - 8} {y} {9} {x0 - 4} {y + 3} {9} ladder[facing=north]",
+                 f"fill {x0 - 8} {y + 4} {9} {x0 - 4} {y + 4} {9} oak_trapdoor[facing=north,open=true,half=bottom]",
+                 f"fill {x0 - 2} {y} {10} {x0 - 1} {y + 6} {10} stone",
+                 f"fill {x0 - 2} {y} {9} {x0 - 1} {y + 3} {9} ladder[facing=north]",
+                 f"fill {x0 - 2} {y + 4} {9} {x0 - 1} {y + 4} {9} spruce_trapdoor[facing=east,open=true,half=bottom]",
+                 f"fill {x0 + 4} {y} {4} {x0 + 8} {y} {4} shulker_box[facing=up]",
+                 f"fill {x0 + 4} {y} {-4} {x0 + 8} {y + 1} {-4} white_shulker_box[facing=north]",
+                 f"setblock {x0 + 10} {y} {-8} purple_shulker_box[facing=east]",
+                 f"summon minecraft:boat {x0 + 3}.0 {y} -9.0 {{Type:\"oak\"}}",
+                 f"summon minecraft:boat {x0 - 3}.0 {y} -9.0 {{Type:\"birch\"}}",
+                 f"summon minecraft:chest_boat {x0}.5 {y} 13.5 {{Type:\"spruce\"}}",
+                 f"summon minecraft:shulker {x0 + 11} {y} 8 {{NoAI:1b,Peek:0b}}"]
     if kind in ("course", "replay"):
         cmds += [
             # stairs up to a platform, slabs, a step, a ladder wall, a 2-block gap
@@ -594,7 +617,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--accept-eula", action="store_true")
     p.add_argument("--scenario", default="duel,wander,crowd,replay",
-                   help="comma list: duel, wander, crowd, replay, swim, crystal, mace, riptide, crawl, env")
+                   help="comma list: duel, wander, crowd, replay, swim, crystal, mace, riptide, crawl, env, solid, ely")
     p.add_argument("--duration", type=int, default=120, help="seconds every client plays")
     p.add_argument("--replays", type=int, default=4, help="clients replaying recorded players")
     p.add_argument("--seed", type=int, default=1)
@@ -739,6 +762,21 @@ def main() -> int:
                           [], {"legit": True, "scenario": "env" + ("+boots" if boots else ""), "arena": arena,
                                "kind": "env",
                                "extra": ["item replace entity {n} armor.feet with minecraft:leather_boots"] if boots else []}))
+        arena += 1
+    if "ely" in scenarios:
+        # 0.12.0: "Ely Bounce" (a public bypass report): chained sprint jumps and elytra glides with
+        # vanilla inputs, which build up speed legally. Legit: any alert is a false positive.
+        for i in range(2):
+            specs.append((f"ely_{i}", {"augur.driver.mode": "elybounce", "augur.driver.seed": str(rng.randrange(1 << 30))},
+                          [], {"legit": True, "scenario": "ely bounce", "arena": arena + i, "kind": "flat",
+                               "extra": ["item replace entity {n} armor.chest with minecraft:elytra"]}))
+        arena += 2
+    if "solid" in scenarios:
+        # 0.12.0: trapdoor ladders, closed shulker boxes, parked boats and a shulker (exempt or not
+        # modelled before 0.12.0). Teleports rotate through them.
+        for i in range(4):
+            specs.append((f"solid_{i}", {"augur.driver.mode": "wander", "augur.driver.seed": str(rng.randrange(1 << 30))},
+                          [], {"legit": True, "scenario": "solid", "arena": arena, "kind": "solid"}))
         arena += 1
     if "crawl" in scenarios:
         # Crawling (0.10.0): walking, strafing, jumping and sprint attempts in a one-block gap.
@@ -912,6 +950,16 @@ def main() -> int:
                                  (x0 + 7.5, -54, 5.5), (x0 - 4.5, -56, -4.5), (x0 - 8.5, -56, -4.5),
                                  (x0 + rng.uniform(-9.7, -5.3), -60, rng.uniform(4.3, 8.7)),
                                  (x0 + 11.0, -60, -9.0), (x0 + 4.5, -60, 6.0)]
+                        sx, sy, sz = spots[(kind + sum(map(ord, name))) % len(spots)]
+                        server.command(f"tp {name} {sx:.3f} {sy} {sz:.3f}")
+                        continue
+                    if m.get("kind") == "solid":
+                        # Onto the trapdoor ladders (top, foot), the mismatched one, a boat, the
+                        # shulker box step, beside the shulker, or anywhere in the arena.
+                        x0 = m["arena"] * 200
+                        spots = [(x0 - 6.5, -56, 9.45), (x0 - 5.5, -60, 8.4), (x0 - 1.5, -56, 9.45),
+                                 (x0 + 3.0, -59, -9.0), (x0 - 3.0, -59, -9.0), (x0 + 6.5, -58, 4.5),
+                                 (x0 + 10.5, -60, 6.6), (x0 + rng.uniform(-12, 12), -60, rng.uniform(-12, 12))]
                         sx, sy, sz = spots[(kind + sum(map(ord, name))) % len(spots)]
                         server.command(f"tp {name} {sx:.3f} {sy} {sz:.3f}")
                         continue

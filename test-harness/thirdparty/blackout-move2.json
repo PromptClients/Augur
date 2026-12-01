@@ -1,0 +1,83 @@
+{
+ "note": "Round 13: BlackOut 1.0.2 (KassuK1/BlackOut, official GitHub release 'latest', SHA-256 b75f6d825ec161564c209c33ab688b8b5cdb2f64a94a5acb0e02b4779bc11a0d), a Meteor 0.5.8 addon for 1.21.1 aimed at crystal PvP and anarchy servers. Statically audited (jar_audit.py: no network code; its 122 top-level classes match the tag's source exactly). Windows Sandbox only. Module names contain spaces: quoted in chat.",
+ "clients": [
+  {
+   "name": "bo_packetfly",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/blackout-1.0.2.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".t \"Packet Fly\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "BlackOut Packet Fly (defaults)",
+   "opponent": false
+  },
+  {
+   "name": "bo_jesus",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/blackout-1.0.2.jar"
+   ],
+   "mode": "swim",
+   "chat": [
+    ".t \"Jesus+\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "BlackOut Jesus+ (defaults) in the pool",
+   "opponent": false,
+   "arena": "pool"
+  },
+  {
+   "name": "bo_noslow",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/blackout-1.0.2.jar"
+   ],
+   "mode": "eatwalk",
+   "chat": [
+    ".t no-slow",
+    ".t \"Strict No Slow\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Meteor NoSlow + BlackOut Strict No Slow (same-slot resend after every golden-apple use)",
+   "opponent": false,
+   "extra": [
+    "item replace entity {n} hotbar.0 with minecraft:golden_apple 64"
+   ]
+  },
+  {
+   "name": "bo_omnisprint",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/blackout-1.0.2.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".s \"Sprint+\" Mode Rage",
+    ".t \"Sprint+\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "BlackOut Sprint+ Rage (sprint in every direction)",
+   "opponent": false
+  }
+ ]
+}

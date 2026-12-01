@@ -119,7 +119,7 @@ public final class Driver {
 
     private Driver() {
         // The launcher splits JVM arguments on spaces, so the runner encodes them as '~'.
-        String c = System.getProperty("augur.driver.chat", "").replace('~', ' ').replace("%27", "'");
+        String c = System.getProperty("augur.driver.chat", "").replace('~', ' ').replace("%27", "'").replace("%22", "\"");
         for (String s : c.split(";")) {
             if (!s.isBlank()) {
                 chat.add(s.trim());
@@ -322,6 +322,9 @@ public final class Driver {
             case "clickonly" -> fightTick(mc, player, false, true);
             case "aimonly" -> fightTick(mc, player, true, false);
             case "wander" -> wanderTick(mc, player);
+            case "eatwalk" -> eatWalkTick(mc, player);
+            case "elybounce" -> elyBounceTick(mc, player);
+            case "stopgo" -> stopGoTick(mc, player);
             case "swim" -> swimTick(mc, player);
             case "ride" -> rideTick(mc, player);
             case "crystal" -> crystalTick(mc, player);
@@ -956,6 +959,94 @@ public final class Driver {
         o.sprintKey.setPressed(wanderKeys[6]);
         moveMouse(wanderTurn + rng.nextGaussian() * 0.4, rng.nextGaussian() * 0.5
                 - (self.getPitch() - 10.0) * 0.05, 0.2);
+    }
+
+    private int eatTicks = 40;
+    private boolean eating;
+
+    /**
+     * 0.12.0: walk around while eating (hotbar slot 0 holds food; the loadout gives golden apples):
+     * the use key held for 35-45 ticks (a full eat is 32), then 10-40 ticks of wandering. A vanilla
+     * client walks at the 0.2x item-use speed meanwhile; NoSlow modules do not.
+     */
+    private void eatWalkTick(MinecraftClient mc, ClientPlayerEntity self) {
+        GameOptions o = mc.options;
+        self.getInventory().selectedSlot = 0;
+        wanderTick(mc, self);
+        if (--eatTicks <= 0) {
+            eating = !eating;
+            eatTicks = eating ? 35 + rng.nextInt(11) : 10 + rng.nextInt(31);
+        }
+        o.useKey.setPressed(eating);
+        if (eating) {
+            o.jumpKey.setPressed(rng.nextDouble() < 0.05);
+        }
+    }
+
+    private int stopGoTicks = 60;
+    private boolean stopGoMoving;
+
+    /**
+     * 0.12.0: stand completely still (no key, no mouse movement: the vanilla client sends no
+     * movement packet at all) for 2-4 s, then sprint for 2-4 s with small turns. Tick-banking
+     * modules (Tick Shift, TickBase) save the unsent ticks while still and spend them on moving.
+     */
+    private void stopGoTick(MinecraftClient mc, ClientPlayerEntity self) {
+        if (--stopGoTicks <= 0) {
+            stopGoMoving = !stopGoMoving;
+            stopGoTicks = 40 + rng.nextInt(41);
+            if (!stopGoMoving) {
+                releaseAll(mc.options);
+            }
+        }
+        if (stopGoMoving) {
+            wanderTick(mc, self);
+            mc.options.forwardKey.setPressed(true);
+            mc.options.sprintKey.setPressed(true);
+        }
+    }
+
+    private boolean elyJumpLast;
+    private int elyTurnTicks;
+    private double elyTurn;
+
+    /**
+     * 0.12.0, "Ely Bounce" (a public bypass report: legal vanilla inputs that chain sprint jumps and
+     * elytra glides): forward and sprint held, jump on every landing, a fresh jump press in the air
+     * to open the elytra, the camera pitched down while rising (lands sooner) and level just before
+     * landing. Every input is a vanilla key press or mouse move, so the movement is legal: any
+     * alert is a false positive.
+     */
+    private void elyBounceTick(MinecraftClient mc, ClientPlayerEntity self) {
+        GameOptions o = mc.options;
+        o.forwardKey.setPressed(true);
+        o.sprintKey.setPressed(true);
+        o.backKey.setPressed(false);
+        o.leftKey.setPressed(false);
+        o.rightKey.setPressed(false);
+        o.sneakKey.setPressed(false);
+        boolean jump;
+        if (self.isOnGround()) {
+            jump = true;
+        } else if (!self.isFallFlying()) {
+            // A new press (released last tick) opens the elytra in the air.
+            jump = !elyJumpLast;
+        } else {
+            jump = false;
+        }
+        o.jumpKey.setPressed(jump);
+        elyJumpLast = jump;
+        // Pitch: down while rising or high, level when about to land; turn back toward the arena centre.
+        double vy = self.getVelocity().y;
+        double targetPitch = self.isFallFlying() && vy > -0.1 ? 60.0 : 5.0;
+        if (--elyTurnTicks <= 0) {
+            elyTurnTicks = 20 + rng.nextInt(40);
+            double dx = self.getX() - Math.floor(self.getX() / 200.0 + 0.5) * 200.0;
+            double dz = self.getZ();
+            double home = Math.toDegrees(Math.atan2(dx, -dz));
+            elyTurn = dx * dx + dz * dz > 10.0 * 10.0 ? wrap(home - self.getYaw()) * 0.15 : rng.nextGaussian() * 3.0;
+        }
+        moveMouse(elyTurn, (targetPitch - self.getPitch()) * 0.35, 0.2);
     }
 
     private int ripPhase;

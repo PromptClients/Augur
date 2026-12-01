@@ -1,0 +1,52 @@
+{
+ "note": "Round 13 retest: BlackOut Tick Shift needs ticks without any movement packet (no keys, no mouse movement) to bank; the driver's stopgo mode stands still for 2-4 s, then sprints. A vanilla client in the same mode is the control. Windows Sandbox only.",
+ "clients": [
+  {
+   "name": "bo_tickshift2",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/blackout-1.0.2.jar"
+   ],
+   "mode": "stopgo",
+   "chat": [
+    ".t \"Tick Shift\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "BlackOut Tick Shift (50 packets, timer 2), stand still then sprint",
+   "opponent": false
+  },
+  {
+   "name": "bo_tickshift3",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/blackout-1.0.2.jar"
+   ],
+   "mode": "stopgo",
+   "chat": [
+    ".s \"Tick Shift\" Packets 20",
+    ".t \"Tick Shift\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "BlackOut Tick Shift (20 packets), stand still then sprint",
+   "opponent": false
+  },
+  {
+   "name": "lg_stopgo",
+   "mods": [],
+   "mode": "stopgo",
+   "legit": true,
+   "chat": [],
+   "expected": [],
+   "scenario": "vanilla, stand still then sprint (control)",
+   "opponent": false
+  }
+ ]
+}
