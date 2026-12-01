@@ -403,6 +403,13 @@ const PROFILES = {
     code: 'nsswitch', legit: false, task: 'shield', arena: 'flat', items: 'shield',
     cheat: { noSlowSwitch: true }, expected: ['BadPackets/SlotBurst', 'NoSlow/ItemUse']
   }),
+  noslow_lag: Object.assign({}, legitBase, {
+    // A public bypass report (2026-09): NoSlow while transaction answers are held back, so the server's "using"
+    // flag stays unacknowledged; full speed while blocking. 350 ms is an ordinary ping, so the hold
+    // itself is not evidence (round 11).
+    code: 'nslag', legit: false, task: 'shield', arena: 'flat', items: 'shield',
+    cheat: { noSlowLag: true, pingSpoof: 350 }, expected: ['NoSlow/ItemUse']
+  }),
   legit_fall: Object.assign({}, legitBase, {
     // Dropped from 8 blocks every 10 s: plain landings (fall damage taken).
     code: 'lfall', arena: 'flat', drop: 8, expected: []
@@ -465,9 +472,9 @@ const PROFILES = {
     code: 'xray', legit: false, task: 'mine', arena: 'mine', opponent: 'opponent_passive', items: 'mine',
     cheat: { xray: true }, expected: ['Probe/Ore']
   }),
-  // ---- round 7: Grim bypass reports (2026-08..11) ----
+  // ---- round 7: public bypass reports (2026-08..11) ----
   keepsprint_swap: Object.assign({}, legitBase, {
-    // KeepSprint with LiquidBounce's GrimKeepSprint disabler: slot+1 and back before every hit.
+    // KeepSprint with LiquidBounce's KeepSprint disabler: slot+1 and back before every hit.
     code: 'kswap', legit: false, cheat: { keepSprint: true, slotSwap: true }, clickerOptions: { cps: 3.0 },
     spacing: [1.7, 2.5], spacingControl: { forward: 0.1, back: 0.6, sprint: 0.1 }, jumpChance: 0.03,
     expected: ['KeepSprint/Slowdown']
@@ -477,7 +484,7 @@ const PROFILES = {
     code: 'ltp', tpEvery: 6, expected: []
   }),
   tpskip: Object.assign({}, legitBase, {
-    // Teleport-confirm cancel (Grim #2991): keeps moving and fighting with the confirm held 3 s.
+    // Teleport-confirm cancel (a public bypass report): keeps moving and fighting with the confirm held 3 s.
     code: 'tpskip', legit: false, tpEvery: 6, cheat: { tpSkip: true }, expected: ['BadPackets/Teleport']
   }),
   legit_webbreak: Object.assign({}, legitBase, {
@@ -485,7 +492,7 @@ const PROFILES = {
     code: 'lwbreak', arena: 'web', items: 'sword', jumpChance: 0.04, webBreak: true, expected: []
   }),
   noweb_break: Object.assign({}, legitBase, {
-    // NoWeb "break" (Grim #3039): the same correctly timed digs, but the web is ignored from START.
+    // NoWeb "break" (a public bypass report): the same correctly timed digs, but the web is ignored from START.
     code: 'nwbreak', legit: false, arena: 'web', items: 'sword', jumpChance: 0.04, cheat: { noWebBreak: true },
     expected: ['NoWeb/Stuck', 'Simulation/Offset']
   }),

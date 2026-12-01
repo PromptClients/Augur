@@ -1,0 +1,77 @@
+{
+ "note": "Round 11: closet aim automation retest (the first closet aura used only-on-click, which the driver's short clicks barely trigger: 45 attacks in 4 min). Each against a legit vanilla opponent.",
+ "clients": [
+  {
+   "name": "mc_ka3b",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "approach",
+   "chat": [
+    ".s kill-aura range 3.0",
+    ".s kill-aura walls-range 0",
+    ".t kill-aura"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Meteor KillAura closet (range 3.0, no walls), aura does all attacking"
+  },
+  {
+   "name": "mc_ka3c",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".s kill-aura range 3.0",
+    ".s kill-aura walls-range 0",
+    ".t kill-aura"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Meteor KillAura closet (range 3.0) on top of human aim and clicks"
+  },
+  {
+   "name": "w_aimlow",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".setslider aimassist rotation_speed 120",
+    ".setslider aimassist fov 60",
+    ".setslider aimassist range 4",
+    ".t aimassist"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Wurst AimAssist closet (120 deg/s, 60 deg FOV) with human clicks"
+  },
+  {
+   "name": "w_trig3",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"
+   ],
+   "mode": "aimonly",
+   "chat": [
+    ".setslider triggerbot range 3",
+    ".t triggerbot"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Wurst TriggerBot closet (range 3.0) on human aim"
+  }
+ ]
+}

@@ -1,0 +1,117 @@
+<!--
+  Sysmon configuration for Augur's Windows Sandbox runs (client/sandbox): what third-party client
+  code does at the operating-system level. Installed inside the disposable VM only, never on the host.
+
+  Everything a process outside C:\Windows does is logged: process starts and exits, DLL loads, file
+  creation, deletion and timestamp changes, registry writes, named pipes, network connections, DNS
+  queries, access to other processes, remote threads, raw disk reads and dropped executables. Windows'
+  own processes are logged only for process starts, persistence registry keys, file creation,
+  network, DNS and dropped executables, which is where a client acting through cmd.exe, reg.exe or
+  powershell.exe shows up. The report (analyze_sandbox.py) attributes events to clients through the
+  process tree.
+-->
+<Sysmon schemaversion="4.90">
+  <HashAlgorithms>SHA256</HashAlgorithms>
+  <CheckRevocation>false</CheckRevocation>
+  <DnsLookup>false</DnsLookup>
+  <EventFiltering>
+    <RuleGroup name="process" groupRelation="or">
+      <ProcessCreate onmatch="exclude"/>
+    </RuleGroup>
+    <RuleGroup name="terminate" groupRelation="or">
+      <ProcessTerminate onmatch="exclude"/>
+    </RuleGroup>
+    <RuleGroup name="network" groupRelation="or">
+      <NetworkConnect onmatch="exclude"/>
+    </RuleGroup>
+    <RuleGroup name="dns" groupRelation="or">
+      <DnsQuery onmatch="exclude"/>
+    </RuleGroup>
+    <RuleGroup name="filecreate" groupRelation="or">
+      <FileCreate onmatch="exclude"/>
+    </RuleGroup>
+    <RuleGroup name="exe" groupRelation="or">
+      <FileExecutableDetected onmatch="exclude"/>
+    </RuleGroup>
+    <RuleGroup name="driver" groupRelation="or">
+      <DriverLoad onmatch="exclude"/>
+    </RuleGroup>
+    <RuleGroup name="remotethread" groupRelation="or">
+      <CreateRemoteThread onmatch="exclude"/>
+    </RuleGroup>
+    <RuleGroup name="rawread" groupRelation="or">
+      <RawAccessRead onmatch="exclude"/>
+    </RuleGroup>
+    <RuleGroup name="tamper" groupRelation="or">
+      <ProcessTampering onmatch="exclude"/>
+    </RuleGroup>
+    <RuleGroup name="stream" groupRelation="or">
+      <FileCreateStreamHash onmatch="exclude"/>
+    </RuleGroup>
+    <RuleGroup name="wmi" groupRelation="or">
+      <WmiEvent onmatch="exclude"/>
+    </RuleGroup>
+    <RuleGroup name="imageload" groupRelation="or">
+      <ImageLoad onmatch="exclude">
+        <Image condition="begin with">C:\Windows\</Image>
+      </ImageLoad>
+    </RuleGroup>
+    <RuleGroup name="registry" groupRelation="or">
+      <RegistryEvent onmatch="include">
+        <Image condition="begin with">C:\Users\</Image>
+        <Image condition="begin with">C:\work\</Image>
+        <Image condition="begin with">C:\augur\</Image>
+        <Image condition="begin with">C:\ProgramData\</Image>
+        <Image condition="end with">\java.exe</Image>
+        <Image condition="end with">\javaw.exe</Image>
+        <Image condition="end with">\reg.exe</Image>
+        <Image condition="end with">\regedit.exe</Image>
+        <Image condition="end with">\powershell.exe</Image>
+        <Image condition="end with">\cmd.exe</Image>
+        <Image condition="end with">\schtasks.exe</Image>
+        <Image condition="end with">\wscript.exe</Image>
+        <Image condition="end with">\cscript.exe</Image>
+        <Image condition="end with">\mshta.exe</Image>
+        <Image condition="end with">\rundll32.exe</Image>
+        <Image condition="end with">\regsvr32.exe</Image>
+        <TargetObject condition="contains">\CurrentVersion\Run</TargetObject>
+        <TargetObject condition="contains">\Winlogon</TargetObject>
+        <TargetObject condition="contains">\Image File Execution Options</TargetObject>
+        <TargetObject condition="contains">\Explorer\User Shell Folders</TargetObject>
+        <TargetObject condition="contains">\Explorer\Shell Folders</TargetObject>
+        <TargetObject condition="contains">\Active Setup\Installed Components</TargetObject>
+        <TargetObject condition="contains">\AppInit_DLLs</TargetObject>
+        <TargetObject condition="contains">\Environment\</TargetObject>
+        <TargetObject condition="contains">\Windows Defender\Exclusions</TargetObject>
+        <TargetObject condition="end with">\Start</TargetObject>
+        <TargetObject condition="end with">\ImagePath</TargetObject>
+      </RegistryEvent>
+    </RuleGroup>
+    <RuleGroup name="access" groupRelation="or">
+      <ProcessAccess onmatch="include">
+        <SourceImage condition="begin with">C:\Users\</SourceImage>
+        <SourceImage condition="begin with">C:\work\</SourceImage>
+        <SourceImage condition="begin with">C:\augur\</SourceImage>
+        <SourceImage condition="end with">\java.exe</SourceImage>
+        <SourceImage condition="end with">\javaw.exe</SourceImage>
+        <SourceImage condition="end with">\powershell.exe</SourceImage>
+        <SourceImage condition="end with">\rundll32.exe</SourceImage>
+      </ProcessAccess>
+    </RuleGroup>
+    <RuleGroup name="pipes" groupRelation="or">
+      <PipeEvent onmatch="exclude">
+        <Image condition="begin with">C:\Windows\</Image>
+      </PipeEvent>
+    </RuleGroup>
+    <RuleGroup name="delete" groupRelation="or">
+      <FileDeleteDetected onmatch="exclude">
+        <Image condition="begin with">C:\Windows\</Image>
+      </FileDeleteDetected>
+    </RuleGroup>
+    <RuleGroup name="createtime" groupRelation="or">
+      <FileCreateTime onmatch="exclude">
+        <Image condition="begin with">C:\Windows\</Image>
+      </FileCreateTime>
+    </RuleGroup>
+  </EventFiltering>
+</Sysmon>

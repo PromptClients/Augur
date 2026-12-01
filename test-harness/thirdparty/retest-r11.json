@@ -1,0 +1,55 @@
+{
+ "note": "Round 11 retest: Aoba with its real command prefix ('.aoba'), MeteorPlus TriggerBot on human aim.",
+ "clients": [
+  {
+   "name": "ao_aimbot",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/Aoba-1.4.3-1.21.1.jar"
+   ],
+   "mode": "clickonly",
+   "chat": [
+    ".aoba aimbot toggle on"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Aoba Aimbot"
+  },
+  {
+   "name": "ao_reach",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/Aoba-1.4.3-1.21.1.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".aoba reach distance 3.6",
+    ".aoba reach toggle on"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Aoba Reach 3.6"
+  },
+  {
+   "name": "mp_trigger",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/meteor-plus-1.21.1_1.0.9.4.jar"
+   ],
+   "mode": "aimonly",
+   "chat": [
+    ".t Trigger-bot"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "MeteorPlus TriggerBot"
+  }
+ ]
+}

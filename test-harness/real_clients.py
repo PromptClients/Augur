@@ -247,6 +247,7 @@ class Client:
         (self.gamedir / "wurst" / "enabled-hacks.json").unlink(missing_ok=True)
         shutil.rmtree(self.gamedir / "meteor-client", ignore_errors=True)
         shutil.copy2(driver, mods / driver.name)
+        self.has_mods = bool(extra_mods)
         for m in extra_mods:
             shutil.copy2(m, mods / m.name)
         (self.gamedir / "options.txt").write_text(
@@ -254,6 +255,14 @@ class Client:
         self.tmpdir = jail.tmpdir if jail is not None else CLIENT_RUNTIME / f"tmp-{name}"
         self.tmpdir.mkdir(parents=True, exist_ok=True)
         (self.gamedir / "jail-net.jsonl").unlink(missing_ok=True)
+        (self.gamedir / "netsink.jsonl").unlink(missing_ok=True)
+        monitor_jvm: list[str] = []
+        if os.environ.get("AUGUR_NETSINK"):
+            # Windows Sandbox runs (client/sandbox): the netsink agent logs every host-name lookup and
+            # connection target in the game JVM with the calling stack and points them at the VM's
+            # fake internet. Relative paths: the game splits JVM arguments on spaces.
+            shutil.copy2(os.environ["AUGUR_NETSINK"], self.gamedir / "netsink.jar")
+            monitor_jvm = ["-javaagent:netsink.jar", "-Daugur.netsink.log=netsink.jsonl"]
         jail_jvm: list[str] = []
         launcher_jvm: list[str] = []
         game_port = port
@@ -270,7 +279,7 @@ class Client:
             launcher_jvm = ["-XX:-UsePerfData", f"-Duser.home={self.workdir}", f"-Djava.io.tmpdir={self.tmpdir}"]
             jail.grant()
         # JVM arguments are split on spaces: encode spaces in values (the driver decodes "~").
-        jvm = " ".join([f"-Xmx{memory}", "-Djava.awt.headless=true"] + list(extra_jvm) + jail_jvm +
+        jvm = " ".join([f"-Xmx{memory}", "-Djava.awt.headless=true"] + list(extra_jvm) + jail_jvm + monitor_jvm +
                        [f"-D{k}={str(v).replace(' ', '~')}" for k, v in props.items()])
         self.cmd = [str(java)] + launcher_jvm + [f"-Dhmc.offline.username={name}", f"-Dhmc.gamedir={self.gamedir.as_posix()}",
                     "-jar", str(hmc_jar), "--command",
@@ -305,6 +314,13 @@ class Client:
         net = self.gamedir / "jail-net.jsonl"
         if net.exists():
             shutil.copy2(net, OUT_DIR / f"{self.name}.jail-net.jsonl")
+        sink = self.gamedir / "netsink.jsonl"
+        if sink.exists():
+            shutil.copy2(sink, OUT_DIR / f"{self.name}.netsink.jsonl")
+        if self.has_mods and (self.gamedir / "config").is_dir():
+            # Third-party clients: the configuration they ended with (which options were on).
+            shutil.copytree(self.gamedir / "config", OUT_DIR / f"{self.name}.config", dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("*.jar", "*.dll", "*.so", "*.dylib", "*.exe"))
 
     def stop(self) -> None:
         if self.jail is not None:
@@ -489,7 +505,7 @@ def activation_time(name: str) -> float | None:
     return None
 
 
-def summarize(alerts_path: Path, clients: dict[str, dict]) -> dict:
+def summarize(alerts_path: Path, clients: dict[str, dict], joined: dict[str, bool] | None = None) -> dict:
     rows = rt.load_jsonl(alerts_path)
     out = {}
     for name, meta in clients.items():
@@ -508,6 +524,7 @@ def summarize(alerts_path: Path, clients: dict[str, dict]) -> dict:
             if r.get("player") == name and r.get("event") == "guard":
                 guards[r.get("guard", "?")] = guards.get(r.get("guard", "?"), 0) + 1
         out[name] = {"legit": meta["legit"], "scenario": meta["scenario"], "violations": counts,
+                     "joined": True if joined is None else joined.get(name, False),
                      "guards": guards,
                      "alerted": bool(alerts), "first_alert": alerts[0] if alerts else None,
                      "first_alert_check": f"{alerts[0].get('check')}/{alerts[0].get('type')}" if alerts else None,
@@ -688,6 +705,10 @@ def main() -> int:
                                    "pops": crystal_opp}))
             arena += 1
 
+    # Which mods every client loads (the sandbox report's vanilla baseline = clients with none).
+    (OUT_DIR / "clients.json").write_text(json.dumps(
+        {name: {"mods": [Path(jar).name for jar in mods], "legit": info["legit"], "scenario": info["scenario"]}
+         for name, _, mods, info in specs}, indent=1), encoding="utf-8")
     cc_modules = {}
     if args.third_party:
         for t in json.loads(Path(args.third_party).read_text(encoding="utf-8"))["clients"]:
@@ -710,6 +731,10 @@ def main() -> int:
         clients.append(c)
         meta[name] = m
         c.start()
+        if c.jail is None and c.proc is not None:
+            # Launcher process ids, for the sandbox report's process tree (client/sandbox).
+            pids = {x.name: x.proc.pid for x in clients if x.proc is not None and x.jail is None}
+            (OUT_DIR / "pids.json").write_text(json.dumps(pids), encoding="utf-8")
         time.sleep(4)  # stagger launches
 
     try:
@@ -823,13 +848,15 @@ def main() -> int:
         shutil.copytree(rec, OUT_DIR / "recordings", ignore=shutil.ignore_patterns("salt.txt"))
     alerts = rt.SERVER_DIR / "plugins" / "Augur" / "alerts.jsonl"
     shutil.copy2(alerts, OUT_DIR / "alerts.jsonl") if alerts.exists() else None
-    result = summarize(OUT_DIR / "alerts.jsonl", meta)
+    result = summarize(OUT_DIR / "alerts.jsonl", meta, {c.name: c.joined.is_set() for c in clients})
     (OUT_DIR / "summary.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
     legit_flagged = [n for n, r in result.items() if r["legit"] and r["alerted"]]
     for n, r in result.items():
         first = f" first={r['first_alert_check']}@{r['seconds_to_alert']}s" if r.get("first_alert_check") and not r["legit"] else ""
+        # A client that never joined proves nothing either way.
+        state = "ALERT" if r["alerted"] else "clean" if r["joined"] else "NOT JOINED"
         print(f"{n:16s} {'legit' if r['legit'] else 'CHEAT'} {r['scenario'][:40]:40s} "
-              f"{'ALERT' if r['alerted'] else 'clean'}{first} {r['violations']}")
+              f"{state}{first} {r['violations']}")
     print(f"legit clients with an alert: {len(legit_flagged)} of {sum(1 for r in result.values() if r['legit'])}")
     if args.jail:
         print("process jail (AppContainer): outbound attempts refused through the proxy, per client:")

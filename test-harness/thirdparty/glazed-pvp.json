@@ -1,0 +1,75 @@
+{
+ "note": "Round 11: glazed v14 (DonutSMP Meteor addon, closet PvP modules) on Meteor 0.5.8; source-audited, run only in Windows Sandbox.",
+ "clients": [
+  {
+   "name": "gz_htb",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/glazed-1.21.1-n-14.jar"
+   ],
+   "mode": "approach",
+   "chat": [
+    ".t human-triggerbot"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "glazed HumanTriggerBot (human aim, bot clicks)"
+  },
+  {
+   "name": "gz_aim",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/glazed-1.21.1-n-14.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".s aim-assist speed 2",
+    ".s aim-assist range 4",
+    ".t aim-assist"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "glazed AimAssist closet (speed 2)"
+  },
+  {
+   "name": "gz_jumpreset",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/glazed-1.21.1-n-14.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".t jump-reset-macro"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "glazed JumpResetMacro (jumps on every hit taken)"
+  },
+  {
+   "name": "gz_tapreset",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/glazed-1.21.1-n-14.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".t tap-reset-macro"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "glazed TapResetMacro (S-tap after hits)"
+  }
+ ]
+}

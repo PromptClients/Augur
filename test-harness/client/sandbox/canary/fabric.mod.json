@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "augur-canary",
+  "version": "1.0.0",
+  "name": "Augur sandbox canary",
+  "description": "Positive control for the Windows Sandbox monitor: acts like a token stealer inside Windows Sandbox only.",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.augur.canary.Canary"]
+  },
+  "depends": {
+    "fabricloader": ">=0.15"
+  }
+}

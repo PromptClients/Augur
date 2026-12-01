@@ -65,7 +65,7 @@ DEFAULT_PROFILES = ["legit", "legit_timed", "reach", "aimassist", "aimassist_str
                     "legit_lake", "waterspeed", "velocity_lake",
                     # beyond simulation (0.6.0): probes, movement correction, tolerance riding
                     "aimlock", "movefix", "tolerance_speed", "tolerance_glide",
-                    # Grim bypass reports, 2026 (0.7.0): KeepSprint slot-swap disabler,
+                    # public bypass reports, 2026 (0.7.0): KeepSprint slot-swap disabler,
                     # teleport-confirm cancel, cobweb breaking NoWeb
                     "keepsprint_swap", "legit_tp", "tpskip", "legit_webbreak", "noweb_break",
                     # crystal and totem automation (0.8.0)
@@ -74,7 +74,9 @@ DEFAULT_PROFILES = ["legit", "legit_timed", "reach", "aimassist", "aimassist_str
                     "legit_mace", "mace_spoof", "stunslam", "stunslam_post", "breachswap_silent",
                     "pearlcatch", "windcharge_macro", "elytraswap",
                     # cart PvP automation (0.10.0)
-                    "instacart"]
+                    "instacart",
+                    # round 11: NoSlow behind an ordinary-looking transaction delay (a public bypass report)
+                    "noslow_lag"]
 # Probe sessions: the randomized probes collect evidence over minutes, not seconds. Run them on
 # their own with a longer duration (--profiles legit,aimlock,aimassist_strong,legit_miner,xray
 # --duration 240); not part of the 60 s pass/fail gate.

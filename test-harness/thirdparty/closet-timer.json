@@ -1,0 +1,68 @@
+{
+ "note": "Round 11: slow timers against Timer/Drift on real clients (run with --scenario wander for the vanilla baseline; 300 s).",
+ "clients": [
+  {
+   "name": "mt_1003",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "wander",
+   "opponent": false,
+   "arena": "course",
+   "chat": [
+    ".s timer multiplier 1.003",
+    ".t timer"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [
+    "Timer/Drift"
+   ],
+   "scenario": "Meteor Timer 1.003 (closet; Timer/Drift)"
+  },
+  {
+   "name": "mt_1005",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "wander",
+   "opponent": false,
+   "arena": "course",
+   "chat": [
+    ".s timer multiplier 1.005",
+    ".t timer"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [
+    "Timer/Drift"
+   ],
+   "scenario": "Meteor Timer 1.005 (closet; Timer/Drift)"
+  },
+  {
+   "name": "mt_1010",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "wander",
+   "opponent": false,
+   "arena": "course",
+   "chat": [
+    ".s timer multiplier 1.01",
+    ".t timer"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [
+    "Timer/Drift"
+   ],
+   "scenario": "Meteor Timer 1.01 (closet; Timer/Drift)"
+  }
+ ]
+}

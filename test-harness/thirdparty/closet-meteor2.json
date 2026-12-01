@@ -1,0 +1,79 @@
+{
+ "note": "Round 11: Meteor 0.5.8 closet and medium settings (timer, criticals, a closet bundle, a medium aura).",
+ "clients": [
+  {
+   "name": "mc_timer1005",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".s timer multiplier 1.005",
+    ".t timer"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Meteor Timer closet (1.005, Grim #2846)"
+  },
+  {
+   "name": "mc_critjump",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".s criticals mode Jump",
+    ".t criticals"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Meteor Criticals closet (Jump mode)"
+  },
+  {
+   "name": "mc_bundle",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".s velocity knockback-horizontal 0.9",
+    ".s velocity knockback-vertical 1.0",
+    ".t velocity",
+    ".s reach extra-entity-reach 0.15",
+    ".t reach",
+    ".s hitboxes expand 0.03",
+    ".t hitboxes"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Meteor closet bundle (velocity 90%, reach +0.15, hitboxes +0.03)"
+  },
+  {
+   "name": "mm_ka35",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".s kill-aura range 3.5",
+    ".s kill-aura rotate OnHit",
+    ".t kill-aura"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Meteor KillAura medium (range 3.5, rotates on hit)"
+  }
+ ]
+}

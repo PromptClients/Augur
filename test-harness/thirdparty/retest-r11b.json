@@ -1,0 +1,89 @@
+{
+ "note": "Round 11 retest 2: the driver now sends chat like Enter does (addToHistory=true; Aoba hooks after the history call), and MeteorPlus TriggerBot's only-crits is switched off (it waits for a jump otherwise). Plus Asteroide loaded with nothing on, for the monitor (its RTC server can disconnect players). Plus the non-rendering performance mods (the rendering ones cannot start under HeadlessMC's stub).",
+ "clients": [
+  {
+   "name": "ao_aimbot",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/Aoba-1.4.3-1.21.1.jar"
+   ],
+   "mode": "clickonly",
+   "chat": [
+    ".aoba aimbot toggle on"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Aoba Aimbot"
+  },
+  {
+   "name": "ao_reach",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/Aoba-1.4.3-1.21.1.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".aoba reach distance 3.6",
+    ".aoba reach toggle on"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Aoba Reach 3.6"
+  },
+  {
+   "name": "mp_trigger",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/meteor-plus-1.21.1_1.0.9.4.jar"
+   ],
+   "mode": "aimonly",
+   "chat": [
+    ".s Trigger-bot only-crits false",
+    ".t Trigger-bot"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "MeteorPlus TriggerBot (only-crits off) on human aim"
+  },
+  {
+   "name": "as_idle",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/asteroide-0.2.0-1.21.1.jar"
+   ],
+   "mode": "wander",
+   "legit": true,
+   "chat": [],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Asteroide loaded, nothing switched on (behaviour: its RTC WebSocket)",
+   "opponent": false,
+   "arena": "course"
+  },
+  {
+   "name": "lg_net",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/legit/lithium-fabric-0.15.4+mc1.21.1.jar",
+    "client/thirdparty/legit/krypton-0.2.8.jar",
+    "client/thirdparty/legit/ferritecore-7.0.3-fabric.jar",
+    "client/thirdparty/legit/modernfix-fabric-5.25.1+mc1.21.1.jar"
+   ],
+   "mode": "fight",
+   "legit": true,
+   "chat": [],
+   "expected": [],
+   "scenario": "non-rendering performance mods: Lithium, Krypton (network), FerriteCore, ModernFix; PvP"
+  }
+ ]
+}

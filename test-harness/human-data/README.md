@@ -81,6 +81,18 @@ cd ../../anticheat
 `--select hack` picks uploads titled or tagged as cheating evidence; in those the recording player
 is usually the reporter, so they are not cheat data.
 
+Round 11 fetched the whole PvP pool (1,529 replays, `--limit 1600`; 965 usable players after
+`--min-attacks 10`). `convert_parallel.py` converts in parallel and skips replays that already
+have a journal. `jumpreset_replays.py` measures real jump resets from ReplayMod 1.0.x's own motion
+records of the player (after a knockback the next motion is exactly 0.3332 when the player jumped
+on that tick); it writes nothing that identifies a player.
+
+```bash
+python -I fetch_replaycenter.py --select pvp --limit 1600 --workers 4
+python -I convert_parallel.py replaycenter/pvp replay-journals/pvp --min-attacks 10 --workers 3
+python -I jumpreset_replays.py replaycenter/pvp --workers 3
+```
+
 ## markov-ai gaming dataset: hotbar-key and click timing in PvP (0.9.0)
 
 Raw OS input events (keys, mouse buttons, scroll) from Lunar Client 1.21.11 PvP practice sessions,

@@ -330,7 +330,7 @@ class CombatBot {
   /**
    * Breaks the cobweb it touches with a correctly timed dig: START, a swing every tick, STOP once
    * a sword's progress (15 / hardness 4 / 30 per tick) reaches 1. The legit variant stays slowed
-   * by the web until the STOP; the NoWeb "break" cheat (Grim issue #3039) ignores the web from
+   * by the web until the STOP; the NoWeb "break" cheat (a public bypass report) ignores the web from
    * the START on, as if the web were already gone.
    */
   _webBreak (state) {
@@ -427,7 +427,7 @@ class CombatBot {
         this.teleportPending = true
         this.stats.teleports++
         if (this.cheat.tpSkip && this.active) {
-          // Teleport-confirm cancel (Grim issue #2991): keep moving without confirming, so the
+          // Teleport-confirm cancel (a public bypass report): keep moving without confirming, so the
           // server ignores the movement and others see the player frozen; confirm 3 s later.
           this.stats.cheatTicks++
           setTimeout(() => write(name, params), 3000)
@@ -664,7 +664,7 @@ class CombatBot {
     if (this.tasks && this.profile.task === 'shield') {
       shield = this.tasks.shieldTick(state, engaged)
       // NoSlow modes keep blocking server-side without the 0.2x slowdown.
-      this.usingItem = this.tasks.blocking && !this.cheat.noSlowReuse && !this.cheat.noSlowSwitch
+      this.usingItem = this.tasks.blocking && !this.cheat.noSlowReuse && !this.cheat.noSlowSwitch && !this.cheat.noSlowLag
       if (!shield.allowClicks) clicks = 0
       if (shield.releaseAround && clicks > 0) {
         // AutoBlock: lower the shield, hit, raise it again, all in this tick.
@@ -1092,7 +1092,7 @@ class CombatBot {
       this.wtapTicks = this.rng.int(2, 4)
     }
     if (this.cheat.slotSwap) {
-      // KeepSprint disabler (LiquidBounce GrimKeepSprint): switch away and back right before the
+      // KeepSprint disabler (LiquidBounce): switch away and back right before the
       // hit, so an anticheat that resets the attack cooldown per slot packet thinks the hit was
       // not charged. Vanilla compares the held item once per tick, so nothing changed.
       const slot = this.bot.quickBarSlot || 0

@@ -1,0 +1,42 @@
+{
+ "note": "Round 11 retest: Aoba Fly and Timer with its real command prefix (run with --scenario wander).",
+ "clients": [
+  {
+   "name": "ao_fly",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/Aoba-1.4.3-1.21.1.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".aoba fly toggle on"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Aoba Fly",
+   "opponent": false,
+   "arena": "course"
+  },
+  {
+   "name": "ao_timer",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/Aoba-1.4.3-1.21.1.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".aoba timer multiplier 1.1",
+    ".aoba timer toggle on"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Aoba Timer 1.1",
+   "opponent": false,
+   "arena": "course"
+  }
+ ]
+}

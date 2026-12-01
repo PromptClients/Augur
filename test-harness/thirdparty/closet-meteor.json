@@ -1,0 +1,76 @@
+{
+ "note": "Round 11: Meteor 0.5.8 closet settings, one module per client, each against a legit vanilla opponent. Closet = values a careful cheater picks to stay under the radar.",
+ "clients": [
+  {
+   "name": "mc_ka3",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "clickonly",
+   "chat": [
+    ".s kill-aura range 3.0",
+    ".s kill-aura walls-range 0",
+    ".s kill-aura only-on-click true",
+    ".t kill-aura"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Meteor KillAura closet (range 3.0, only while clicking, no walls)"
+  },
+  {
+   "name": "mc_vel85",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".s velocity knockback-horizontal 0.85",
+    ".s velocity knockback-vertical 1.0",
+    ".t velocity"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Meteor Velocity closet (85% horizontal, full vertical)"
+  },
+  {
+   "name": "mc_hitbox005",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".s hitboxes expand 0.05",
+    ".t hitboxes"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Meteor Hitboxes closet (+0.05, Grim #2802)"
+  },
+  {
+   "name": "mc_reach02",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".s reach extra-entity-reach 0.2",
+    ".t reach"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Meteor Reach closet (+0.2 = 3.2 blocks)"
+  }
+ ]
+}

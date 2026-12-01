@@ -1,0 +1,91 @@
+{
+ "note": "Round 11: which inventory mod tripped the inventory and totem checks in legit-mods.json (crystal PvP with totem pops). Every client legit; any alert is attributed to its mod set. Plus the performance set again without Sodium (Sodium refuses HeadlessMC's LWJGL stub; its first run never joined).",
+ "clients": [
+  {
+   "name": "lg_ipn",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/legit/InventoryProfilesNext-fabric-1.21.1-2.2.6.jar",
+    "client/thirdparty/legit/libIPN-fabric-1.21.1-6.6.3.jar",
+    "client/thirdparty/legit/fabric-language-kotlin-1.14.2+kotlin.2.4.21.jar"
+   ],
+   "mode": "crystal",
+   "legit": true,
+   "chat": [],
+   "expected": [],
+   "scenario": "Inventory Profiles Next alone (default config: Auto Refill on)",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true,
+   "driver": {
+    "spacing": "3.2"
+   }
+  },
+  {
+   "name": "lg_mtis",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/legit/MouseTweaks-fabric-mc1.21-2.26.jar",
+    "client/thirdparty/legit/itemscroller-fabric-1.21-0.24.60.jar",
+    "client/thirdparty/legit/malilib-fabric-1.21-0.21.10.jar",
+    "client/thirdparty/legit/appleskin-fabric-mc1.21-3.0.6.jar"
+   ],
+   "mode": "crystal",
+   "legit": true,
+   "chat": [],
+   "expected": [],
+   "scenario": "Mouse Tweaks + Item Scroller + AppleSkin (no IPN)",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true,
+   "driver": {
+    "spacing": "3.2"
+   }
+  },
+  {
+   "name": "lg_perf2",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/legit/lithium-fabric-0.15.4+mc1.21.1.jar",
+    "client/thirdparty/legit/ferritecore-7.0.3-fabric.jar",
+    "client/thirdparty/legit/krypton-0.2.8.jar",
+    "client/thirdparty/legit/ImmediatelyFast-Fabric-1.6.15+1.21.1.jar",
+    "client/thirdparty/legit/entityculling-fabric-1.12.2-mc1.21.1.jar",
+    "client/thirdparty/legit/modernfix-fabric-5.25.1+mc1.21.1.jar",
+    "client/thirdparty/legit/dynamic-fps-3.11.4+minecraft-1.21.0-fabric.jar"
+   ],
+   "mode": "fight",
+   "legit": true,
+   "chat": [],
+   "expected": [],
+   "scenario": "performance mods without Sodium (Lithium, FerriteCore, Krypton, ImmediatelyFast, EntityCulling, ModernFix, Dynamic FPS), PvP"
+  },
+  {
+   "name": "lg_all2",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/legit/lithium-fabric-0.15.4+mc1.21.1.jar",
+    "client/thirdparty/legit/ferritecore-7.0.3-fabric.jar",
+    "client/thirdparty/legit/krypton-0.2.8.jar",
+    "client/thirdparty/legit/ImmediatelyFast-Fabric-1.6.15+1.21.1.jar",
+    "client/thirdparty/legit/entityculling-fabric-1.12.2-mc1.21.1.jar",
+    "client/thirdparty/legit/modernfix-fabric-5.25.1+mc1.21.1.jar",
+    "client/thirdparty/legit/dynamic-fps-3.11.4+minecraft-1.21.0-fabric.jar",
+    "client/thirdparty/legit/MouseTweaks-fabric-mc1.21-2.26.jar",
+    "client/thirdparty/legit/itemscroller-fabric-1.21-0.24.60.jar",
+    "client/thirdparty/legit/malilib-fabric-1.21-0.21.10.jar",
+    "client/thirdparty/legit/appleskin-fabric-mc1.21-3.0.6.jar",
+    "client/thirdparty/legit/xaerominimap-fabric-1.21.1-26.6.0.jar",
+    "client/thirdparty/legit/freelook-1.2.2.jar",
+    "client/thirdparty/legit/tweakeroo-fabric-1.21-0.21.61.jar"
+   ],
+   "mode": "wander",
+   "legit": true,
+   "chat": [],
+   "expected": [],
+   "scenario": "all legit mods but Sodium and IPN, course",
+   "opponent": false,
+   "arena": "course"
+  }
+ ]
+}

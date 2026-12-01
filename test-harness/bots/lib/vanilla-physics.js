@@ -15,8 +15,9 @@
  * swim-up / jump rules of LivingEntity.aiStep, the water and lava branches of LivingEntity.travel
  * (0.8 / 0.9 drag, getFluidFallingAdjustedMovement, the 0.3 jump out next to a wall) and the
  * extra water check LivingEntity.fall runs inside Entity.move. Swimming (sprinting under water)
- * is not modelled: harness pools are one block deep, so a bot's eyes never go under. Everything
- * else is unchanged.
+ * is not modelled: harness pools are one block deep, so a bot's eyes never go under. Elytra
+ * gliding is not ended by touch-down on the client (round 11), as in vanilla: only the server's
+ * entity data ends it. Everything else is unchanged.
  */
 const Vec3 = require('vec3').Vec3
 const AABB = require('prismarine-physics/lib/aabb')
@@ -573,10 +574,11 @@ function Physics (mcData, world) {
       vel.y *= 0.98
       vel.z *= 0.99
       moveEntity(entity, world, vel.x, vel.y, vel.z)
-
-      if (entity.onGround) {
-        entity.elytraFlying = false
-      }
+      // Vanilla 1.21.1 does not stop gliding on touch-down on the client: LivingEntity.travel and
+      // updateFallFlying write the fall-flying flag on the server only, and the client glides on,
+      // also on the ground, until the server's entity data clears it (mineflayer's entities
+      // plugin applies that). prismarine cleared it here, which diverged when the server never
+      // saw the landing (movement it ignores while a teleport awaits confirmation).
     } else {
       // Normal movement
       let acceleration = 0.0
@@ -985,7 +987,9 @@ function Physics (mcData, world) {
       forward *= physics.sneakSpeed
     }
 
-    entity.elytraFlying = entity.elytraFlying && entity.elytraEquipped && !entity.onGround && !entity.levitation
+    // Not cleared on the ground (see the glide branch of moveEntityWithHeading). The equipment and
+    // levitation shortcuts stay prismarine's: no legit harness profile unequips an elytra mid-glide.
+    entity.elytraFlying = entity.elytraFlying && entity.elytraEquipped && !entity.levitation
 
     if (entity.fireworkRocketDuration > 0) {
       if (!entity.elytraFlying) {

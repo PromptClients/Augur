@@ -1,0 +1,85 @@
+{
+ "note": "Round 11: glazed v14 crystal, totem and mace macros on Meteor 0.5.8; run only in Windows Sandbox.",
+ "clients": [
+  {
+   "name": "gz_hover",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/glazed-1.21.1-n-14.jar"
+   ],
+   "mode": "crystal",
+   "chat": [
+    ".t hover-totem"
+   ],
+   "driver": {
+    "chatDelayTicks": 400,
+    "spacing": "3.2"
+   },
+   "expected": [],
+   "scenario": "glazed HoverTotem (crystal PvP, pops every 15 s)",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true
+  },
+  {
+   "name": "gz_lcrystal",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/glazed-1.21.1-n-14.jar"
+   ],
+   "mode": "crystal",
+   "chat": [
+    ".t LegitCrystalMacro"
+   ],
+   "driver": {
+    "chatDelayTicks": 400,
+    "spacing": "3.2"
+   },
+   "expected": [],
+   "scenario": "glazed LegitCrystalMacro",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true
+  },
+  {
+   "name": "gz_breach",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/glazed-1.21.1-n-14.jar"
+   ],
+   "mode": "mace",
+   "chat": [
+    ".t breachswap"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "glazed BreachSwap (mace swap on hits)",
+   "arena": "mace",
+   "loadout": "mace"
+  },
+  {
+   "name": "gz_stunmace",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/glazed-1.21.1-n-14.jar"
+   ],
+   "mode": "mace",
+   "chat": [
+    ".t stunmace"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "glazed StunMace (axe then mace)",
+   "arena": "mace",
+   "loadout": "mace"
+  }
+ ]
+}

@@ -289,10 +289,12 @@ public final class Driver {
         }
         if (chatSent < chat.size() && ticksInWorld >= chatDelay + 10L * chatSent) {
             String msg = chat.get(chatSent++);
-            // Through a real chat screen, as typing would: client mods read commands there.
+            // Through a real chat screen, as typing would: client mods read commands there. Enter in a
+            // chat screen sends with addToHistory=true, and some mods (Aoba) hook just after the
+            // history call, so the driver does the same.
             ChatScreen screen = new ChatScreen("");
             mc.setScreen(screen);
-            screen.sendMessage(msg, false);
+            screen.sendMessage(msg, true);
             if (mc.currentScreen == screen) {
                 mc.setScreen(null);
             }

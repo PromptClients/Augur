@@ -1,0 +1,100 @@
+{
+ "note": "Round 11: Meteor Rejects movement modules (no opponent; run with --scenario wander for a vanilla baseline); Windows Sandbox only.",
+ "clients": [
+  {
+   "name": "rj_jetpack",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/meteor-rejects-addon-0.3.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".t jetpack"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Rejects Jetpack",
+   "opponent": false,
+   "arena": "course"
+  },
+  {
+   "name": "rj_glide",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/meteor-rejects-addon-0.3.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".t glide"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Rejects Glide",
+   "opponent": false,
+   "arena": "course"
+  },
+  {
+   "name": "rj_fullflight",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/meteor-rejects-addon-0.3.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".t fullflight"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Rejects FullFlight",
+   "opponent": false,
+   "arena": "course"
+  },
+  {
+   "name": "rj_packetfly",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/meteor-rejects-addon-0.3.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".t packet-fly"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Rejects PacketFly",
+   "opponent": false,
+   "arena": "course"
+  },
+  {
+   "name": "rj_nojump",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/meteor-rejects-addon-0.3.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".t no-jump-delay"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Rejects NoJumpDelay",
+   "opponent": false,
+   "arena": "course"
+  }
+ ]
+}

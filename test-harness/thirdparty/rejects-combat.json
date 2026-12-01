@@ -1,0 +1,77 @@
+{
+ "note": "Round 11: Meteor Rejects (latest-1.21 CI build, audited; cubiomes natives present but only loaded by ore-sim) combat modules on Meteor 0.5.8; Windows Sandbox only.",
+ "clients": [
+  {
+   "name": "rj_aim",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/meteor-rejects-addon-0.3.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".s aim-assist speed 3",
+    ".s aim-assist range 4",
+    ".t aim-assist"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Rejects AimAssist (speed 3)"
+  },
+  {
+   "name": "rj_kbplus",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/meteor-rejects-addon-0.3.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".t knockback-plus"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Rejects KnockbackPlus"
+  },
+  {
+   "name": "rj_boost",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/meteor-rejects-addon-0.3.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".s boost auto-boost true",
+    ".s boost strength 2.0",
+    ".t boost"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Rejects Boost (dash every second)"
+  },
+  {
+   "name": "rj_shield",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/meteor-rejects-addon-0.3.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".t shield-bypass"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Rejects ShieldBypass (moves behind the target)"
+  }
+ ]
+}

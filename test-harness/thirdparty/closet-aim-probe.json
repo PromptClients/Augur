@@ -1,0 +1,47 @@
+{
+ "note": "Round 11: closet aim assist with Probe/Aim (and the other probes) run on every player (AUGUR_PROBE_ALWAYS=1): does the probe catch what the statistics miss, and do legit opponents stay clean? Run with --env AUGUR_PROBE_ALWAYS=1.",
+ "clients": [
+  {
+   "name": "w_aimlowp",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".setslider aimassist rotation_speed 120",
+    ".setslider aimassist fov 60",
+    ".setslider aimassist range 4",
+    ".t aimassist"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [
+    "Probe/Aim"
+   ],
+   "scenario": "Wurst AimAssist closet (120 deg/s, 60 deg FOV), probes on everyone"
+  },
+  {
+   "name": "w_aimlowp2",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".setslider aimassist rotation_speed 200",
+    ".setslider aimassist fov 90",
+    ".setslider aimassist range 4",
+    ".t aimassist"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [
+    "Probe/Aim"
+   ],
+   "scenario": "Wurst AimAssist closet (200 deg/s, 90 deg FOV), probes on everyone"
+  }
+ ]
+}

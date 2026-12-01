@@ -1,0 +1,13 @@
+{
+ "note": "Windows Sandbox monitor check (client/sandbox/run_in_sandbox.py --selftest): our own canary mod (client/sandbox/canary) acts like a token stealer inside the VM only (reads the planted fake Discord/launcher/browser credentials, POSTs them to discord.com, HTTPS to api.ipify.org, a raw socket to an IP literal, cmd.exe whoami, an HKCU Run value via reg.exe, an executable dropped in AppData and started, a file in the Startup folder). The report must flag every one of these on the canary client and nothing on the vanilla clients.",
+ "clients": [
+  {
+   "name": "canary",
+   "mods": ["client/cache/tools/augur-canary.jar"],
+   "mode": "fight",
+   "legit": true,
+   "scenario": "sandbox monitor canary (stealer-like actions, no cheats)",
+   "expected": []
+  }
+ ]
+}

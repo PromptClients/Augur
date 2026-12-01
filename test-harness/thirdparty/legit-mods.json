@@ -1,0 +1,107 @@
+{
+ "note": "Round 11: real players' legit mod sets (Modrinth releases for 1.21.1, SHA-512 checked, statically audited): performance (Sodium, Lithium, FerriteCore, Krypton, ImmediatelyFast, EntityCulling, ModernFix, Dynamic FPS), inventory (Mouse Tweaks, Inventory Profiles Next, Item Scroller, AppleSkin), tweaks (Tweakeroo, Xaero's Minimap, Freelook). Every client is legit: any alert is a false positive. Windows Sandbox only.",
+ "clients": [
+  {
+   "name": "lg_perf",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/legit/sodium-fabric-0.8.13+mc1.21.1.jar",
+    "client/thirdparty/legit/lithium-fabric-0.15.4+mc1.21.1.jar",
+    "client/thirdparty/legit/ferritecore-7.0.3-fabric.jar",
+    "client/thirdparty/legit/krypton-0.2.8.jar",
+    "client/thirdparty/legit/ImmediatelyFast-Fabric-1.6.15+1.21.1.jar",
+    "client/thirdparty/legit/entityculling-fabric-1.12.2-mc1.21.1.jar",
+    "client/thirdparty/legit/modernfix-fabric-5.25.1+mc1.21.1.jar",
+    "client/thirdparty/legit/dynamic-fps-3.11.4+minecraft-1.21.0-fabric.jar"
+   ],
+   "mode": "fight",
+   "legit": true,
+   "chat": [],
+   "expected": [],
+   "scenario": "performance mods, PvP"
+  },
+  {
+   "name": "lg_lithium",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/legit/lithium-fabric-0.15.4+mc1.21.1.jar"
+   ],
+   "mode": "wander",
+   "legit": true,
+   "chat": [],
+   "expected": [],
+   "scenario": "Lithium only, course (collision code)",
+   "opponent": false,
+   "arena": "course"
+  },
+  {
+   "name": "lg_inv",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/legit/MouseTweaks-fabric-mc1.21-2.26.jar",
+    "client/thirdparty/legit/InventoryProfilesNext-fabric-1.21.1-2.2.6.jar",
+    "client/thirdparty/legit/libIPN-fabric-1.21.1-6.6.3.jar",
+    "client/thirdparty/legit/fabric-language-kotlin-1.14.2+kotlin.2.4.21.jar",
+    "client/thirdparty/legit/itemscroller-fabric-1.21-0.24.60.jar",
+    "client/thirdparty/legit/malilib-fabric-1.21-0.21.10.jar",
+    "client/thirdparty/legit/appleskin-fabric-mc1.21-3.0.6.jar"
+   ],
+   "mode": "crystal",
+   "legit": true,
+   "chat": [],
+   "expected": [],
+   "scenario": "inventory mods, crystal PvP with totem refills",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true,
+   "driver": {
+    "spacing": "3.2"
+   }
+  },
+  {
+   "name": "lg_tweak",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/legit/tweakeroo-fabric-1.21-0.21.61.jar",
+    "client/thirdparty/legit/malilib-fabric-1.21-0.21.10.jar",
+    "client/thirdparty/legit/xaerominimap-fabric-1.21.1-26.6.0.jar",
+    "client/thirdparty/legit/freelook-1.2.2.jar"
+   ],
+   "mode": "fight",
+   "legit": true,
+   "chat": [],
+   "expected": [],
+   "scenario": "Tweakeroo + minimap + freelook, PvP"
+  },
+  {
+   "name": "lg_all",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/legit/sodium-fabric-0.8.13+mc1.21.1.jar",
+    "client/thirdparty/legit/lithium-fabric-0.15.4+mc1.21.1.jar",
+    "client/thirdparty/legit/ferritecore-7.0.3-fabric.jar",
+    "client/thirdparty/legit/krypton-0.2.8.jar",
+    "client/thirdparty/legit/ImmediatelyFast-Fabric-1.6.15+1.21.1.jar",
+    "client/thirdparty/legit/entityculling-fabric-1.12.2-mc1.21.1.jar",
+    "client/thirdparty/legit/modernfix-fabric-5.25.1+mc1.21.1.jar",
+    "client/thirdparty/legit/dynamic-fps-3.11.4+minecraft-1.21.0-fabric.jar",
+    "client/thirdparty/legit/MouseTweaks-fabric-mc1.21-2.26.jar",
+    "client/thirdparty/legit/InventoryProfilesNext-fabric-1.21.1-2.2.6.jar",
+    "client/thirdparty/legit/libIPN-fabric-1.21.1-6.6.3.jar",
+    "client/thirdparty/legit/fabric-language-kotlin-1.14.2+kotlin.2.4.21.jar",
+    "client/thirdparty/legit/itemscroller-fabric-1.21-0.24.60.jar",
+    "client/thirdparty/legit/malilib-fabric-1.21-0.21.10.jar",
+    "client/thirdparty/legit/appleskin-fabric-mc1.21-3.0.6.jar",
+    "client/thirdparty/legit/xaerominimap-fabric-1.21.1-26.6.0.jar",
+    "client/thirdparty/legit/freelook-1.2.2.jar"
+   ],
+   "mode": "wander",
+   "legit": true,
+   "chat": [],
+   "expected": [],
+   "scenario": "all of them, course",
+   "opponent": false,
+   "arena": "course"
+  }
+ ]
+}

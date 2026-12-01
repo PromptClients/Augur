@@ -1,0 +1,122 @@
+{
+ "note": "Round 11: Aoba, Trouser-Streak and MeteorPlus movement/world modules (no opponent; run with --scenario wander). Aoba's command prefix is '.aoba' (fixed after the first run, where its commands went to the server as chat).",
+ "clients": [
+  {
+   "name": "ao_fly",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/Aoba-1.4.3-1.21.1.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".aoba fly toggle on"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Aoba Fly",
+   "opponent": false,
+   "arena": "course"
+  },
+  {
+   "name": "ao_timer",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/Aoba-1.4.3-1.21.1.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".aoba timer multiplier 1.1",
+    ".aoba timer toggle on"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Aoba Timer 1.1",
+   "opponent": false,
+   "arena": "course"
+  },
+  {
+   "name": "ts_tpfly",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/3trouser-streak-1.4.9-1.21.1.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".t TPFly"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Trouser-Streak TPFly",
+   "opponent": false,
+   "arena": "course"
+  },
+  {
+   "name": "ts_antikick",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/3trouser-streak-1.4.9-1.21.1.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".t flight",
+    ".t FlightAntikick"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Trouser-Streak FlightAntikick with Meteor Flight",
+   "opponent": false,
+   "arena": "course"
+  },
+  {
+   "name": "mp_xray",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/meteor-plus-1.21.1_1.0.9.4.jar"
+   ],
+   "mode": "idle",
+   "chat": [
+    ".t xray-bruteForce"
+   ],
+   "driver": {
+    "chatDelayTicks": 2400
+   },
+   "expected": [],
+   "scenario": "MeteorPlus XrayBruteforce (mine arena)",
+   "opponent": false,
+   "arena": "mine",
+   "extra": [
+    "item replace entity {n} hotbar.1 with minecraft:diamond_pickaxe"
+   ]
+  },
+  {
+   "name": "mp_freeze",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/meteor-plus-1.21.1_1.0.9.4.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".t Freeze"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "MeteorPlus Freeze (blink: position frozen for the server)",
+   "opponent": false,
+   "arena": "course"
+  }
+ ]
+}
