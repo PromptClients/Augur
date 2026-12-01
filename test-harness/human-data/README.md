@@ -105,6 +105,23 @@ python -I fetch_markov.py                       # -> markov/<id>.events.json (~4
 python -I markov_timing.py markov --json markov/timing.json
 ```
 
+## GamingDatasets: survival movement with world state (0.11.0)
+
+[minecraft-10hr-mcap-actions](https://huggingface.co/datasets/GamingDatasets/minecraft-10hr-mcap-actions)
+(gated: accept the conditions on the page, then `hf auth login`; open evaluation licence, internal
+use only, never redistribute):
+
+    cd human-data/gamingdatasets
+    uvx --from huggingface_hub hf download GamingDatasets/minecraft-10hr-mcap-actions --repo-type dataset         --include "*.jsonl" --include "*.json" --include "*.md" --include "sessions/*/seg-*.mcap" --local-dir .
+    cd ../.. && uv run human-data/gamecrate_convert.py human-data/gamingdatasets --jobs 6
+    uv run human-data/gamecrate_to_ticks.py human-data/gamingdatasets human-data/gamingdatasets/ticks
+
+The video (44 GB) is not needed. Copy the server's block table (start the harness server once with
+`plugins/Augur/dump-block-table` present) to `human-data/gamingdatasets/block-table-1.21.1.tsv`, then
+
+    ./gradlew test --tests dev.augur.tools.GamecrateReplayTest -Daugur.gamecrate=<.../gamingdatasets>
+    ./gradlew test --tests dev.augur.tools.HumanReplayTest -Daugur.humanReplay=<.../gamingdatasets/ticks>
+
 ## Your own players
 
 Augur's opt-in recorder collects full-precision PvP with target positions on your server, from

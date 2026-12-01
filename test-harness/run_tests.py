@@ -76,11 +76,13 @@ DEFAULT_PROFILES = ["legit", "legit_timed", "reach", "aimassist", "aimassist_str
                     # cart PvP automation (0.10.0)
                     "instacart",
                     # round 11: NoSlow behind an ordinary-looking transaction delay (a public bypass report)
-                    "noslow_lag"]
+                    "noslow_lag",
+                    # 0.11.0: plants with a render offset (exempt before 0.11.0)
+                    "legit_meadow", "speed_meadow", "fly_meadow"]
 # Probe sessions: the randomized probes collect evidence over minutes, not seconds. Run them on
 # their own with a longer duration (--profiles legit,aimlock,aimassist_strong,legit_miner,xray
 # --duration 240); not part of the 60 s pass/fail gate.
-PROBE_PROFILES = ["legit_miner", "xray", "autototem_still", "legit_totemswap", "killaura_nearest"]
+PROBE_PROFILES = ["legit_miner", "xray", "autototem_still", "legit_totemswap", "killaura_nearest", "fakelag", "legit_kite"]
 # Run on request only (not part of the pass/fail gate): techniques Augur does not separate reliably.
 RESEARCH_PROFILES = ["clicker_lognormal", "jumpreset"]
 IS_WINDOWS = os.name == "nt"

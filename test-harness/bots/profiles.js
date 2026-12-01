@@ -55,6 +55,9 @@
  *   legit_loot / stealer          chest looting at human pace vs. emptying it on arrival.
  *   legit_wtap / sprintreset      real forward-key W-taps vs. packet STOP+START sprint resets.
  *   pingspoof                     answers keepalives but holds transaction answers back 1.5 s.
+ *   fakelag / legit_kite (0.11.0) holds everything it sends for 300-600 ms while a player is 2-5 blocks
+ *                                 away (Probe/Lag), keeping 4-7 blocks from its opponent; and the same
+ *                                 spacing without the cheat.
  *
  * Beyond simulation (0.6.0):
  *   aimlock          the camera follows the target as rendered, 90% of the error per tick, through
@@ -324,6 +327,15 @@ const PROFILES = {
     code: 'noweb', legit: false, arena: 'web', jumpChance: 0.04, cheat: { noWeb: true },
     expected: ['NoWeb/Stuck', 'Simulation/Offset']
   }),
+  // ---- plants with a render offset (0.11.0): grass, ferns and flowers everywhere ----
+  legit_meadow: Object.assign({}, legitBase, { code: 'lmeadow', arena: 'meadow', jumpChance: 0.05, expected: [] }),
+  speed_meadow: Object.assign({}, legitBase, {
+    code: 'smeadow', legit: false, arena: 'meadow', cheat: { speed: 1.08 }, expected: ['Simulation/Offset']
+  }),
+  fly_meadow: Object.assign({}, legitBase, {
+    code: 'fmeadow', legit: false, arena: 'meadow', cheat: { fly: true }, jumpChance: 0.06,
+    expected: ['Simulation/Offset', 'Fly/AirJump']
+  }),
   legit_water: Object.assign({}, legitBase, { code: 'lwater', arena: 'water', jumpChance: 0.08, expected: [] }),
   jesus: Object.assign({}, legitBase, {
     // On the lake (0.5.0): a Jesus user walks on water all the time; in the small pools the bot
@@ -373,6 +385,14 @@ const PROFILES = {
   }),
 
   // ---- transaction withholding ----
+  // 0.11.0: fake lag that holds everything while a player is 2-5 blocks away (a public client's
+  // Dynamic mode); it keeps its distance (4-7 blocks), so the real opponent is often out of range.
+  fakelag: Object.assign({}, legitBase, {
+    code: 'flag', legit: false, spacing: [6.0, 10.0],
+    cheat: { fakeLag: { min: 2.0, max: 5.0, delayMin: 300, delayMax: 600, recoil: 250 } },
+    expected: ['Probe/Lag']
+  }),
+  legit_kite: Object.assign({}, legitBase, { code: 'lkite', spacing: [6.0, 10.0], expected: [] }),
   pingspoof: Object.assign({}, legitBase, {
     code: 'pspoof', legit: false, cheat: { pingSpoof: 1500 }, expected: ['Disabler/Transaction']
   }),

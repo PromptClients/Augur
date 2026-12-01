@@ -1,0 +1,55 @@
+{
+ "note": "Round 12 recheck: Meteor FastClimb after Simulation keeps full weight for climbing violations (0.11.0). Windows Sandbox only.",
+ "clients": [
+  {
+   "name": "me_fastclimb",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "wander",
+   "arena": "env",
+   "opponent": false,
+   "chat": [
+    ".t fast-climb"
+   ],
+   "extra": [
+    "item replace entity {n} armor.feet with minecraft:leather_boots"
+   ],
+   "expected": [
+    "Simulation/Offset"
+   ],
+   "scenario": "Meteor FastClimb (scaffolding, powder snow with boots)"
+  },
+  {
+   "name": "me_vanilla_env",
+   "mods": [],
+   "mode": "wander",
+   "arena": "env",
+   "opponent": false,
+   "legit": true,
+   "chat": [],
+   "scenario": "vanilla client in the same arena (baseline)"
+  },
+  {
+   "name": "me_fastclimb2",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "wander",
+   "arena": "env",
+   "opponent": false,
+   "chat": [
+    ".t fast-climb"
+   ],
+   "extra": [
+    "item replace entity {n} armor.feet with minecraft:leather_boots"
+   ],
+   "expected": [
+    "Simulation/Offset"
+   ],
+   "scenario": "Meteor FastClimb (default), second run"
+  }
+ ]
+}

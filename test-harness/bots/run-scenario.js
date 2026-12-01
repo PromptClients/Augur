@@ -161,6 +161,24 @@ async function buildArena (rcon, kind, cx, groundY, cz, rng) {
       info.rock = rock
       break
     }
+    case 'meadow': {
+      // 0.11.0: plants with a random render offset (short grass, ferns, flowers) over the whole
+      // fight area. They have no collision, but up to 0.10.0 their offset marked them "dynamic"
+      // and the engine exempted every tick near one (the superflat arenas never had any).
+      const plants = ['minecraft:short_grass', 'minecraft:short_grass', 'minecraft:fern', 'minecraft:dandelion',
+        'minecraft:poppy', 'minecraft:short_grass', 'minecraft:cornflower', 'minecraft:short_grass']
+      await checked(rcon, `fill ${bx - 9} ${groundY} ${bz - 7} ${bx + 9} ${groundY} ${bz + 7} minecraft:short_grass replace minecraft:air`)
+      for (let i = 0; i < 40; i++) {
+        const dx = rng.int(-9, 9)
+        const dz = rng.int(-7, 7)
+        await checked(rcon, `setblock ${bx + dx} ${groundY} ${bz + dz} ${plants[i % plants.length]}`)
+      }
+      if (rng.int(0, 1) === 0) {
+        // A few obstacles among the plants (steps and jumps onto blocks next to plants).
+        await buildObstacles(rcon, cx, groundY, cz, rng)
+      }
+      break
+    }
     case 'chest': {
       const chest = { x: bx - 2, y: groundY, z: bz + 2 }
       await checked(rcon, chestCommand(chest.x, chest.y, chest.z))

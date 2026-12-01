@@ -410,6 +410,68 @@ class CombatBot {
     }
   }
 
+  /**
+   * Fake lag (0.11.0 harness fixture, after a public client's documented "Dynamic" mode): while a
+   * player is 2-5 blocks away, everything this bot sends is queued for 300-600 ms and then sent at
+   * once; attacks, block actions and teleport confirms flush the queue first; 250 ms of recoil
+   * between holds. Returns true when the packet was queued.
+   */
+  _fakeLagWrite (name, params, write) {
+    const fl = this.cheat.fakeLag
+    const now = Date.now()
+    if (!this.flQueue) {
+      this.flQueue = []
+      this.flStart = 0
+      this.flDelay = 0
+      this.flLastFlush = 0
+    }
+    const flush = () => {
+      const q = this.flQueue
+      this.flQueue = []
+      this.flLastFlush = now
+      for (const [n, p] of q) write(n, p)
+    }
+    if (name === 'use_entity' || name === 'block_place' || name === 'block_dig' || name === 'teleport_confirm') {
+      if (this.flQueue.length) flush()
+      return false
+    }
+    if (this.flQueue.length && now - this.flStart >= this.flDelay) {
+      flush()
+      return false
+    }
+    if (!this.flQueue.length && now - this.flLastFlush < fl.recoil) return false
+    if (!this._playerInRange(fl.min, fl.max)) {
+      if (this.flQueue.length) flush()
+      return false
+    }
+    if (!this.flQueue.length) {
+      this.flStart = now
+      this.flDelay = fl.delayMin + Math.random() * (fl.delayMax - fl.delayMin)
+      this.stats.cheatTicks++
+    }
+    this.flQueue.push([name, params])
+    return true
+  }
+
+  /** Some other player (real or not) whose box is between min and max blocks from this bot's eyes. */
+  _playerInRange (min, max) {
+    const me = this.bot.entity
+    if (!me) return false
+    const ex = me.position.x
+    const ey = me.position.y + 1.62
+    const ez = me.position.z
+    for (const e of Object.values(this.bot.entities)) {
+      if (!e || e === me || e.type !== 'player' || !e.position) continue
+      // Distance from the eye to the nearest point of the other player's box.
+      const cx = Math.max(e.position.x - 0.3, Math.min(ex, e.position.x + 0.3))
+      const cy = Math.max(e.position.y, Math.min(ey, e.position.y + 1.8))
+      const cz = Math.max(e.position.z - 0.3, Math.min(ez, e.position.z + 0.3))
+      const d = Math.hypot(ex - cx, ey - cy, ez - cz)
+      if (d >= min && d <= max) return true
+    }
+    return false
+  }
+
   _hookWrites () {
     const client = this.bot._client
     const write = client.write.bind(client)
@@ -472,9 +534,17 @@ class CombatBot {
       if (name === 'position' || name === 'position_look') {
         this.lastSentPos = { x: params.x, y: params.y, z: params.z }
       }
+      // Fake lag holds the packets exactly as they would have been sent.
+      if (this.cheat.fakeLag && this.active && this._fakeLagWrite(name, params, write)) {
+        return
+      }
       return write(name, params)
     }
-    this._write = write
+    // Direct writes (sprint and sneak actions...) queue behind held packets too, in order.
+    this._write = (name, params) => {
+      if (this.cheat.fakeLag && this.active && this._fakeLagWrite(name, params, write)) return
+      return write(name, params)
+    }
   }
 
   _installVelocityModifier () {

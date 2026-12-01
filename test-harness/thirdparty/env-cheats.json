@@ -1,0 +1,92 @@
+{
+ "note": "Round 12 (0.11.0): Meteor Client 0.5.8 movement modules in the env arena (plants, bamboo, scaffolding, bubble columns, powder snow), the environments Augur exempted up to 0.10.0. No opponent; teleports rotate through the features. Windows Sandbox only.",
+ "clients": [
+  {
+   "name": "me_jesus_snow",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "wander",
+   "arena": "env",
+   "opponent": false,
+   "chat": [
+    ".t jesus"
+   ],
+   "expected": ["Simulation/Offset", "GroundSpoof/NoFall"],
+   "scenario": "Meteor Jesus (powder-snow walk, default) without leather boots"
+  },
+  {
+   "name": "me_collide_snow",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "wander",
+   "arena": "env",
+   "opponent": false,
+   "chat": [
+    ".s collisions blocks powder_snow,cobweb",
+    ".t collisions"
+   ],
+   "expected": ["Simulation/Offset", "GroundSpoof/NoFall"],
+   "scenario": "Meteor Collisions (powder snow solid) without leather boots"
+  },
+  {
+   "name": "me_fastclimb",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "wander",
+   "arena": "env",
+   "opponent": false,
+   "chat": [
+    ".t fast-climb"
+   ],
+   "extra": ["item replace entity {n} armor.feet with minecraft:leather_boots"],
+   "expected": ["Simulation/Offset"],
+   "scenario": "Meteor FastClimb (scaffolding, powder snow with boots)"
+  },
+  {
+   "name": "me_spider",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "wander",
+   "arena": "env",
+   "opponent": false,
+   "chat": [
+    ".t spider"
+   ],
+   "expected": ["Simulation/Offset"],
+   "scenario": "Meteor Spider (wall climb: glass shafts, bamboo, scaffolding)"
+  },
+  {
+   "name": "me_speed_env",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "wander",
+   "arena": "env",
+   "opponent": false,
+   "chat": [
+    ".t speed"
+   ],
+   "expected": ["Simulation/Offset"],
+   "scenario": "Meteor Speed among plants and scaffolding"
+  },
+  {
+   "name": "me_vanilla_env",
+   "mods": [],
+   "mode": "wander",
+   "arena": "env",
+   "opponent": false,
+   "legit": true,
+   "chat": [],
+   "scenario": "vanilla client in the same arena (baseline)"
+  }
+ ]
+}

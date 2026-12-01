@@ -33,6 +33,7 @@ human-data/recordings/
 human-data/replaycenter/
 human-data/replay-journals/
 human-data/markov/
+human-data/gamingdatasets/
 human-data/*.log
 human-data/*.csv
 

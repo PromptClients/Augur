@@ -415,6 +415,64 @@ def arena_commands(index: int, kind: str) -> list[str]:
             f"fill {x0 - 9} {y + 1} {7} {x0 - 8} {y + 1} {8} air",
             f"fill {x0 + 8} {y} {-9} {x0 + 10} {y} {-7} smooth_stone_slab",
         ]
+    if kind == "shallow":
+        # 0.11.0: natural shallow water (a lake one block deep over dirt, a two-deep channel, grass
+        # banks with plants), where real survival players wade with the sprint key held.
+        # Staircases (cobblestone stairs, four blocks up, supported) to a platform, carpets at the
+        # foot: survival players sprint up these into their houses.
+        for sx, facing, step in ((10, "north", -1), (-10, "south", 1)):
+            for i in range(4):
+                z = step * i
+                if i > 0:
+                    cmds += [f"fill {x0 + sx - 1} {y} {z} {x0 + sx + 1} {y + i - 1} {z} cobblestone"]
+                cmds += [f"fill {x0 + sx - 1} {y + i} {z} {x0 + sx + 1} {y + i} {z} cobblestone_stairs[facing={facing}]"]
+            cmds += [f"fill {x0 + sx - 1} {y} {step * 4} {x0 + sx + 1} {y + 3} {step * 7} oak_planks",
+                     f"fill {x0 + sx - 1} {y} {-step} {x0 + sx + 1} {y} {-step * 3} white_carpet"]
+        cmds += [
+            f"fill {x0 - 14} {y - 1} {-14} {x0 + 14} {y - 1} {14} water",
+            f"fill {x0 - 14} {y - 2} {-14} {x0 + 14} {y - 2} {14} dirt",
+            f"fill {x0 - 4} {y - 2} {-14} {x0 - 2} {y - 2} {14} water",
+            f"fill {x0 - 4} {y - 3} {-14} {x0 - 2} {y - 3} {14} dirt",
+            f"fill {x0 + 6} {y - 1} {-6} {x0 + 9} {y - 1} {6} grass_block",
+            f"fill {x0 + 6} {y} {-6} {x0 + 9} {y} {6} short_grass",
+            f"setblock {x0 + 3} {y - 1} {4} seagrass",
+            f"setblock {x0 - 6} {y - 1} {-4} seagrass",
+        ]
+    if kind == "env":
+        # 0.11.0: environments the engine exempted up to 0.10.0. Plants with a render offset over
+        # the whole floor (short grass, ferns, flowers, tall grass), a bamboo grove and pointed
+        # dripstone; a scaffolding tower with a bridge hanging over air (bottom scaffolding: sneaking
+        # on it drops onto its bottom slab); a down (magma) and an up (soul sand) bubble-column
+        # elevator in glass; a powder snow pit two deep.
+        r = random.Random(index * 7 + 1)
+        cmds += [f"fill {x0 - 16} {y} {-16} {x0 + 16} {y} {16} short_grass replace air"]
+        for _ in range(60):
+            cmds += [f"setblock {x0 + r.randint(-15, 15)} {y} {r.randint(-15, 15)} "
+                     f"{r.choice(['fern', 'dandelion', 'poppy', 'cornflower', 'oxeye_daisy', 'azure_bluet'])}"]
+        for _ in range(12):
+            tx, tz = x0 + r.randint(-14, 14), r.randint(-14, 14)
+            cmds += [f"setblock {tx} {y} {tz} tall_grass[half=lower]", f"setblock {tx} {y + 1} {tz} tall_grass[half=upper]"]
+        for bx in range(10, 13):
+            for bz in range(-11, -8):
+                if (bx + bz) % 2 == 0:
+                    cmds += [f"fill {x0 + bx} {y} {bz} {x0 + bx} {y + 3} {bz} bamboo[age=1]"]
+        cmds += [f"fill {x0 - 12} {y - 1} {10} {x0 - 10} {y - 1} {12} dripstone_block",
+                 f"setblock {x0 - 12} {y} {10} pointed_dripstone[vertical_direction=up,thickness=tip]",
+                 f"setblock {x0 - 10} {y} {12} pointed_dripstone[vertical_direction=up,thickness=tip]",
+                 f"setblock {x0 - 11} {y} {11} pointed_dripstone[vertical_direction=up,thickness=frustum]",
+                 f"setblock {x0 - 11} {y + 1} {11} pointed_dripstone[vertical_direction=up,thickness=tip]"]
+        # Scaffolding: a tower at (5, 5) six high and a three-long bridge east at its top.
+        cmds += [f"fill {x0 + 5} {y} {5} {x0 + 5} {y + 5} {5} scaffolding",
+                 f"fill {x0 + 6} {y + 5} {5} {x0 + 8} {y + 5} {5} scaffolding",
+                 f"fill {x0 + 4} {y} {7} {x0 + 4} {y + 2} {7} scaffolding",
+                 f"fill {x0 + 3} {y + 2} {7} {x0 + 2} {y + 2} {7} scaffolding"]
+        # Bubble columns: glass shafts eight high at (-5, -5) (magma: drags down) and (-9, -5) (soul sand: up).
+        for cx, floor in ((-5, "magma_block"), (-9, "soul_sand")):
+            cmds += [f"fill {x0 + cx - 1} {y - 1} {-6} {x0 + cx + 1} {y + 7} {-4} glass",
+                     f"setblock {x0 + cx} {y - 1} {-5} {floor}",
+                     f"fill {x0 + cx} {y} {-5} {x0 + cx} {y + 7} {-5} water"]
+        # Powder snow: a 5x5 pit two deep at (-10..-6, 4..8).
+        cmds += [f"fill {x0 - 10} {y - 2} {4} {x0 - 6} {y - 1} {8} powder_snow"]
     if kind in ("course", "replay"):
         cmds += [
             # stairs up to a platform, slabs, a step, a ladder wall, a 2-block gap
@@ -536,7 +594,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--accept-eula", action="store_true")
     p.add_argument("--scenario", default="duel,wander,crowd,replay",
-                   help="comma list: duel, wander, crowd, replay, swim, crystal, mace, riptide, crawl")
+                   help="comma list: duel, wander, crowd, replay, swim, crystal, mace, riptide, crawl, env")
     p.add_argument("--duration", type=int, default=120, help="seconds every client plays")
     p.add_argument("--replays", type=int, default=4, help="clients replaying recorded players")
     p.add_argument("--seed", type=int, default=1)
@@ -662,6 +720,25 @@ def main() -> int:
                           [], {"legit": True, "scenario": f"riptide{level}", "arena": arena, "kind": "riptide",
                                "extra": [f"item replace entity {{n}} hotbar.0 with minecraft:trident"
                                          f"[enchantments={{levels:{{riptide:{level},unbreaking:3}}}}]"]}))
+        arena += 1
+    if "shallow" in scenarios:
+        # Wading and sprint-swimming in water one and two blocks deep (survival players' lakes).
+        for i in range(3):
+            specs.append((f"shallow_{i}", {"augur.driver.mode": "swim" if i < 2 else "wander",
+                                           "augur.driver.seed": str(rng.randrange(1 << 30))},
+                          [], {"legit": True, "scenario": "shallow", "arena": arena, "kind": "shallow"}))
+        arena += 1
+    if "env" in scenarios:
+        # 0.11.0: plants, bamboo, dripstone, scaffolding, bubble columns and powder snow (simulated
+        # since 0.11.0, exempt before). Teleports rotate through the features; two of the four
+        # wear leather boots (they walk on powder snow), two sink in and freeze.
+        for i in range(4):
+            boots = i % 2 == 0
+            specs.append((f"env_{i}", {"augur.driver.mode": "swim" if i == 3 else "wander",
+                                       "augur.driver.seed": str(rng.randrange(1 << 30))},
+                          [], {"legit": True, "scenario": "env" + ("+boots" if boots else ""), "arena": arena,
+                               "kind": "env",
+                               "extra": ["item replace entity {n} armor.feet with minecraft:leather_boots"] if boots else []}))
         arena += 1
     if "crawl" in scenarios:
         # Crawling (0.10.0): walking, strafing, jumping and sprint attempts in a one-block gap.
@@ -820,6 +897,24 @@ def main() -> int:
                 for name, m in meta.items():
                     x = m["arena"] * 200 + (0.5 if m.get("stack") else rng.uniform(-3, 3))
                     z = 0.5 if m.get("stack") else rng.uniform(-3, 3)
+                    if m.get("kind") == "shallow":
+                        x0 = m["arena"] * 200
+                        spots = [(x0 + 10.5, 2.5, 180.0), (x0 - 10.5, -2.5, 0.0),
+                                 (x0 + rng.uniform(-12, 4), rng.uniform(-12, 12), rng.uniform(-180, 180))]
+                        sx, sz, syaw = spots[(kind + sum(map(ord, name))) % len(spots)]
+                        server.command(f"tp {name} {sx:.3f} -60 {sz:.3f} {syaw:.1f} 10")
+                        continue
+                    if m.get("kind") == "env":
+                        # Into one of the features: meadow, scaffolding tower top or bridge, inside a
+                        # bubble shaft, onto the powder snow, into the bamboo.
+                        x0 = m["arena"] * 200
+                        spots = [(x0 + rng.uniform(-12, 12), -60, rng.uniform(-12, 12)), (x0 + 5.5, -54, 5.5),
+                                 (x0 + 7.5, -54, 5.5), (x0 - 4.5, -56, -4.5), (x0 - 8.5, -56, -4.5),
+                                 (x0 + rng.uniform(-9.7, -5.3), -60, rng.uniform(4.3, 8.7)),
+                                 (x0 + 11.0, -60, -9.0), (x0 + 4.5, -60, 6.0)]
+                        sx, sy, sz = spots[(kind + sum(map(ord, name))) % len(spots)]
+                        server.command(f"tp {name} {sx:.3f} {sy} {sz:.3f}")
+                        continue
                     if m.get("kind") == "tunnel":
                         # Back into the one-block gap (players walk out at the openings).
                         server.command(f"tp {name} {m['arena'] * 200 + rng.uniform(-12, 12):.3f} -60 {rng.uniform(-12, 12):.3f}")
