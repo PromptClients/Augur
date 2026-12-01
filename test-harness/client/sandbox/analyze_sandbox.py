@@ -376,7 +376,19 @@ def analyze(run: Path) -> dict:
     defender = [d for _, _, d in events(mon / "defender.xmll")
                 if d.get("Threat Name") or d.get("Threat ID")][:CAP]
     unattributed_reads = {k: sorted(v) for k, v in token_reads.items() if k.startswith("<")}
-    return {"run": run.name, "event_counts": dict(counts), "processes": len(tree.procs),
+    # Defender's on-demand verdict on each unsealed client (inside.ps1, remediation disabled).
+    verdicts = []
+    vpath = mon / "defender-verdicts.json"
+    if vpath.exists():
+        try:
+            for v in json.loads(vpath.read_text(encoding="utf-8-sig")):
+                text = " ".join(str(v.get("output", "")).split())
+                threats = re.findall(r"Threat\s*:\s*([^\s]+)", text)
+                verdicts.append({"file": Path(str(v.get("file", ""))).name, "exit": v.get("exit"),
+                                 "threats": threats[:5], "tail": text[-200:]})
+        except (ValueError, TypeError):
+            verdicts.append({"file": "?", "exit": None, "threats": [], "tail": "unreadable verdict file"})
+    return {"defender_verdicts": verdicts,"run": run.name, "event_counts": dict(counts), "processes": len(tree.procs),
             "clients": report_clients, "vanilla_baseline": sorted(vanilla),
             "sink": sink_rows[:CAP], "registry_changes": fsdiff.get("registry", {}),
             "vm_file_changes": vm_files, "defender": defender,
@@ -404,6 +416,9 @@ def markdown(r: dict) -> str:
             f"- registry changes in autorun locations: {json.dumps(r['registry_changes'])[:1500] or 'none'}",
             f"- file changes outside known system noise ({len(r['vm_file_changes'])}): " + "; ".join(r["vm_file_changes"][:30]),
             f"- Defender detections: {len(r['defender'])}",
+            "- Defender on-demand verdicts (remediation off): " + ("; ".join(
+                f"{v['file']}: " + (", ".join(v["threats"]) if v["threats"] else f"exit {v['exit']}")
+                for v in r.get("defender_verdicts", [])) or "none"),
             f"- honeytoken reads by processes outside the clients: {json.dumps(r['unattributed_honeytoken_reads'])[:800]}",
             f"- unattributed findings: {json.dumps(r['unattributed_findings'])[:800]}"]
     if r["sink"]:

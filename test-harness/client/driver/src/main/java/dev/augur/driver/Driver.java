@@ -285,6 +285,9 @@ public final class Driver {
         }
         if (mc.currentScreen != null) {
             releaseAll(mc.options);
+            if ("loot".equals(mode) && ticksInWorld >= 40) {
+                lootScreenTick(mc, player);
+            }
             return;
         }
         if (chatSent < chat.size() && ticksInWorld >= chatDelay + 10L * chatSent) {
@@ -330,7 +333,190 @@ public final class Driver {
             case "crystal" -> crystalTick(mc, player);
             case "mace" -> maceTick(mc, player);
             case "riptide" -> riptideTick(mc, player);
+            case "loot" -> lootTick(mc, player);
             default -> { }
+        }
+    }
+
+    // ---- loot mode (0.13.0) ----------------------------------------------------------------------
+
+    /**
+     * Real players' inventory moves (human-data/fitts_vpt.py: GUI pixels travelled and milliseconds
+     * taken), sorted by distance; each of the driver's moves between slots takes the time of a real
+     * move of about the same length. Empty: a Fitts model with the same data's fit.
+     */
+    private final double[][] fittsMoves = readFitts(System.getProperty("augur.driver.fitts", ""));
+    /** With a stealer mod loaded the driver opens chests and leaves the clicking to the mod. */
+    private final boolean lootHands = Boolean.parseBoolean(System.getProperty("augur.driver.lootHands", "true"));
+    private net.minecraft.util.math.BlockPos lootChest;
+    private int lootCooldown = 20;
+    private int lootAimTicks;
+    private long lootOpenedAt;
+    private long lootNextAt;
+    private long lootCloseAt;
+    private int lootClicks;
+    private final List<Integer> lootPlan = new ArrayList<>();
+
+    private static double[][] readFitts(String path) {
+        if (path.isEmpty()) {
+            return new double[0][];
+        }
+        List<double[]> out = new ArrayList<>();
+        try {
+            String text = Files.readString(Path.of(path), StandardCharsets.UTF_8);
+            var m = java.util.regex.Pattern.compile("\\[([0-9.]+),\\s*([0-9.]+),\\s*[0-9]+\\]").matcher(text);
+            while (m.find()) {
+                double ms = Double.parseDouble(m.group(2));
+                if (ms <= 1500) {
+                    out.add(new double[] {Double.parseDouble(m.group(1)), ms});
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            System.out.println("[augur-driver] cannot read Fitts moves " + path + ": " + e);
+        }
+        out.sort((a, b) -> Double.compare(a[0], b[0]));
+        return out.toArray(new double[0][]);
+    }
+
+    private static double[] chestSlotCentre(int slot) {
+        return new double[] {8 + slot % 9 * 18 + 8, 18 + slot / 9 * 18 + 8};
+    }
+
+    private static double dist(double[] a, double[] b) {
+        return Math.hypot(a[0] - b[0], a[1] - b[1]);
+    }
+
+    private long moveMillis(double d) {
+        if (fittsMoves.length > 0) {
+            int lo = 0;
+            int hi = fittsMoves.length;
+            while (lo < hi) {
+                int mid = (lo + hi) >>> 1;
+                if (fittsMoves[mid][0] < d) {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            double tol = Math.max(6.0, d * 0.15);
+            int a = lo;
+            int b = lo;
+            while (a > 0 && d - fittsMoves[a - 1][0] <= tol) {
+                a--;
+            }
+            while (b < fittsMoves.length && fittsMoves[b][0] - d <= tol) {
+                b++;
+            }
+            int i = b > a ? a + rng.nextInt(b - a) : Math.min(fittsMoves.length - 1, lo);
+            return (long) fittsMoves[i][1];
+        }
+        return (long) ((300 + 168 * Math.log(d / 16.0 + 1) / Math.log(2)) * Math.exp(0.4 * rng.nextGaussian()));
+    }
+
+    /** Walk to the nearest chest, look at its lid and open it; wait a little between visits. */
+    private void lootTick(MinecraftClient mc, ClientPlayerEntity self) {
+        GameOptions o = mc.options;
+        if (lootCooldown > 0) {
+            lootCooldown--;
+            releaseAll(o);
+            moveMouse(rng.nextGaussian() * 0.5, rng.nextGaussian() * 0.4, 0.2);
+            return;
+        }
+        if (lootChest == null || !mc.world.getBlockState(lootChest).isOf(net.minecraft.block.Blocks.CHEST)) {
+            lootChest = null;
+            var base = self.getBlockPos();
+            double best = Double.MAX_VALUE;
+            for (var p : net.minecraft.util.math.BlockPos.iterate(base.add(-8, -2, -8), base.add(8, 2, 8))) {
+                if (mc.world.getBlockState(p).isOf(net.minecraft.block.Blocks.CHEST)) {
+                    double d = p.getSquaredDistance(self.getPos());
+                    if (d < best) {
+                        best = d;
+                        lootChest = p.toImmutable();
+                    }
+                }
+            }
+            if (lootChest == null) {
+                wanderTick(mc, self);
+                return;
+            }
+        }
+        double cx = lootChest.getX() + 0.5;
+        double cz = lootChest.getZ() + 0.5;
+        double d = Math.hypot(cx - self.getX(), cz - self.getZ());
+        aimAt(self, cx, lootChest.getY() + 0.85, cz, 0.3);
+        o.forwardKey.setPressed(d > 2.2);
+        o.sprintKey.setPressed(false);
+        o.jumpKey.setPressed(false);
+        if (d > 3.5) {
+            return;
+        }
+        lootAimTicks++;
+        if (mc.crosshairTarget instanceof BlockHitResult hit && hit.getBlockPos().equals(lootChest) && lootAimTicks > 3) {
+            click(o.useKey, 1);
+            lootAimTicks = 0;
+            lootCooldown = 10; // waiting for the screen
+        } else if (lootAimTicks > 60) {
+            lootAimTicks = 0;
+            lootChest = null;
+        }
+    }
+
+    /** In the chest screen: take every item at a real hand's pace (or let a stealer mod do it), then close. */
+    private void lootScreenTick(MinecraftClient mc, ClientPlayerEntity self) {
+        if (!(mc.currentScreen instanceof net.minecraft.client.gui.screen.ingame.GenericContainerScreen screen)) {
+            return;
+        }
+        var handler = screen.getScreenHandler();
+        long now = System.currentTimeMillis();
+        int rows = handler.getRows();
+        if (lootOpenedAt == 0L) {
+            lootOpenedAt = now;
+            lootPlan.clear();
+            List<Integer> filled = new ArrayList<>();
+            for (int i = 0; i < rows * 9; i++) {
+                if (!handler.getSlot(i).getStack().isEmpty()) {
+                    filled.add(i);
+                }
+            }
+            // A hand sweeps the chest: the nearest remaining item next, sometimes the second nearest.
+            if (!filled.isEmpty()) {
+                int cur = filled.remove(rng.nextInt(filled.size()));
+                lootPlan.add(cur);
+                while (!filled.isEmpty()) {
+                    final int from = cur;
+                    filled.sort((a, b) -> Double.compare(dist(chestSlotCentre(from), chestSlotCentre(a)),
+                            dist(chestSlotCentre(from), chestSlotCentre(b))));
+                    cur = filled.remove(filled.size() > 1 && rng.nextDouble() < 0.3 ? 1 : 0);
+                    lootPlan.add(cur);
+                }
+            }
+            lootNextAt = now + 250 + rng.nextInt(300);
+            lootCloseAt = 0L;
+        }
+        boolean emptyNow = true;
+        for (int i = 0; i < rows * 9; i++) {
+            if (!handler.getSlot(i).getStack().isEmpty()) {
+                emptyNow = false;
+                break;
+            }
+        }
+        if (lootHands && !lootPlan.isEmpty() && now >= lootNextAt) {
+            int slot = lootPlan.remove(0);
+            mc.interactionManager.clickSlot(handler.syncId, slot, 0, net.minecraft.screen.slot.SlotActionType.QUICK_MOVE, self);
+            lootClicks++;
+            if (!lootPlan.isEmpty()) {
+                lootNextAt = now + moveMillis(dist(chestSlotCentre(slot), chestSlotCentre(lootPlan.get(0))));
+            }
+        }
+        boolean done = lootHands ? lootPlan.isEmpty() : emptyNow;
+        if (done && lootCloseAt == 0L) {
+            lootCloseAt = now + 200 + rng.nextInt(400);
+        }
+        if ((lootCloseAt != 0L && now >= lootCloseAt) || now - lootOpenedAt > 15_000L) {
+            self.closeHandledScreen();
+            lootOpenedAt = 0L;
+            lootCooldown = 15 + rng.nextInt(25);
+            log("loot closed, clicks so far " + lootClicks);
         }
     }
 

@@ -255,9 +255,31 @@ class Audit:
 
 
 def audit(path: Path) -> dict:
-    a = Audit(path.name)
-    a.scan_zip(path.read_bytes(), path.name, 0)
+    """A plain jar, or a sealed client (client/vault.py), which is decrypted in memory only."""
+    data = path.read_bytes()
+    name = path.name
+    if path.name.endswith(".vault"):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import vault  # noqa: E402
+        header, data = vault.unseal(data)
+        name = header["name"]
+    a = Audit(name)
+    a.scan_zip(data, name, 0)
     return a.result()
+
+
+def print_results(results: list[dict]) -> None:
+    for r in results:
+        print(f"== {r['jar']}: {r['classes']} classes, {len(r['nested_jars'])} nested jars, "
+              f"short names {r['short_class_name_share']:.0%}, blobs {r['encoded_blobs']}")
+        for b in r["native_or_executable_entries"][:10]:
+            print(f"   binary: {b}")
+        for h in r["indicators"]:
+            print(f"   [{h['severity']}] {h['what']}: {', '.join(h['where'][:4])}"
+                  + (f"  e.g. {sorted(h['samples'])[0][:90]!r}" if h["samples"] else ""))
+        print(f"   hosts: {', '.join(list(r['hosts'])[:25])}")
+        if r["ip_addresses"]:
+            print(f"   ip literals: {', '.join(list(r['ip_addresses'])[:10])}")
 
 
 def main() -> int:
@@ -271,17 +293,7 @@ def main() -> int:
         print(__doc__)
         return 2
     results = [audit(Path(a)) for a in args]
-    for r in results:
-        print(f"== {r['jar']}: {r['classes']} classes, {len(r['nested_jars'])} nested jars, "
-              f"short names {r['short_class_name_share']:.0%}, blobs {r['encoded_blobs']}")
-        for b in r["native_or_executable_entries"][:10]:
-            print(f"   binary: {b}")
-        for h in r["indicators"]:
-            print(f"   [{h['severity']}] {h['what']}: {', '.join(h['where'][:4])}"
-                  + (f"  e.g. {sorted(h['samples'])[0][:90]!r}" if h["samples"] else ""))
-        print(f"   hosts: {', '.join(list(r['hosts'])[:25])}")
-        if r["ip_addresses"]:
-            print(f"   ip literals: {', '.join(list(r['ip_addresses'])[:10])}")
+    print_results(results)
     if out_json:
         out_json.write_text(json.dumps(results, indent=1), encoding="utf-8")
     return 0

@@ -1,0 +1,68 @@
+{
+ "note": "Round 14 (0.13.0): LeavesHack 1.11.0 (MrBZBZ/LeavesHack, AGPL-3.0, official release; jar classes match the 1.11.0 tag one to one), a Meteor addon built against another prediction anticheat. Default settings. Windows Sandbox only. Combat modules, each against a legit vanilla opponent.",
+ "clients": [
+  {
+   "name": "lh_aura",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/leaveshack-1.11.0-1.21.1.jar"
+   ],
+   "mode": "approach",
+   "chat": [
+    ".t Aura"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "LeavesHack Aura (range 3.5, rotations, silent switch)"
+  },
+  {
+   "name": "lh_crystal",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/leaveshack-1.11.0-1.21.1.jar"
+   ],
+   "mode": "approach",
+   "chat": [
+    ".t AutoCrystal"
+   ],
+   "driver": {
+    "chatDelayTicks": 400,
+    "spacing": "3.2"
+   },
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true,
+   "expected": [],
+   "scenario": "LeavesHack AutoCrystal (defaults)"
+  },
+  {
+   "name": "lh_anchor",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/leaveshack-1.11.0-1.21.1.jar"
+   ],
+   "mode": "approach",
+   "chat": [
+    ".t AutoAnchor"
+   ],
+   "driver": {
+    "chatDelayTicks": 400,
+    "spacing": "3.2"
+   },
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true,
+   "extra": [
+    "item replace entity {n} hotbar.5 with minecraft:respawn_anchor 64",
+    "item replace entity {n} hotbar.6 with minecraft:glowstone 64"
+   ],
+   "expected": [],
+   "scenario": "LeavesHack AutoAnchor (defaults, overworld: anchors explode)"
+  }
+ ]
+}

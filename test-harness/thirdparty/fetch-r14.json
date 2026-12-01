@@ -1,0 +1,37 @@
+{
+ "items": [
+  {
+   "dest": "client/thirdparty/jars/leaveshack-1.11.0-1.21.1.jar",
+   "url": "https://github.com/MrBZBZ/LeavesHack/releases/download/1.11.0/meteor-leavesHack-v1.21.1-main-1.11.0.jar",
+   "size": 1801515,
+   "sha256": "c935be69ff8434a21571f03349b02c93ed1ee7d9f11e0b8c98daed43a526f9ef",
+   "source": "https://github.com/MrBZBZ/LeavesHack",
+   "tag": "1.11.0",
+   "license": "AGPL-3.0",
+   "published": "2026-06-20T05:04:02Z",
+   "note": "Meteor 0.5.8 addon for crystal PvP and survival on a server running another prediction anticheat (Aura, AutoCrystal, ScaffoldPlus, PacketMine, FireworkElytraFly, AutoArmorPlus)"
+  },
+  {
+   "dest": "client/thirdparty/jars/wave-xin-addon-1.8.0+mc1.21.1.jar",
+   "url": "https://github.com/WaltomAdaam2/WaveXinAddon/releases/download/v1.8.0/wave-xin-addon-1.8.0%2Bmc1.21.1.jar",
+   "size": 1449996,
+   "sha256": "48ecaaf4efc267c25ce5672f1236f360f35ff812e47c9a02e06521ba4b51adc8",
+   "source": "https://github.com/WaltomAdaam2/WaveXinAddon",
+   "tag": "v1.8.0",
+   "license": "GPL-3.0",
+   "published": "2026-09-21T10:00:57Z",
+   "note": "Meteor addon for a server running another prediction anticheat: Better Elytra Fly with speed ramping and lagback cooldown, Elytra Fly Path, KillAura+"
+  },
+  {
+   "dest": "client/thirdparty/legit/HCsCR-2.1.14+1.21.1-fabric.jar",
+   "url": "https://github.com/VidTu/HCsCR/releases/download/2.1.14/HCsCR-2.1.14%2B1.21.1-fabric.jar",
+   "size": 72018,
+   "sha256": "9373b2deaa1c9ebcdce7876ef05239d9a31ed9b00784941c93691de71b036f38",
+   "source": "https://github.com/VidTu/HCsCR",
+   "tag": "2.1.14",
+   "license": "Apache-2.0",
+   "published": "2026-10-18T00:23:01Z",
+   "note": "client-side end crystal removal (a legit optimizer, false-positive test)"
+  }
+ ]
+}

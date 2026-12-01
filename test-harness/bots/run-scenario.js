@@ -101,6 +101,26 @@ function chestCommand (x, y, z) {
   return `setblock ${x} ${y} ${z} minecraft:chest{Items:[${chestItems()}]} replace`
 }
 
+/**
+ * 0.13.0: a loot chest as a SkyWars or dungeon chest looks: about 14 items scattered over the 27
+ * slots, a new layout on every refill (the Inventory/Fitts profiles need cursor moves of many lengths).
+ */
+const LOOT_ITEMS = ['diamond', 'iron_ingot', 'gold_ingot', 'emerald', 'apple', 'bread', 'arrow', 'coal',
+  'cobblestone', 'oak_planks', 'stick', 'string', 'feather', 'redstone', 'lapis_lazuli', 'egg']
+function scatteredItems (rng) {
+  const slots = []
+  for (let i = 0; i < 27; i++) slots.push(i)
+  for (let i = slots.length - 1; i > 0; i--) {
+    const j = rng.int(0, i)
+    const t = slots[i]
+    slots[i] = slots[j]
+    slots[j] = t
+  }
+  const n = rng.int(11, 17)
+  return slots.slice(0, n).sort((a, b) => a - b)
+    .map((slot, i) => `{Slot:${slot}b,id:"minecraft:${LOOT_ITEMS[(slot + i) % LOOT_ITEMS.length]}",count:${1 + (slot % 5)}}`).join(',')
+}
+
 /** Refills an existing chest (setblock fails on an unchanged block, so merge the contents). */
 function chestRefill (x, y, z) {
   return `data merge block ${x} ${y} ${z} {Items:[${chestItems()}]}`
@@ -183,6 +203,13 @@ async function buildArena (rcon, kind, cx, groundY, cz, rng) {
       const chest = { x: bx - 2, y: groundY, z: bz + 2 }
       await checked(rcon, chestCommand(chest.x, chest.y, chest.z))
       info.chest = chest
+      break
+    }
+    case 'loot': {
+      const chest = { x: bx - 2, y: groundY, z: bz + 2 }
+      await checked(rcon, `setblock ${chest.x} ${chest.y} ${chest.z} minecraft:chest{Items:[${scatteredItems(rng)}]} replace`)
+      info.chest = chest
+      info.scattered = true
       break
     }
     default:
@@ -298,6 +325,7 @@ async function main () {
   log(`combat start (${duration}s)`)
   for (const b of all) b.setActive(true)
   const totemBots = pairs.filter((p) => p.profile.totem).map((p) => p.subject.name)
+  const lootRng = new Rng(seed ^ 0x10075)
   for (let s = 0; s < duration; s++) {
     await sleep(1000)
     if (s % 5 === 2) {
@@ -336,6 +364,14 @@ async function main () {
         await rcon.command(`execute as ${p.subject.name} at @s run tp @s ~ ~ ~`)
       }
     }
+    if (s % 2 === 1) {
+      // Loot chests (0.13.0): a new scattered layout every 2 s, so a looter never meets an empty chest.
+      for (const p of pairs) {
+        if (p.info && p.info.chest && p.info.scattered) {
+          await checked(rcon, `data merge block ${p.info.chest.x} ${p.info.chest.y} ${p.info.chest.z} {Items:[${scatteredItems(lootRng)}]}`, log)
+        }
+      }
+    }
     if (s % 5 === 4) {
       // Housekeeping: clear placed cobblestone, refill chests and consumables.
       for (const p of pairs) {
@@ -350,7 +386,7 @@ async function main () {
         if (p.profile.items === 'mace') {
           for (const item of ITEMS.mace.slice(0, 2)) await rcon.command(`item replace entity ${p.subject.name} ${item}`)
         }
-        if (p.info && p.info.chest) {
+        if (p.info && p.info.chest && !p.info.scattered) {
           await checked(rcon, chestRefill(p.info.chest.x, p.info.chest.y, p.info.chest.z), log)
         }
       }

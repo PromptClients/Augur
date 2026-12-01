@@ -2,6 +2,38 @@
 
 const { Vec3 } = require('vec3')
 const geo = require('./geometry')
+const fs = require('fs')
+const path = require('path')
+
+/**
+ * 0.13.0: real players' inventory moves (human-data/fitts_vpt.py: cursor travel in GUI pixels and the
+ * time it took, from OpenAI's VPT recordings). The Fitts legit looter takes each move's time from a
+ * real move of about the same length. Loaded lazily; absent data falls back to a Fitts model.
+ */
+let VPT_MOVES = null
+function vptMoves () {
+  if (VPT_MOVES !== null) return VPT_MOVES
+  VPT_MOVES = []
+  try {
+    const f = path.join(__dirname, '..', '..', 'human-data', 'fitts-vpt.json')
+    const d = JSON.parse(fs.readFileSync(f, 'utf8'))
+    for (const e of d.sequences) for (const [dist, ms] of e.pairs) if (ms <= 1500) VPT_MOVES.push([dist, ms])
+    VPT_MOVES.sort((a, b) => a[0] - b[0])
+  } catch (e) {
+    VPT_MOVES = []
+  }
+  return VPT_MOVES
+}
+
+/** Centre of a chest slot (three-row chest screen, GUI pixels). */
+function slotPos (slot) {
+  return [8 + (slot % 9) * 18 + 8, 18 + Math.floor(slot / 9) * 18 + 8]
+}
+function slotDist (a, b) {
+  const pa = slotPos(a)
+  const pb = slotPos(b)
+  return Math.hypot(pa[0] - pb[0], pa[1] - pb[1])
+}
 
 const EYE = 1.62
 const REACH = 4.4
@@ -590,6 +622,36 @@ class Tasks {
         if (l.ticks >= 3) this._closeLoot()
         return true
       }
+      if (l.mode === 'steal-ticks') {
+        // "Humanised" stealer, tick based: a random 2-4 tick delay whatever the distance.
+        if (l.slots.length > 0 && l.ticks >= l.nextClick) {
+          this._quickMove(l.windowId, l.slots.shift())
+          this.stats.cheatTicks++
+          const [lo, hi] = this.cheat.stealTicks
+          l.nextClick = l.ticks + this.rng.int(lo, hi)
+        } else if (l.slots.length === 0 && l.ticks >= l.nextClick) {
+          this._closeLoot()
+        }
+        return true
+      }
+      if (l.mode === 'steal-ms') {
+        // Thread based (sleep between clicks): the timer chain clicks; close once it is done.
+        if (l.done && l.ticks >= l.doneTick + 2) this._closeLoot()
+        return true
+      }
+      if (l.mode === 'fitts') {
+        const now = Date.now()
+        if (l.slots.length > 0 && now >= l.nextAt) {
+          const slot = l.slots.shift()
+          this._quickMove(l.windowId, slot)
+          l.last = slot
+          if (l.slots.length > 0) l.nextAt = now + this._humanMoveMs(slotDist(slot, l.slots[0]))
+          else l.closeAt = now + this.rng.int(200, 600)
+        } else if (l.slots.length === 0 && now >= l.closeAt) {
+          this._closeLoot()
+        }
+        return true
+      }
       if (l.ticks >= l.nextClick && l.slots.length > 0 && l.clicked < l.maxClicks) {
         const slot = l.slots.shift()
         this._quickMove(l.windowId, slot)
@@ -631,7 +693,8 @@ class Tasks {
       cb._applyRotation(state, cb.mouse.yaw, cb.mouse.pitch)
       return true
     }
-    this.cooldown = this.rng.int(50, 80)
+    const cd = this.profile.lootCooldown || [50, 80]
+    this.cooldown = this.rng.int(cd[0], cd[1])
     this._stand()
     const block = new Vec3(chest.x, chest.y, chest.z)
     this.aimPoint = { block, point: block.offset(0.5 + this.rng.uniform(-0.2, 0.2), 0.875, 0.5 + this.rng.uniform(-0.2, 0.2)), ticks: 0 }
@@ -652,11 +715,92 @@ class Tasks {
     }
     this.bot.clearControlStates()
     this.stats.loots++
+    const l = this.loot
+    if (this.cheat.stealTicks) {
+      l.mode = 'steal-ticks'
+      l.slots = this.cheat.stealOrder === 'random' ? this._shuffled(filled) : filled.slice()
+      l.nextClick = this.rng.int(1, 2) // StartDelay 1-2 ticks
+      return
+    }
+    if (this.cheat.stealMs) {
+      // Sleep-based stealer: a fixed delay plus a random part, from its own thread.
+      l.mode = 'steal-ms'
+      l.slots = this.cheat.stealOrder === 'random' ? this._shuffled(filled) : filled.slice()
+      const [base, extra] = this.cheat.stealMs
+      const step = () => {
+        if (this.loot !== l) return
+        if (l.slots.length === 0) {
+          l.done = true
+          l.doneTick = l.ticks
+          return
+        }
+        this._quickMove(l.windowId, l.slots.shift())
+        this.stats.cheatTicks++
+        setTimeout(step, base + this.rng.uniform(0, extra))
+      }
+      setTimeout(step, base + this.rng.uniform(0, extra))
+      return
+    }
+    if (this.profile.fittsHand) {
+      // Legit: every item, nearest-first with some hesitation, each move as long as a real one.
+      l.mode = 'fitts'
+      l.slots = this._humanOrder(filled)
+      l.nextAt = Date.now() + this.rng.int(250, 500)
+      return
+    }
     if (this.cheat.stealer) {
       // ChestStealer (delay 0): everything, the moment the contents arrive.
       for (const slot of filled) this._quickMove(p.windowId, slot)
       this.stats.cheatTicks++
     }
+  }
+
+  _shuffled (a) {
+    const out = a.slice()
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = this.rng.int(0, i)
+      const t = out[i]
+      out[i] = out[j]
+      out[j] = t
+    }
+    return out
+  }
+
+  /** Nearest remaining slot next, sometimes the second nearest (a hand sweeping a loot chest). */
+  _humanOrder (filled) {
+    const left = filled.slice()
+    const out = []
+    let cur = left.splice(this.rng.int(0, left.length - 1), 1)[0]
+    out.push(cur)
+    while (left.length > 0) {
+      left.sort((a, b) => slotDist(cur, a) - slotDist(cur, b))
+      const pick = left.length > 1 && this.rng.chance(0.3) ? 1 : 0
+      cur = left.splice(pick, 1)[0]
+      out.push(cur)
+    }
+    return out
+  }
+
+  /** A real move of about this length (VPT), or Fitts's law with real players' fit if no data. */
+  _humanMoveMs (dist) {
+    const m = vptMoves()
+    if (m.length > 0) {
+      let lo = 0
+      let hi = m.length
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1
+        if (m[mid][0] < dist) lo = mid + 1
+        else hi = mid
+      }
+      const tol = Math.max(6, dist * 0.15)
+      let a = lo
+      let b = lo
+      while (a > 0 && dist - m[a - 1][0] <= tol) a--
+      while (b < m.length && m[b][0] - dist <= tol) b++
+      if (b > a) return m[this.rng.int(a, b - 1)][1]
+      return m[Math.min(m.length - 1, lo)][1]
+    }
+    return (300 + 168 * Math.log2(dist / 16 + 1)) * this.rng.logNormal(1, 0.4)
   }
 
   _quickMove (windowId, slot) {

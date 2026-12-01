@@ -340,6 +340,22 @@ class Client:
                 pass
 
 
+LOOT_ITEMS = ["diamond", "iron_ingot", "gold_ingot", "emerald", "apple", "bread", "arrow", "coal", "cobblestone",
+              "oak_planks", "stick", "string", "feather", "redstone", "lapis_lazuli", "egg"]
+FITTS_DATA = rt.HARNESS / "human-data" / "fitts-vpt.json"
+
+
+def loot_items(r: random.Random) -> str:
+    """0.13.0: a loot chest as SkyWars or dungeon chests look: 11-17 items scattered over 27 slots."""
+    slots = sorted(r.sample(range(27), r.randint(11, 17)))
+    return ",".join(f'{{Slot:{s}b,id:"minecraft:{LOOT_ITEMS[(s + i) % len(LOOT_ITEMS)]}",count:{1 + s % 5}}}'
+                    for i, s in enumerate(slots))
+
+
+def loot_chest(index: int) -> tuple[int, int, int]:
+    return index * 200 + 2, -60, 2
+
+
 def arena_commands(index: int, kind: str) -> list[str]:
     """Obstacles for an arena centred at x = index*200, z = 0 (flat world, ground at y = -61)."""
     x0 = index * 200
@@ -496,6 +512,9 @@ def arena_commands(index: int, kind: str) -> list[str]:
                  f"summon minecraft:boat {x0 - 3}.0 {y} -9.0 {{Type:\"birch\"}}",
                  f"summon minecraft:chest_boat {x0}.5 {y} 13.5 {{Type:\"spruce\"}}",
                  f"summon minecraft:shulker {x0 + 11} {y} 8 {{NoAI:1b,Peek:0b}}"]
+    if kind == "loot":
+        x, y0, z = loot_chest(index)
+        cmds += [f"setblock {x} {y0} {z} chest{{Items:[{loot_items(random.Random(index))}]}} replace"]
     if kind in ("course", "replay"):
         cmds += [
             # stairs up to a platform, slabs, a step, a ladder wall, a 2-block gap
@@ -778,6 +797,24 @@ def main() -> int:
             specs.append((f"solid_{i}", {"augur.driver.mode": "wander", "augur.driver.seed": str(rng.randrange(1 << 30))},
                           [], {"legit": True, "scenario": "solid", "arena": arena, "kind": "solid"}))
         arena += 1
+    if "loot" in scenarios:
+        # 0.13.0: Inventory/Fitts. Legit hands take every item of a scattered loot chest, each move
+        # as long as a real player's move of the same length (VPT recordings). One chest per client.
+        for i in range(2):
+            specs.append((f"loot_{i}", {"augur.driver.mode": "loot", "augur.driver.fitts": str(FITTS_DATA),
+                                        "augur.driver.seed": str(rng.randrange(1 << 30))},
+                          [], {"legit": True, "scenario": "loot (real hands' timing)", "arena": arena + i, "kind": "loot"}))
+        arena += 2
+    if "scale" in scenarios:
+        # 0.13.0: the player's own scale attribute is simulated (exempt before). Small players on the
+        # obstacle course, large ones among the trapdoor ladders, shulker boxes and boats, and one whose
+        # scale the server keeps changing.
+        for i, (scale, kind) in enumerate(((0.5, "course"), (0.75, "course"), (1.5, "solid"), (2.0, "solid"), (1.0, "course"))):
+            specs.append((f"scale_{i}", {"augur.driver.mode": "wander", "augur.driver.seed": str(rng.randrange(1 << 30))},
+                          [], {"legit": True, "scenario": f"scale {scale}" if i < 4 else "scale changing", "arena": arena + (i // 2),
+                               "kind": kind, "scale_cycle": i == 4,
+                               "extra": [f"attribute {{n}} minecraft:generic.scale base set {scale}"]}))
+        arena += 3
     if "crawl" in scenarios:
         # Crawling (0.10.0): walking, strafing, jumping and sprint attempts in a one-block gap.
         for i in range(2):
@@ -797,6 +834,10 @@ def main() -> int:
         tp = json.loads(Path(args.third_party).read_text(encoding="utf-8"))
         for t in tp["clients"]:
             mods = [Path(m) for m in t.get("mods", [])]
+            for m in mods:
+                if not m.is_file() and Path(str(m) + ".vault").is_file():
+                    sys.exit(f"{m} is a sealed third-party client (client/vault.py): it runs only inside "
+                             f"Windows Sandbox, through client/sandbox/run_in_sandbox.py")
             props = {"augur.driver.mode": t.get("mode", "approach"), "augur.driver.chat": ";".join(t.get("chat", [])),
                      "augur.driver.seed": str(rng.randrange(1 << 30))}
             props.update({f"augur.driver.{k}": str(v) for k, v in t.get("driver", {}).items()})
@@ -899,6 +940,9 @@ def main() -> int:
         next_supply = time.time() + 20
         next_drop = time.time() + 8
         drop_turn = 0
+        next_loot = time.time() + 2
+        next_scale = time.time() + 12
+        loot_rng = random.Random(args.seed ^ 0x10075)
         mace_arenas = {}
         for name, m in meta.items():
             if m.get("kind") == "mace":
@@ -914,6 +958,21 @@ def main() -> int:
                         server.command(f"execute at {target} run tp {faller} ~{rng.uniform(-0.6, 0.6):.2f} ~{rng.randint(7, 10)} ~-0.6")
                 drop_turn += 1
                 next_drop = time.time() + 6
+            if time.time() >= next_loot:
+                # Loot chests: a new scattered layout every 2 s; looters' inventories emptied.
+                for a in sorted({m["arena"] for m in meta.values() if m.get("kind") == "loot"}):
+                    x, y0, z = loot_chest(a)
+                    server.command(f"data merge block {x} {y0} {z} {{Items:[{loot_items(loot_rng)}]}}")
+                for name, m in meta.items():
+                    if m.get("kind") == "loot":
+                        server.command(f"clear {name}")
+                next_loot = time.time() + 2
+            if time.time() >= next_scale:
+                # A server that keeps resizing a player (size plugins, minigames).
+                for name, m in meta.items():
+                    if m.get("scale_cycle"):
+                        server.command(f"attribute {name} minecraft:generic.scale base set {rng.choice([0.6, 0.8, 1.0, 1.25, 1.6])}")
+                next_scale = time.time() + 6
             if time.time() >= next_pop:
                 # Lethal damage through 80% resistance: the offhand totem pops (EntityStatus 35).
                 for name, m in meta.items():
@@ -963,6 +1022,8 @@ def main() -> int:
                         sx, sy, sz = spots[(kind + sum(map(ord, name))) % len(spots)]
                         server.command(f"tp {name} {sx:.3f} {sy} {sz:.3f}")
                         continue
+                    if m.get("kind") == "loot":
+                        continue  # looters walk to their chest themselves
                     if m.get("kind") == "tunnel":
                         # Back into the one-block gap (players walk out at the openings).
                         server.command(f"tp {name} {m['arena'] * 200 + rng.uniform(-12, 12):.3f} -60 {rng.uniform(-12, 12):.3f}")

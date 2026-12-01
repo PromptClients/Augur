@@ -1,0 +1,95 @@
+{
+ "note": "Round 14 (0.13.0): open-source chest stealers on scattered loot chests (a new layout every 2 s), each client alone with its own chest; the driver only walks up, opens and closes. Inventory/Fitts judges whether the click pace follows the distance between slots. Windows Sandbox only.",
+ "clients": [
+  {
+   "name": "mt_steal",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "loot",
+   "chat": [
+    ".s inventory-tweaks auto-steal true",
+    ".t inventory-tweaks"
+   ],
+   "opponent": false,
+   "arena": "loot",
+   "driver": {
+    "chatDelayTicks": 300,
+    "lootHands": "false"
+   },
+   "expected": [
+    "Inventory/Fitts"
+   ],
+   "scenario": "Meteor InventoryTweaks auto-steal, defaults (20 ms + random 0-50 ms, slot order)"
+  },
+  {
+   "name": "mt_stealh",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "loot",
+   "chat": [
+    ".s inventory-tweaks auto-steal true",
+    ".s inventory-tweaks delay 120",
+    ".s inventory-tweaks random 100",
+    ".s inventory-tweaks initial-delay 250",
+    ".t inventory-tweaks"
+   ],
+   "opponent": false,
+   "arena": "loot",
+   "driver": {
+    "chatDelayTicks": 300,
+    "lootHands": "false"
+   },
+   "expected": [
+    "Inventory/Fitts"
+   ],
+   "scenario": "Meteor auto-steal 'humanised' (120 ms + random 0-100 ms, 250 ms first click)"
+  },
+  {
+   "name": "wu_steal",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"
+   ],
+   "mode": "loot",
+   "chat": [
+    ".t autosteal"
+   ],
+   "opponent": false,
+   "arena": "loot",
+   "driver": {
+    "chatDelayTicks": 300,
+    "lootHands": "false"
+   },
+   "expected": [
+    "Inventory/Fitts"
+   ],
+   "scenario": "Wurst AutoSteal (100 ms, slot order)"
+  },
+  {
+   "name": "th_steal",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/thunderhack-1.7.jar"
+   ],
+   "mode": "loot",
+   "chat": [
+    "@module ChestStealer Random true",
+    "@module ChestStealer Enabled true"
+   ],
+   "opponent": false,
+   "arena": "loot",
+   "driver": {
+    "chatDelayTicks": 300,
+    "lootHands": "false"
+   },
+   "expected": [
+    "Inventory/Fitts"
+   ],
+   "scenario": "ThunderHack ChestStealer (100 ms + random 0-100 ms, tick based)"
+  }
+ ]
+}

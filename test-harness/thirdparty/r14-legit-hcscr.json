@@ -1,0 +1,38 @@
+{
+ "note": "Round 14 (0.13.0): HCsCR 2.1.14 (VidTu/HCsCR, Apache-2.0, official release): removes struck end crystals, and the player's collision with a detonated anchor or bed, on the client before the server confirms. Many crystal-PvP servers allow it. Legit: any alert is a false positive. Windows Sandbox only.",
+ "clients": [
+  {
+   "name": "lg_hcscr",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/legit/HCsCR-2.1.14+1.21.1-fabric.jar"
+   ],
+   "mode": "crystal",
+   "legit": true,
+   "chat": [],
+   "expected": [],
+   "scenario": "HCsCR, crystal PvP",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true,
+   "driver": {
+    "spacing": "3.2"
+   }
+  },
+  {
+   "name": "lg_hcscr2",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/legit/HCsCR-2.1.14+1.21.1-fabric.jar"
+   ],
+   "mode": "crystal",
+   "legit": true,
+   "chat": [],
+   "expected": [],
+   "scenario": "HCsCR, crystal PvP (second seed)",
+   "arena": "crystal",
+   "loadout": "crystal",
+   "pops": true
+  }
+ ]
+}

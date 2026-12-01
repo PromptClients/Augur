@@ -1,0 +1,50 @@
+{
+ "note": "Round 14 (0.13.0): WaveXinAddon 1.8.0 for 1.21.1 (WaltomAdaam2/WaveXinAddon, GPL-3.0, official release; every jar class has a source file at the v1.8.0 tag), made for a server running another prediction anticheat. KillAura+ is locked behind a redeem code and was not used. Windows Sandbox only.",
+ "clients": [
+  {
+   "name": "wx_efly",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/wave-xin-addon-1.8.0+mc1.21.1.jar"
+   ],
+   "mode": "elybounce",
+   "chat": [
+    ".t better-elytra-fly"
+   ],
+   "opponent": false,
+   "arena": "flat",
+   "driver": {
+    "chatDelayTicks": 300
+   },
+   "extra": [
+    "item replace entity {n} armor.chest with minecraft:elytra"
+   ],
+   "expected": [],
+   "scenario": "WaveXin Better Elytra Fly (defaults: 1.8 b/t control flight)"
+  },
+  {
+   "name": "wx_eflyr",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/wave-xin-addon-1.8.0+mc1.21.1.jar"
+   ],
+   "mode": "elybounce",
+   "chat": [
+    ".s better-elytra-fly flight-speed 1.0",
+    ".t better-elytra-fly"
+   ],
+   "opponent": false,
+   "arena": "flat",
+   "driver": {
+    "chatDelayTicks": 300
+   },
+   "extra": [
+    "item replace entity {n} armor.chest with minecraft:elytra"
+   ],
+   "expected": [],
+   "scenario": "WaveXin Better Elytra Fly at 1.0 b/t"
+  }
+ ]
+}

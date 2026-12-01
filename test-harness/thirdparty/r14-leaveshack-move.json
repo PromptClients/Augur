@@ -1,0 +1,123 @@
+{
+ "note": "Round 14 (0.13.0): LeavesHack 1.11.0 (MrBZBZ/LeavesHack, AGPL-3.0, official release; jar classes match the 1.11.0 tag one to one), a Meteor addon built against another prediction anticheat. Default settings. Windows Sandbox only. Movement, world and inventory modules.",
+ "clients": [
+  {
+   "name": "lh_efly",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/leaveshack-1.11.0-1.21.1.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".t FireworkElytraFly"
+   ],
+   "opponent": false,
+   "arena": "flat",
+   "driver": {
+    "chatDelayTicks": 300
+   },
+   "extra": [
+    "item replace entity {n} armor.chest with minecraft:diamond_chestplate",
+    "item replace entity {n} inventory.3 with minecraft:elytra",
+    "item replace entity {n} hotbar.2 with minecraft:firework_rocket 64",
+    "item replace entity {n} inventory.4 with minecraft:firework_rocket 64"
+   ],
+   "expected": [],
+   "scenario": "LeavesHack FireworkElytraFly, default 'durability' mode (chestplate on, elytra swapped in per glide, rockets, hover)"
+  },
+  {
+   "name": "lh_efly2",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/leaveshack-1.11.0-1.21.1.jar"
+   ],
+   "mode": "elybounce",
+   "chat": [
+    ".t FireworkElytraFly"
+   ],
+   "opponent": false,
+   "arena": "flat",
+   "driver": {
+    "chatDelayTicks": 300
+   },
+   "extra": [
+    "item replace entity {n} armor.chest with minecraft:diamond_chestplate",
+    "item replace entity {n} inventory.3 with minecraft:elytra",
+    "item replace entity {n} hotbar.2 with minecraft:firework_rocket 64",
+    "item replace entity {n} inventory.4 with minecraft:firework_rocket 64"
+   ],
+   "expected": [],
+   "scenario": "LeavesHack FireworkElytraFly, default 'durability' mode, while sprint-jumping"
+  },
+  {
+   "name": "lh_nuker",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/leaveshack-1.11.0-1.21.1.jar"
+   ],
+   "mode": "idle",
+   "chat": [
+    ".t PacketMine+",
+    ".t Nuker+"
+   ],
+   "opponent": false,
+   "arena": "blocks",
+   "driver": {
+    "chatDelayTicks": 300
+   },
+   "extra": [
+    "item replace entity {n} hotbar.0 with minecraft:diamond_pickaxe"
+   ],
+   "expected": [],
+   "scenario": "LeavesHack Nuker+ with PacketMine+ (defaults: sphere, range 4, packet mine, one block per tick)"
+  },
+  {
+   "name": "lh_scaffold",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/leaveshack-1.11.0-1.21.1.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".t scaffold+"
+   ],
+   "opponent": false,
+   "arena": "course",
+   "driver": {
+    "chatDelayTicks": 300
+   },
+   "expected": [],
+   "scenario": "LeavesHack scaffold+ (defaults, dirt in the hotbar)"
+  },
+  {
+   "name": "lh_armor",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/leaveshack-1.11.0-1.21.1.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".t AutoArmorPlus"
+   ],
+   "opponent": false,
+   "arena": "flat",
+   "driver": {
+    "chatDelayTicks": 300
+   },
+   "extra": [
+    "clear {n} minecraft:dirt",
+    "give {n} minecraft:diamond_helmet",
+    "give {n} minecraft:diamond_chestplate",
+    "give {n} minecraft:diamond_leggings",
+    "give {n} minecraft:diamond_boots"
+   ],
+   "expected": [],
+   "scenario": "LeavesHack AutoArmorPlus (delay 10 ticks)"
+  }
+ ]
+}

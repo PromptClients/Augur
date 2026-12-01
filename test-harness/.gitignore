@@ -8,6 +8,7 @@ results/*
 !results/scorecard-seed9001.txt
 !results/scorecard-seed9001.json
 !results/scorecard-confirm-guard-9001.txt
+!results/scorecard-slow-r14.txt
 
 # Real-player recordings are downloaded on demand (see human-data/README.md), never committed.
 human-data/raw/
@@ -35,6 +36,7 @@ human-data/replay-journals/
 human-data/markov/
 human-data/gamingdatasets/
 human-data/*.log
+human-data/*.err
 human-data/*.csv
 
 # Third-party client sources and builds (GPL; built locally by client/build_thirdparty.py, never committed)

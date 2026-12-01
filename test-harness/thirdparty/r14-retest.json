@@ -1,0 +1,28 @@
+{
+ "note": "Round 14 retest: LeavesHack's nuker is registered as Nuker+ and needs PacketMine+ switched on first (the first run toggled a name that does not exist, the second only Nuker+). Windows Sandbox only.",
+ "clients": [
+  {
+   "name": "lh_nuker",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/leaveshack-1.11.0-1.21.1.jar"
+   ],
+   "mode": "idle",
+   "chat": [
+    ".t PacketMine+",
+    ".t Nuker+"
+   ],
+   "opponent": false,
+   "arena": "blocks",
+   "driver": {
+    "chatDelayTicks": 300
+   },
+   "extra": [
+    "item replace entity {n} hotbar.0 with minecraft:diamond_pickaxe"
+   ],
+   "expected": [],
+   "scenario": "LeavesHack Nuker+ with PacketMine+ (defaults: sphere, range 4, packet mine, one block per tick)"
+  }
+ ]
+}

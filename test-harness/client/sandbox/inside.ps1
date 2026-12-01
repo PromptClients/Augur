@@ -75,6 +75,20 @@ if ($cfg.env) {
     }
 }
 Set-Location C:\work\test-harness
+# Defender inside the VM leaves the test clients alone (the VM is discarded; Sysmon and the
+# honeytokens are the monitor here) and gives its verdict on each unsealed client with remediation off.
+. 'C:\augur\stage\defender.ps1'
+Step 'Defender off inside the VM'
+Disable-DefenderInVm "$out\monitor"
+Step 'unsealing the third-party clients (client/vault.py)'
+& $py -I -B C:\work\test-harness\client\vault.py unseal-tree C:\work\test-harness --report "$out\monitor\unsealed.json" *> "$out\monitor\unseal.log"
+if (Test-Path "$out\monitor\unsealed.json") {
+    $unsealed = @(Get-Content -Raw "$out\monitor\unsealed.json" | ConvertFrom-Json | ForEach-Object { $_.path })
+    if ($unsealed.Count -gt 0) {
+        Step "Defender verdicts on $($unsealed.Count) unsealed file(s)"
+        Invoke-DefenderVerdicts $unsealed "$out\monitor\defender-verdicts.json"
+    }
+}
 Step ("running real_clients.py " + ($cfg.args -join ' '))
 $quoted = @('real_clients.py') + @($cfg.args | ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' })
 $rc = Start-Process -FilePath $py -ArgumentList $quoted -WorkingDirectory C:\work\test-harness -NoNewWindow -Wait -PassThru `

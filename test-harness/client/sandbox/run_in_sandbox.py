@@ -126,7 +126,7 @@ def stage_tree(src: Path, dest: Path, skip: tuple[str, ...] = ()) -> None:
 def stage_inputs(stage_in: Path, passthrough: list[str]) -> None:
     """The harness subset a real_clients.py run needs, at its usual paths under C:\\work."""
     th = stage_in / "test-harness"
-    for f in ("real_clients.py", "run_tests.py", "client/netjail.py", "client/appjail.py"):
+    for f in ("real_clients.py", "run_tests.py", "client/netjail.py", "client/appjail.py", "client/vault.py"):
         link_or_copy(HARNESS / f, th / f)
     hmc = sorted((HARNESS / "client" / "cache").glob("headlessmc-launcher-*.jar"))
     for j in hmc:
@@ -151,13 +151,22 @@ def stage_inputs(stage_in: Path, passthrough: list[str]) -> None:
     spec = passthrough[passthrough.index("--third-party") + 1] if "--third-party" in passthrough else ""
     if "replay" in scenario or (spec and '"replay"' in (HARNESS / spec).read_text(encoding="utf-8")):
         stage_tree(HARNESS / "human-data" / "ticks", th / "human-data" / "ticks")
+    fitts = HARNESS / "human-data" / "fitts-vpt.json"
+    if fitts.exists() and ("loot" in scenario or (spec and '"loot"' in (HARNESS / spec).read_text(encoding="utf-8"))):
+        # Real players' inventory move times for the legit looters (0.13.0).
+        link_or_copy(fitts, th / "human-data" / "fitts-vpt.json")
     if spec:
         link_or_copy(HARNESS / spec, th / spec)
         for c in json.loads((HARNESS / spec).read_text(encoding="utf-8"))["clients"]:
             for m in c.get("mods", []):
-                if not (HARNESS / m).is_file():
-                    sys.exit(f"{spec}: {m} not found")
-                link_or_copy(HARNESS / m, th / m)
+                # Third-party clients live on the host only as sealed vaults (client/vault.py); the VM
+                # unseals them next to where the spec expects the jar.
+                if (HARNESS / (m + ".vault")).is_file():
+                    link_or_copy(HARNESS / (m + ".vault"), th / (m + ".vault"))
+                elif (HARNESS / m).is_file():
+                    link_or_copy(HARNESS / m, th / m)
+                else:
+                    sys.exit(f"{spec}: {m} not found (nor {m}.vault; fetch it with sandbox/fetch_in_sandbox.py)")
 
 
 MAX_OUT_BYTES = 8 << 30
@@ -188,14 +197,16 @@ def copy_out(src: Path, dest: Path) -> None:
                     shutil.copyfile(e.path, d / e.name, follow_symlinks=False)
 
 
-def wsb(memory_mb: int, ro: list[tuple[Path, str]], out: Path, logon: str) -> str:
+def wsb(memory_mb: int, ro: list[tuple[Path, str]], out: Path, logon: str, networking: bool = False) -> str:
+    """The sandbox configuration. Test runs never get a network adapter; only fetch_in_sandbox.py
+    asks for one (it downloads pinned release files and runs nothing it downloads)."""
     folders = "".join(
         f"<MappedFolder><HostFolder>{escape(str(h))}</HostFolder><SandboxFolder>{escape(s)}</SandboxFolder>"
         f"<ReadOnly>true</ReadOnly></MappedFolder>" for h, s in ro)
     folders += (f"<MappedFolder><HostFolder>{escape(str(out))}</HostFolder><SandboxFolder>C:\\augur\\out"
                 f"</SandboxFolder><ReadOnly>false</ReadOnly></MappedFolder>")
     return ("<Configuration>"
-            "<VGpu>Disable</VGpu><Networking>Disable</Networking><AudioInput>Disable</AudioInput>"
+            f"<VGpu>Disable</VGpu><Networking>{'Enable' if networking else 'Disable'}</Networking><AudioInput>Disable</AudioInput>"
             "<VideoInput>Disable</VideoInput><ClipboardRedirection>Disable</ClipboardRedirection>"
             "<PrinterRedirection>Disable</PrinterRedirection><ProtectedClient>Enable</ProtectedClient>"
             f"<MemoryInMB>{memory_mb}</MemoryInMB><MappedFolders>{folders}</MappedFolders>"
@@ -252,6 +263,7 @@ def main() -> int:
     for f in (sysmon, HERE / "sysmon-augur.xml", HERE / "vmmonitor.py", netsink):
         link_or_copy(f, tools / f.name)
     shutil.copy2(HERE / "inside.ps1", cfg_dir / "inside.ps1")
+    shutil.copy2(HERE / "defender.ps1", cfg_dir / "defender.ps1")
     canary_hex = secrets.token_hex(8)
     rc_args = ["--accept-eula", "--skip-build"] + passthrough
     env = {}

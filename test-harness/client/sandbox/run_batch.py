@@ -26,11 +26,13 @@ def main() -> int:
     p.add_argument("specs", nargs="+")
     p.add_argument("--duration", type=int, default=240)
     p.add_argument("--memory-mb", type=int, default=20480)
+    p.add_argument("--scenario", default="", help="vanilla clients beside the spec (default: wander for specs "
+                   "without opponents, else none); e.g. loot, scale")
     args = p.parse_args()
     rows = []
     for spec in args.specs:
         clients = json.loads((HARNESS / spec).read_text(encoding="utf-8"))["clients"]
-        scenario = "wander" if all(c.get("opponent", True) is False for c in clients) else "none"
+        scenario = args.scenario or ("wander" if all(c.get("opponent", True) is False for c in clients) else "none")
         before = {d.name for d in (HARNESS / "results").glob("sandbox-*")}
         t0 = time.time()
         print(f"=== {spec} (scenario {scenario})", flush=True)

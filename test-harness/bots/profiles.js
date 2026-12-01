@@ -53,6 +53,8 @@
  *               (vanilla 1.21.1 fluid physics), 25% extra speed only while in water, and 40% of
  *               the horizontal knockback only while in water (both were exempt before 0.5.0).
  *   legit_loot / stealer          chest looting at human pace vs. emptying it on arrival.
+ *   legit_fitts / stealer_tick / stealer_ms   (0.13.0) scattered loot chests: real players' move times
+ *                                 (VPT) vs. delays that ignore how far the next slot is.
  *   legit_wtap / sprintreset      real forward-key W-taps vs. packet STOP+START sprint resets.
  *   pingspoof                     answers keepalives but holds transaction answers back 1.5 s.
  *   fakelag / legit_kite (0.11.0) holds everything it sends for 300-600 ms while a player is 2-5 blocks
@@ -362,6 +364,24 @@ const PROFILES = {
   stealer: Object.assign({}, legitBase, {
     code: 'steal', legit: false, task: 'loot', arena: 'chest', opponent: 'opponent_passive',
     cheat: { stealer: true }, expected: ['ChestStealer/Burst', 'ChestStealer/Reaction', 'Inventory/Unseen']
+  }),
+
+  // ---- inventory pacing (0.13.0): Fitts's law ----
+  // A hand needs longer to reach a slot further away; "humanised" stealers wait a fixed or random
+  // delay whatever the distance. Slow evidence (about 18 scattered chests): run with the probes.
+  legit_fitts: Object.assign({}, legitBase, {
+    code: 'lfitts', task: 'loot', arena: 'loot', opponent: 'opponent_passive', fittsHand: true,
+    lootCooldown: [20, 40], expected: []
+  }),
+  stealer_tick: Object.assign({}, legitBase, {
+    // A public client's default: StartDelay 1-2 ticks, ClickDelay 2-4 ticks, random order.
+    code: 'stealt', legit: false, task: 'loot', arena: 'loot', opponent: 'opponent_passive', lootCooldown: [20, 30],
+    cheat: { stealTicks: [2, 4], stealOrder: 'random' }, expected: ['Inventory/Fitts']
+  }),
+  stealer_ms: Object.assign({}, legitBase, {
+    // Sleep-based stealers: 100 ms plus a random 0-100 ms, slot order.
+    code: 'stealm', legit: false, task: 'loot', arena: 'loot', opponent: 'opponent_passive', lootCooldown: [20, 30],
+    cheat: { stealMs: [100, 100], stealOrder: 'slot' }, expected: ['Inventory/Fitts']
   }),
 
   // ---- sprint resets ----
