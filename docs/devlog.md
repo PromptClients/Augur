@@ -3,6 +3,57 @@
 How Augur got built, round by round: what was tried, what broke, and what the numbers said. The
 [changelog](../CHANGELOG.md) lists the changes; this file explains them.
 
+## Round 13: 2026-12-01, solid things, a NaN and a crystal-PvP addon (v0.12.0)
+
+**Goal.** Keep going toward 0.12: new clients and modules, new bypasses, more PvP data, the
+limitations list; commit and push at the end.
+
+**What was still skipped.** After round 12 the exemption list looked short, but two items on it were
+wide: every tick with a trapdoor and *any* climbable block near the player was exempt (meant for
+trapdoor ladders, it covered every ladder with any trapdoor near it), and every tick beside a
+shulker box, open or shut. A third gap was not on the list at all: boats and shulkers are the
+entities a player collides with, and the engine did not know about them, so standing on a parked boat
+could not be explained. Trapdoor ladders now follow vanilla's rule (open trapdoor, ladder below,
+same facing); a shulker box is a cube unless its lid may be moving, which comes from the block events
+each client was sent; boats and shulkers are exact boxes once the client's interpolation has
+finished, and ticks near a moving one are left out.
+
+**The boat pushes back.** Building a real-client arena around parked boats turned up a detail no
+bot would show: a boat's own tick pushes a player standing beside it (`pushAwayFrom`, 0.05 per tick)
+when the player's feet are not above the boat's bottom. Without it, walking into a parked boat would
+have been flagged; it is now one of the engine's push candidates. The first real-client run also
+showed the server re-sending a parked boat's unchanged position every few seconds, which counted as
+movement: a boat is now still when both interpolation bounds have converged on its position.
+
+**Reports from the week.** A horse-fly addon sends NaN steering input to break prediction maths
+(BadPackets/Steer refuses anything a vanilla client cannot send); "Ely Bounce" chains legal jumps
+and glides (a false-positive test on real clients); a cobweb-breaking NoSlow was already covered by
+the round 7 bot. Scaled opponents were a false-positive risk Augur had missed: their hitboxes were
+always the unscaled 0.6 by 1.8.
+
+**Wurst's AimAssist, explained.** The one aim cheat no round has caught on a real client turned out
+not to be "too weak" so much as shaped differently: it aims at the closest point of the hitbox and
+does nothing within a degree of it, so the aim probe's shifts of up to 1.2 degrees often land in
+its dead band, and its pull scales with the frame rate the headless harness lacks. Aim/Reaction,
+built for it in round 4, cannot be switched on: real players in 247 hours of replays reach a higher
+early response than the assist did.
+
+**BlackOut.** A Meteor addon for crystal PvP and anarchy servers, built for exactly the harness's
+Meteor and game version, audited (its jar matches its source class for class, no network code) and
+run only in Windows Sandbox. Twelve of its modules were caught, most within seconds; two findings
+were about the test rather than Augur: Tick Shift banks a tick only when the client sends no movement
+packet at all, which never happens while the driver nudges the mouse (a new stand-still-then-sprint
+mode caught it in 4-5 s), and Sprint+ Rage sets a flag that 1.21.1's own movement code clears in
+the same tick. Ping Spoof was caught by the transaction ordering itself: a client that holds its
+pongs but acts on newer packets takes knockback before it could have, by its own answers. Marlow's
+Crystal Optimizer, which most crystal-PvP servers allow, played crystal PvP without an alert.
+
+**Numbers.** 186/186 cheat sessions on both seeds with 0/294 legit sessions alerted and none
+refused. A first seed-1337 run had one legit alert, the bots' cobweb Velocity class of round 8 in a
+part of the engine this round did not touch; the rerun was clean. Real clients: no alert on trapdoor
+ladders, shulker boxes, boats or Ely Bounce once the elytra fix was in (a server-given elytra used
+within the round trip had drawn a FallFlying violation).
+
 ## Round 12: 2026-11-30, where the engine was not looking, and fake lag (v0.11.0)
 
 **Goal.** Keep improving toward 0.11: new clients and modules, new ideas against bypasses, more PvP

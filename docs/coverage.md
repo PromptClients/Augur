@@ -1,6 +1,6 @@
 # Coverage of common cheat modules
 
-Status: **H** = caught by a harness cheat bot (with a matching legit bot kept clean), **R** = also caught as a real Wurst module on a real client, **M** = caught as a real Meteor module on a real client ([research/real-clients.md](research/real-clients.md)), **D** = caught in recorded 2016 cheat-client data (HALData, [research/human-data.md](research/human-data.md)), **T** = caught as a real ThunderHack Recode module on a real client (0.7.0), **C** = caught as a real ClickCrystals module on a real client (0.8.0), **S** = caught as a real module of a newer client (Meteor Rejects, MeteorPlus, glazed, Trouser-Streak) on a real client inside Windows Sandbox (round 11, [research/clients-r11.md](research/clients-r11.md)), **U** = covered by unit tests or by a check whose mechanism the harness exercises in another form, **–** = not detected (see [limitations](limitations.md)). The per-technique view of the open-source clients' bypass modes is in [research/open-source-clients.md](research/open-source-clients.md).
+Status: **H** = caught by a harness cheat bot (with a matching legit bot kept clean), **R** = also caught as a real Wurst module on a real client, **M** = caught as a real Meteor module on a real client ([research/real-clients.md](research/real-clients.md)), **D** = caught in recorded 2016 cheat-client data (HALData, [research/human-data.md](research/human-data.md)), **T** = caught as a real ThunderHack Recode module on a real client (0.7.0), **C** = caught as a real ClickCrystals module on a real client (0.8.0), **B** = caught as a real BlackOut module on a real client inside Windows Sandbox (round 13), **S** = caught as a real module of a newer client (Meteor Rejects, MeteorPlus, glazed, Trouser-Streak) on a real client inside Windows Sandbox (round 11, [research/clients-r11.md](research/clients-r11.md)), **U** = covered by unit tests or by a check whose mechanism the harness exercises in another form, **–** = not detected (see [limitations](limitations.md)). The per-technique view of the open-source clients' bypass modes is in [research/open-source-clients.md](research/open-source-clients.md).
 
 | category | module | how Augur sees it | status |
 |---|---|---|---|
@@ -63,6 +63,8 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | BoatFly | BoatFly/Gravity (live since 0.7.0) | R (4.8 s), M (3.3 s) |
 | | Phase, VClip, HClip | Simulation/Offset, BadPackets/Position | U |
 | | EntitySpeed, mount fly, horse high jump | Vehicle/Speed, Vehicle/Fly (0.7.0; striders on lava are exempt) | M (horse 24.6 s, pig 13.2 s), U |
+| | Mount fly with NaN steering input (a public horse-fly addon) | BadPackets/Steer (0.12.0: refused), Vehicle/Speed, Vehicle/Fly | U |
+| | Fly, speed and FastClimb on trapdoor ladders, beside shulker boxes, on parked boats | Simulation/Offset (0.12.0; those ticks were exempt or unexplained before) | U (FastClimb on a trapdoor ladder, speed beside closed shulker boxes, glide off a boat), real clients in the `solid` arena clean |
 | Packets | Timer | Timer/Clock | H, R (5.8 s) |
 | | Slow timer (1.0025-1.015, e.g. Meteor Timer 1.005) | Timer/Drift (round 11): the answer-arrival balance climbing steadily for 30-150 s | U, M (Meteor Timer 1.01: 39.9 s, 1.005: 62.9 s, 1.003: 91.9 s; 0.10.0 without it: not caught) |
 | | TickBase / TimerRange / timer shift (banked ticks) | Timer/Balance | H (tickbase) |
@@ -80,6 +82,20 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 **Tolerance riding (0.6.0).** Speed and glide modes that stay below the engine's per-tick
 threshold ("inside the prediction's envelope"): Simulation/Drift, H (`tolerance_speed` 2.2-2.6 s,
 `tolerance_glide` 7.6-11.4 s).
+
+**Round 13 additions** (0.12.0): the BlackOut addon (Meteor 0.5.8, crystal PvP and anarchy modules)
+in Windows Sandbox, status **B**, times after the module was switched on
+([research/solid-things-and-blackout.md](research/solid-things-and-blackout.md)).
+
+| category | module | how Augur sees it | status |
+|---|---|---|---|
+| Combat | Kill Aura+, Anti Aim (server-side spin) | Reach/A, Backtrack/Stale, PacketOrder/Post, KeepSprint/Slowdown, Hitbox/Aim; Anti Aim: Simulation/Offset, Sprint/Omni | B (23.5 s, 0.5 s) |
+| Crystal | Auto Crystal+ (instant place and break), Offhand+ (AutoTotem) | Place/Exact, Place/Rotation; Inventory/Rotate, AutoTotem/Reaction, Probe/Totem | B (7.1 s, 17.5 s) |
+| Movement | Speed+, Flight+, Step+, Packet Fly, Jesus+ | Simulation/Offset, Timer/* (Step+), BadPackets/Position and /Teleport (Packet Fly) | B (1.4 s, 2.7 s, 7.8 s, 0.4 s, 4.4 s) |
+| Movement | Strict No Slow (same-slot resend after each use, with Meteor's NoSlow) | NoSlow/ItemUse, BadPackets/Slot | B (0.2 s) |
+| Packets | Ping Spoof (keep-alives and pongs held) | Simulation/Offset and Velocity/Horizontal (knockback applied before the preceding ping was answered), BadPackets/Transaction | B (6.1 s) |
+| Packets | Tick Shift (banks ticks while no movement packet goes out, spends them at timer 2) | Timer/Balance | B (5.3 s and 3.7 s standing still then sprinting; a vanilla client doing the same stayed clean) |
+| Legit | Marlow's Crystal Optimizer (removes a struck crystal on the client at once) | not a cheat: crystal timing checks must stay quiet | clean in crystal PvP (2 clients) |
 
 **Round 9 additions** (0.9.0, mace PvP; [research/mace-pvp.md](research/mace-pvp.md)). "Refused"
 means the Guard layer stops the effect of the packets as well as the checks flagging them.

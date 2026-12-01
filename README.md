@@ -10,7 +10,20 @@ reproducible test harness: one command starts a Paper server, makes scripted leg
 mine and glide under simulated latency, and scores detection rate, time to flag and false
 positives.
 
-> **Latest: v0.11.0, no more exempt grass, scaffolding, powder snow or bubble columns; Probe/Lag.**
+> **Latest: v0.12.0, trapdoor ladders, shulker boxes and boats simulated; BadPackets/Steer.**
+> Three more places the movement engine skipped or could not see: every tick near a trapdoor and a
+> ladder, every tick beside a shulker box (open or shut), and boats, which were not modelled at all
+> (a player standing on a parked boat could not be explained). Trapdoor ladders now climb as in
+> vanilla, closed shulker boxes are cubes (only a moving lid is left out), and boats and shulkers are
+> solid once the client has finished interpolating them, including the push a boat gives a player
+> beside it. Scaled opponents (`generic.scale`) are judged by their real hitbox. New:
+> **BadPackets/Steer**, against a horse-fly addon that sends NaN steering input. The BlackOut addon
+> (about fifty crystal-PvP and anarchy modules) and Marlow's Crystal Optimizer ran in Windows Sandbox.
+> 186/186 cheat sessions caught on both seeds with 0/294 legit sessions flagged (a first seed-1337
+> run had one bot alert in the cobweb arena); 12 BlackOut modules caught, the optimizer clean.
+> [Solid things and BlackOut](docs/research/solid-things-and-blackout.md) · [Changelog](CHANGELOG.md) · [devlog](docs/devlog.md)
+>
+> v0.11.0, no more exempt grass, scaffolding, powder snow or bubble columns; Probe/Lag.
 > Up to 0.10.0 the movement engine skipped every tick within about 0.7 blocks of a block it did not
 > model, and that included every short grass, fern and flower (their random render offset made them
 > "dynamic"): an 8% speed module in a meadow took 32.5 s to flag instead of 1.0 s. Plants now use
@@ -21,7 +34,7 @@ positives.
 > network cannot know where an unseen entity stands. 186/186 cheat sessions caught on both seeds with
 > 0/294 legit sessions flagged; ten hours of real survival recordings (GamingDatasets) replayed
 > through the engine in the players' own worlds.
-> [Exemptions and fake lag](docs/research/exemptions-and-lag.md) · [Changelog](CHANGELOG.md) · [devlog](docs/devlog.md)
+> [Exemptions and fake lag](docs/research/exemptions-and-lag.md)
 >
 > v0.10.0, riptide and crawling simulated, decoys, and a real client jail. Two
 > exemptions turned out to be holes: riptide (trident fly hid any movement in it) and crawling (a
@@ -73,8 +86,10 @@ fails on *any* alert.
 
 | version | seed | cheat sessions caught | within 30 s | legit sessions flagged |
 |---|---|---|---|---|
-| **0.11.0** | 1337 | **186/186** | 182/186 (mean 7.0 s, max 50.8 s) | **0/294** alerts |
-| **0.11.0** | 9001 | **186/186** | 183/186 (mean 6.8 s, max 42.4 s) | **0/294** alerts |
+| **0.12.0** | 1337 | **186/186** | 182/186 (mean 6.8 s, max 59.1 s) | **0/294** alerts |
+| **0.12.0** | 9001 | **186/186** | 181/186 (mean 7.5 s, max 51.2 s) | **0/294** alerts |
+| 0.11.0 | 1337 | 186/186 | 182/186 (mean 7.0 s, max 50.8 s) | 0/294 alerts |
+| 0.11.0 | 9001 | 186/186 | 183/186 (mean 6.8 s, max 42.4 s) | 0/294 alerts |
 | 0.10.0 round 11 | 1337 | 180/180 | 174/180 (mean 7.7 s, max 47.6 s) | 0/282 alerts |
 | 0.10.0 round 11 | 9001 | 179/180 | 175/180 (mean 7.3 s, max 42.4 s) | 0/282 alerts |
 | 0.10.0 | 1337 | 176/177 | 174/177 (mean 7.0 s, max 40.6 s) | 0/279 alerts |
@@ -203,7 +218,7 @@ Per-profile times to flag and earlier scorecards are in [docs/results.md](docs/r
 
 ## What it catches
 
-84 checks (two experimental, off by default) and the Guard mitigation layer. The full list with the vanilla behaviour behind each one is in
+85 checks (two experimental, off by default) and the Guard mitigation layer. The full list with the vanilla behaviour behind each one is in
 [docs/checks.md](docs/checks.md), and the module-by-module coverage table is in
 [docs/coverage.md](docs/coverage.md).
 
@@ -217,11 +232,13 @@ Per-profile times to flag and earlier scorecards are in [docs/results.md](docs/r
 | Packets & timing | timer, tick banking (TickBase), ping spoof and transaction disablers, cancelled teleport confirms, crystal ID prediction, bad and flooding packets |
 | World & inventory | scaffold, surround/auto-trap, fast place, fast break, instant re-break, nuker, ghost hand, inventory move (incl. close-swap), auto-armor, chest stealer, auto-totem, auto-fish |
 
-Not covered: riptide (exempt), striders on lava, bubble columns, HitSelect, Blink as such, "human"
-log-normal autoclickers (real PvP clicks as irregularly), low-gain mouse-level aim assists
-(Wurst's AimAssist; the experimental Aim/Reaction separates it so far), and movement correction
-judged by its keys alone when the camera follows the same target (experimental Input/MoveFix). Older clients through
-ViaVersion stay exempt in fluids. Details in [docs/limitations.md](docs/limitations.md).
+Not covered: striders on lava, HitSelect, Blink as such, "human" log-normal autoclickers (real PvP
+clicks as irregularly), low-gain mouse-level aim assists (Wurst's AimAssist: it aims at the hitbox's
+closest point with a one-degree dead band, inside the aim probe's shifts), movement while the player's
+own scale is not 1, next to a moving boat, an opening shulker box or a moving piston, and movement
+correction judged by its keys alone when the camera follows the same target (experimental
+Input/MoveFix). Older clients through ViaVersion stay exempt in fluids. Details in
+[docs/limitations.md](docs/limitations.md).
 
 ## Quick start
 
@@ -237,7 +254,7 @@ A full run takes about 35 minutes (3 phases × 51 profiles × 2 bots). `--accept
 [docs/harness.md](docs/harness.md).
 
 To build only the plugin: `cd anticheat && ./gradlew test shadowJar`, which produces
-`build/libs/Augur-0.11.0.jar`. Put it in a Paper 1.21.1 server's `plugins/` folder; PacketEvents is
+`build/libs/Augur-0.12.0.jar`. Put it in a Paper 1.21.1 server's `plugins/` folder; PacketEvents is
 shaded in, so nothing else is needed. Configuration is in `plugins/Augur/config.yml`. Alerts go to the
 console, to staff with `augur.alerts`, and to `alerts.jsonl`. Punishments are off by default.
 

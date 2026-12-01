@@ -299,6 +299,18 @@ one feature after another (`--teleport-every 7`). `thirdparty/env-cheats.json` r
 Jesus (powder snow walk), Collisions (solid powder snow), FastClimb, Spider and Speed in the same
 arena (Windows Sandbox only).
 
+Solid things (0.12.0): `--scenario solid` puts four wandering clients in an arena with trapdoor
+ladders (ladders facing north on a wall with open trapdoors facing north above them, and the same
+with a trapdoor facing east, which is not climbable), a one-high step and a two-high wall of closed
+shulker boxes, two parked boats and a chest boat (the clients push them about) and a shulker with
+no AI, and teleports them onto the ladders, the boats, the shulker step or beside the shulker.
+`--scenario ely` gives two clients an elytra and the driver's `elybounce` mode: forward and sprint
+held, a jump on every landing, a fresh jump press in the air to open the elytra, the camera down
+while rising and level before landing (the inputs behind a public "Ely Bounce" report; legal).
+The driver's `eatwalk` mode wanders with golden apples in the first hotbar slot and holds use for
+35-45 ticks at a time (for NoSlow modules). Chat commands may quote names with spaces (BlackOut's
+modules): the runner passes `"` to the client as `%22`, which the driver decodes.
+
 The driver's `fight` target (0.10.0) is the nearest player it has *seen*: a player becomes a target
 after six ticks inside a 70-degree cone of the camera, as a person notices someone, and with no
 target the driver looks around. Before, it switched at once to any nearer player, which is what a

@@ -4,6 +4,61 @@ All notable changes to Augur. Format: [Keep a Changelog](https://keepachangelog.
 Each release lists the harness results it was validated with. The full scorecards are in
 [docs/results.md](docs/results.md), and the story of each round is in [docs/devlog.md](docs/devlog.md).
 
+## [0.12.0] - 2026-12-01: trapdoor ladders, shulker boxes and boats simulated; BadPackets/Steer; scaled opponents
+
+Validated: seed 1337: 186/186 cheat sessions caught (182 within 30 s, mean 6.8 s), 0/294 legit
+sessions alerted, 0/294 with a refused packet (a first run had 185/186 and one legit alert: the bots'
+cobweb Velocity class of 0.8.0); seed 9001, two runs: 186/186 (181 within 30 s, mean 7.3 and 7.5 s),
+0/294, 0/294.
+Real vanilla clients on trapdoor ladders, shulker boxes, parked boats and beside a shulker: 23,916
+movement packets, no alert; Ely Bounce (chained sprint jumps and glides) 7,544, no alert after the
+elytra fix below. BlackOut in Windows Sandbox: 12 modules caught (Kill Aura+, Auto Crystal+,
+Offhand+, Speed+, Flight+, Step+, Packet Fly, Jesus+, Strict No Slow, Ping Spoof, Anti Aim, Tick
+Shift), Sprint+ Rage has no effect on 1.21.1; Marlow's Crystal Optimizer clean in crystal PvP. 196
+unit tests. See docs/results.md and docs/research/solid-things-and-blackout.md.
+
+### Added
+- **BadPackets/Steer** (85th check): a steering input (PLAYER_INPUT while riding) that is not a finite
+  number within ±0.98 is flagged and refused. The vanilla client's inputs are worth at most 1.0 and are
+  damped by 0.98 before the packet is built; a public horse-fly addon sends NaN, which slips past range
+  checks written as `abs(v) > limit`.
+- Harness: `--scenario solid` for real clients (trapdoor ladders, one with a mismatched trapdoor, a
+  step and a wall of closed shulker boxes, parked boats and a chest boat the clients push about, a
+  shulker with no AI); `--scenario ely` (the driver's `elybounce` mode: the legal input chain behind a
+  public "Ely Bounce" report); driver mode `eatwalk` (walks while eating, for NoSlow modules); chat
+  commands may quote module names (`"` travels as `%22`). Specs `thirdparty/blackout-*.json` (the
+  BlackOut addon, Windows Sandbox only) and `thirdparty/legit-crystal-optimizer.json` (Marlow's Crystal
+  Optimizer, a false-positive test).
+
+### Changed
+- **Trapdoor ladders are simulated.** An open trapdoor above a ladder facing the same way is
+  climbable (`LivingEntity.onClimbable`); the block table records ladders' and open trapdoors'
+  facings. Up to 0.11.0 every tick with a trapdoor and any climbable block near the player was exempt,
+  so a fly or FastClimb module beside any trapdoor and ladder was unchecked.
+- **Shulker boxes are full cubes while closed.** They were "dynamic" (every tick within about 0.7
+  blocks of one exempt). Augur now records the block events each client was sent and leaves out only
+  the ticks near a box whose lid the client may be moving: from the open event until ten client ticks
+  (twelve with margin) after the client processed the close.
+- **Boats and shulkers are solid.** Entities a player collides with (`canBeCollidedWith`: boats,
+  chest boats, shulkers) join the collision boxes once the client's interpolation has finished (both
+  of Augur's interpolation bounds converged on the newest position for twelve ticks; a shulker's peek
+  at zero for 22). A boat beside the player pushes it as `BoatEntity.tick` does (one of the engine's
+  push candidates). A moving boat or a peeking shulker within reach of the tick's move is left out.
+  Up to 0.11.0 they were not modelled, so a player standing on a parked boat could not be explained.
+- **Other entities' hitboxes follow their `scale` attribute** (the larger of the old and new scale
+  while a change is in flight), for Reach, Hitbox, WallHit and the reach guard.
+- The block table dump (`block-table.tsv`) has three more columns (ladder, open trapdoor and shulker
+  box facings); older dumps still load.
+
+### Fixed
+- Hits on a player scaled up by the server (`generic.scale`) could read as Reach/A and be refused by
+  the reach guard: the hitbox was always the unscaled 0.6 by 1.8.
+- A player standing on or walking into a parked boat could not be explained by the engine.
+- An elytra the server put into the chest slot (a command, a kit) counted as usable only after the
+  main thread's next inventory snapshot and a round trip: real clients that glided at once drew a
+  BadPackets/FallFlying violation and walking physics for that glide. A SET_SLOT or WINDOW_ITEMS with
+  an elytra in the chest slot now makes it usable at once.
+
 ## [0.11.0] - 2026-11-30: no more exempt plants, scaffolding, powder snow or bubble columns; Probe/Lag
 
 Validated: seed 1337: 186/186 cheat sessions caught (182 within 30 s, mean 7.0 s), 0/294 legit

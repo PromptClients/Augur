@@ -45,7 +45,15 @@
   is a research profile, outside the pass/fail gate.
 - **Low-gain mouse-level aim assists pass Aim/Smooth.** Wurst's AimAssist (about 15% of the error
   per tick, through the mouse pipeline) was not caught on a real client. The event-locked
-  Aim/Reaction check separates it in the data so far but ships disabled until it is calibrated.
+  Aim/Reaction check stays disabled: over 247 hours of real PvP replays its early response reaches
+  0.595 at the 99th percentile, above the 0.27 the assist alone showed (round 13). Round 13 also found
+  why Probe/Aim misses this assist: by default it aims at the point of the hitbox closest to the
+  player's eyes and only moves the mouse when it is at least a whole degree off (it truncates the
+  angle to whole mouse counts), so the probe's shifts of up to 1.2 degrees often fall inside its dead
+  band, and a sideways shift of the target only moves that closest point while the player's eye is
+  off to the side of the target's box, not while it lines up with the box along a world axis. Its gain also depends on the frame rate (it acts per frame,
+  not per tick), so the headless harness, which renders few frames, sees a weaker assist than a
+  player at 144 FPS would run.
 - **Timer/Balance assumes moderate upstream jitter.** It tolerates 1.25 ticks plus the RTT
   spread of the window (from the ping's creation on the main thread, so a server-side netty
   backlog is included), after median smoothing, and skips the first 60 movement packets after a
@@ -118,12 +126,28 @@
   prismarine), so collision-order differences never flag.
 - **Not modelled by the engine** (those ticks are exempted and re-anchored, not flagged): vehicles (ridden mobs get
   the Vehicle/Speed and Vehicle/Fly bounds since 0.7.0, boats the separate gravity check),
-  creative flight, entity scale ≠ 1, boxes that start inside blocks (`embedded`: the client has not
-  loaded those blocks yet after a join or teleport), collisions with entities (boats, shulkers: a
-  plugin that forces the crawl pose with shulker boxes instead of a barrier block), trapdoor ladders,
-  shulker boxes and moving pistons, and the 0.05/tick push from overlapping mobs (players' pushes
-  are modelled exactly since 0.3.0; in a crowd of two or more the summed push is bounded rather
-  than exact, which leaves a cheat standing in a crowd some slack away from it).
+  creative flight, the player's own entity scale ≠ 1, boxes that start inside blocks (`embedded`: the
+  client has not loaded those blocks yet after a join or teleport), a boat that is moving or still
+  interpolating on the client and a shulker that peeks (within reach of the tick's move), a shulker
+  box whose lid is opening, open or closing, moving pistons, and the 0.05/tick push from overlapping
+  mobs (players' pushes are modelled exactly since 0.3.0; in a crowd of two or more the summed push
+  is bounded rather than exact, which leaves a cheat standing in a crowd some slack away from it).
+- **Trapdoor ladders, shulker boxes and solid entities (0.12.0).** Every tick with a trapdoor and a
+  climbable block near the player was exempt up to 0.11.0, and so was every tick beside a shulker
+  box, open or shut; boats and shulkers (the only entities a player collides with) were not modelled
+  at all, so standing on a parked boat could not be explained. Now an open trapdoor above a ladder
+  facing the same way is climbable as in vanilla; a closed shulker box is a full cube, and only a lid
+  the client may be moving (from the block events it was sent, until ten ticks after it processed the
+  close) is left out; a boat or shulker that has stood still long enough for the client's
+  interpolation to finish is an exact box, and a boat beside the player pushes it as vanilla's boat
+  tick does. A boat the player keeps pushing moves, so ticks touching it are still left out: in a
+  real-client arena built around boats that was about one tick in sixteen. Validated against real
+  vanilla clients (the `solid` arena); a moving piston or an open shulker box is still a place a
+  movement cheat goes unchecked for as long as it moves.
+- **Scaled players (0.12.0).** Other entities' hitboxes follow their `scale` attribute (the larger of
+  the old and new size while a change is in flight), so Reach, Hitbox and WallHit judge a scaled-up
+  opponent by its real box; before, hits on a player scaled to 2x read as reach. The player's own
+  movement is still exempt while its scale is not 1.
 - **Plants, scaffolding, powder snow and bubble columns** are simulated since 0.11.0 (every tick
   within about 0.7 blocks of one was exempt before, so a movement module in a meadow or beside
   scaffolding was unchecked). Plants and other blocks with a random render offset (short grass,
@@ -187,8 +211,10 @@
   the server sent to the mount, on slime and beds, and the ticks of a camel's dash are left out.
   Striders on lava are therefore unchecked. Validated against real vanilla clients riding horses,
   donkeys, camels, pigs and boats, not mules, llamas (not steerable) or skeleton and zombie horses.
-- **Shulker boxes** are dynamic blocks without a modelled shape; a player pushed by an opening lid
-  is exempt for those ticks (a "shulker high jump" has been reported publicly).
+- **Shulker boxes** (0.12.0) are full cubes while closed; a player near one whose lid moves is exempt
+  for those ticks (a "shulker high jump" has been reported publicly), and the lid's state comes from
+  the block events the client was sent: a client that joins while a box is held open sees it shut,
+  and so does the engine.
 - **JumpReset is a supporting signal.** Skilled players jump-reset predictable trades at high
   rates, so only perfect 16/16 windows count and two are needed. The `jumpreset` profile is
   excluded from the default pass/fail set.

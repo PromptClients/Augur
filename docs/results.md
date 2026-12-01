@@ -8,7 +8,64 @@ subjects plus every opponent) fails on *any* alert. In 0.3.0 and 0.4.0 that give
 sessions and 192 legit sessions per run (38 cheat and 13 legit profiles); 0.5.0 adds three water
 profiles (120 and 204), 0.6.0 four more (132 and 216), 0.7.0 five more (141 and 237), 0.8.0 four
 cheat profiles (153 and 249), 0.9.0 seven cheat profiles and one legit (174 and 276), 0.10.0 one cheat profile (177 and 279),
-0.10.0 round 11 one more (180 and 282), 0.11.0 two cheat profiles and one legit among plants (186 and 294).
+0.10.0 round 11 one more (180 and 282), 0.11.0 two cheat profiles and one legit among plants (186 and 294),
+0.12.0 the same (186 and 294).
+
+## 0.12.0 (2026-12-01)
+
+### Bot harness
+
+The same 79 gated profiles as 0.11.0 (186 cheat sessions and 294 legit sessions per run); no
+profile was added, since prismarine physics, which the bots use, has no trapdoor-ladder rule and no
+collisions with boats (the real clients cover those). Default configuration, phases in two batches.
+
+| seed | run | cheat sessions caught | within 30 s | time to flag | legit sessions with an alert | legit sessions with a refused packet |
+|---|---|---|---|---|---|---|
+| 1337 | 1 | 185/186 | 182/186 | mean 6.9 s, max 43.5 s | 1/294 (72 sub-threshold violations) | 0/294 |
+| 1337 | 2 | **186/186** | 182/186 | mean 6.8 s, max 59.1 s | **0/294** (55 sub-threshold violations) | **0/294** |
+| 9001 | 1 | **186/186** | 181/186 | mean 7.3 s, max 53.2 s | **0/294** (68 sub-threshold violations) | **0/294** |
+| 9001 | 2 | **186/186** | 181/186 | mean 7.5 s, max 51.2 s | **0/294** (66 sub-threshold violations) | **0/294** |
+
+The slow sessions are `aimassist` on every run (37-46 s: AutoClicker's 400-click stationarity
+requirement, by design), and one each of `crystalaura_norot` at 50 ms (59.1 s, 20 placements),
+`aimassist_strong` at 200 ms (53.2 s) and `tickbase` at 200 ms (31.1 s), and in the second seed-9001
+run `tickbase` at 120 and 200 ms (51.2 s and 40.1 s; flagged by Simulation/Offset at 16.7 s first). The
+committed scorecards are the second runs of each seed. In the first seed-1337 run
+`aimassist` at 200 ms was not flagged within its 60 s, and the legit web-breaking bot at 120 ms drew
+a Velocity/Horizontal alert in the cobweb arena (knockback ratios 0.01-0.78 in single ticks; the
+vertical one is exactly a tick of gravity and drag early, (0.4 - 0.08) × 0.98): the bot-side cobweb
+class seen in 0.8.0 (two such alerts on seed 9001), in a part of the engine this round did not touch.
+The rerun had none.
+
+### Real clients
+
+- Solid things (`--scenario solid`, four vanilla clients teleported every 15 s onto trapdoor
+  ladders, a ladder with a mismatched trapdoor, parked boats, a shulker box step and beside a shulker
+  with no AI, wandering in between): the first run had no alert in 22,689 movement packets (3 over
+  the threshold, each on the first tick after a re-anchor), but 1,461 ticks were left out near boats:
+  the clients push the boats about, and the server's periodic re-sync of a parked boat's unchanged
+  position counted as movement. With "still" meaning both interpolation bounds converged on the
+  boat's position, and only ticks whose touch region reaches a moving boat left out, the second run
+  (with the two Ely Bounce clients) left out 263 ticks; 23,916 movement packets of the four
+  solid-arena clients were predicted, 7 over the threshold (re-anchors again), no alert.
+- Ely Bounce (`--scenario ely`, two clients with an elytra, 300 s, 12,330 movement packets): no
+  alert. Each client's first glide drew one BadPackets/FallFlying violation and walking physics: the
+  elytra was given by a command and used within the round trip, before Augur's main-thread snapshot
+  saw it; fixed (a server-sent elytra in the chest slot is usable at once). Rerun after the fix
+  (200 s, 7,544 movement packets): no FallFlying violation, one tick over the threshold (a client's
+  first jump after joining).
+
+- Windows Sandbox, the BlackOut addon (`thirdparty/blackout-*.json`, five runs of 240 s, one module
+  per client, see [solid things and BlackOut](research/solid-things-and-blackout.md)): Kill Aura+
+  23.5 s, Auto Crystal+ 7.1 s, Offhand+ 17.5 s, Speed+ 1.4 s, Flight+ 2.7 s, Step+ 7.8 s, Packet Fly
+  0.4 s, Jesus+ 4.4 s, Strict No Slow with Meteor's NoSlow 0.2 s, Ping Spoof 6.1 s, Anti Aim 0.5 s;
+  Tick Shift 5.3 s and 3.7 s in a retest that stands still before sprinting (in the wandering run it
+  never banked a tick). Sprint+ Rage has no effect on 1.21.1; Auto Crystal+ with ID prediction placed
+  two crystals in 240 s (not exercised). The ten vanilla opponents and wanderers and the vanilla
+  stop-and-go control stayed clean; the monitor found nothing beyond Meteor's own version check.
+- Windows Sandbox, Marlow's Crystal Optimizer (`thirdparty/legit-crystal-optimizer.json`, two clients
+  in crystal PvP for 240 s against vanilla opponents, 28 and 38 crystals placed): no alert, monitor
+  clean.
 
 ## 0.11.0 (2026-11-30)
 

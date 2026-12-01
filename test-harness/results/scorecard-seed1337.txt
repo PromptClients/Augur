@@ -1,470 +1,488 @@
 phase   bot              profile          result   TTF s  alerts (first, s)                                    bot stats
 ------------------------------------------------------------------------------------------------------------------------
-50ms    legit_50         legit            clean        -  none                                                 hits 151, >3.0 0, kb 32
-50ms    opp_legit_50     opponent         clean        -  none                                                 hits 67, >3.0 0, kb 48, sprint-hits 1
-50ms    reach_50         reach            PASS      11.1  Simulation/Offset@13.8, Velocity/Horizontal@11.1     hits 76, >3.0 7, kb 35, sprint-hits 1
-50ms    opp_reach_50     opponent         clean        -  none                                                 hits 90, >3.0 0, kb 30
-50ms    strong_50        aimassist_strong SLOW      35.7  Aim/Smooth@35.7                                      hits 219, >3.0 0, kb 28, sprint-hits 3
-50ms    opp_strong_50    opponent         clean        -  none                                                 hits 56, >3.0 0, kb 62, sprint-hits 1
-50ms    speed_50         speed            PASS       1.1  Simulation/Offset@1.1                                hits 129, >3.0 0, kb 33, cheat 1217
-50ms    opp_speed_50     opponent         clean        -  none                                                 hits 76, >3.0 0, kb 50, sprint-hits 3
-50ms    nofall_50        nofall           PASS       1.0  GroundSpoof/NoFall@1.0                               hits 129, >3.0 0, kb 40, sprint-hits 3, cheat 327
-50ms    opp_nofall_50    opponent         clean        -  none                                                 hits 110, >3.0 0, kb 42, sprint-hits 2
-50ms    keeps_50         keepsprint       SLOW      46.5  KeepSprint/Slowdown@46.5                             hits 24, >3.0 0, kb 39, sprint-hits 12
-50ms    opp_keeps_50     opponent         clean        -  none                                                 hits 96, >3.0 0, kb 20, sprint-hits 3
-50ms    silent2_50       silentaim2       PASS       1.1  Aim/Sensitivity@18.4, Aim/Snap@1.1                   hits 165, >3.0 0, kb 30, spoofs 172, sprint-hits 2
-50ms    opp_silent2_50   opponent         clean        -  none                                                 hits 63, >3.0 0, kb 52
-50ms    btrack_50        backtrack        PASS       4.3  Backtrack/Stale@4.3, Reach/A@6.5                     hits 128, >3.0 0, kb 22
-50ms    opp_btrack_50    opponent         clean        -  none                                                 hits 57, >3.0 0, kb 37, sprint-hits 1
-50ms    invmove_50       invmove          PASS       0.7  Inventory/Action@11.0, Inventory/Move@0.8, Inventory/Rotate@0.7 hits 126, >3.0 0, kb 45, cheat 369
-50ms    opp_invmove_50   opponent         clean        -  none                                                 hits 120, >3.0 0, kb 48, sprint-hits 1
+50ms    legit_50         legit            clean        -  none                                                 hits 131, >3.0 0, kb 30, sprint-hits 2
+50ms    opp_legit_50     opponent         clean        -  none                                                 hits 75, >3.0 0, kb 42, sprint-hits 2
+50ms    reach_50         reach            PASS      15.8  Simulation/Offset@16.8, Velocity/Horizontal@15.8     hits 90, >3.0 16, kb 37, sprint-hits 2
+50ms    opp_reach_50     opponent         clean        -  none                                                 hits 82, >3.0 0, kb 36, sprint-hits 2
+50ms    strong_50        aimassist_strong PASS      22.6  Aim/Smooth@22.6                                      hits 225, >3.0 0, kb 32, sprint-hits 2
+50ms    opp_strong_50    opponent         clean        -  none                                                 hits 61, >3.0 0, kb 63, sprint-hits 1
+50ms    speed_50         speed            PASS       1.1  Simulation/Offset@1.1                                hits 146, >3.0 0, kb 27, sprint-hits 2, cheat 1221
+50ms    opp_speed_50     opponent         clean        -  none                                                 hits 64, >3.0 0, kb 53
+50ms    nofall_50        nofall           PASS       1.0  GroundSpoof/NoFall@1.0                               hits 112, >3.0 0, kb 36, sprint-hits 1, cheat 297
+50ms    opp_nofall_50    opponent         clean        -  none                                                 hits 111, >3.0 0, kb 38, sprint-hits 1
+50ms    keeps_50         keepsprint       PASS       5.9  KeepSprint/Slowdown@5.9                              hits 42, >3.0 0, kb 41, sprint-hits 25
+50ms    opp_keeps_50     opponent         clean        -  none                                                 hits 95, >3.0 0, kb 30, sprint-hits 1
+50ms    silent2_50       silentaim2       PASS       1.6  Aim/Sensitivity@8.1, Aim/Snap@1.6                    hits 203, >3.0 0, kb 32, spoofs 207, sprint-hits 5
+50ms    opp_silent2_50   opponent         clean        -  none                                                 hits 71, >3.0 0, kb 63, sprint-hits 1
+50ms    btrack_50        backtrack        PASS       1.2  Backtrack/Stale@10.2, Reach/A@1.2                    hits 93, >3.0 0, kb 43, sprint-hits 1
+50ms    opp_btrack_50    opponent         clean        -  none                                                 hits 116, >3.0 0, kb 33
+50ms    invmove_50       invmove          PASS       1.5  Inventory/Action@3.6, Inventory/Move@1.6, Inventory/Rotate@1.5 hits 96, >3.0 0, kb 36, sprint-hits 2, cheat 360
+50ms    opp_invmove_50   opponent         clean        -  none                                                 hits 95, >3.0 0, kb 38, sprint-hits 1
 50ms    lbuild_50        legit_build      clean        -  none                                                 hits 0, >3.0 0, kb 0
 50ms    opp_lbuild_50    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-50ms    surr_50          surround         PASS       1.7  Place/Exact@1.7, Place/Multi@11.0, Place/Rotation@1.7 hits 0, >3.0 0, kb 0, cheat 19
+50ms    surr_50          surround         PASS       1.6  Place/Exact@1.6, Place/Multi@15.1, Place/Rotation@1.6 hits 0, >3.0 0, kb 0, cheat 19
 50ms    opp_surr_50      opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-50ms    fbreak_50        fastbreak        PASS      20.6  FastBreak/Ticks@20.6                                 hits 0, >3.0 0, kb 0
+50ms    fbreak_50        fastbreak        PASS      20.3  FastBreak/Ticks@20.3                                 hits 0, >3.0 0, kb 0
 50ms    opp_fbreak_50    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-50ms    caura_50         crystalaura      PASS       6.0  ActionOrder/Tick@11.6, BadPackets/Entity@6.0         hits 0, >3.0 0, kb 38, cheat 14
-50ms    opp_caura_50     opponent         clean        -  none                                                 hits 97, >3.0 0, kb 2, sprint-hits 1
-50ms    ablock_50        autoblock        PASS       2.2  ActionOrder/Tick@3.0, AutoBlock/Release@7.3, AutoBlock/Shield@2.2 hits 88, >3.0 0, kb 25, cheat 110
-50ms    opp_ablock_50    opponent         clean        -  none                                                 hits 141, >3.0 0, kb 38
-50ms    noweb_50         noweb            PASS       3.0  NoWeb/Stuck@3.0                                      hits 207, >3.0 0, kb 41, cheat 320
-50ms    opp_noweb_50     opponent         clean        -  none                                                 hits 110, >3.0 0, kb 66
-50ms    jesus_50         jesus            PASS       1.4  Simulation/Offset@1.4                                hits 88, >3.0 0, kb 38, cheat 459
-50ms    opp_jesus_50     opponent         clean        -  none                                                 hits 90, >3.0 0, kb 41, sprint-hits 6
+50ms    caura_50         crystalaura      PASS       3.6  ActionOrder/Tick@6.0, BadPackets/Entity@3.6          hits 0, >3.0 0, kb 36, cheat 19
+50ms    opp_caura_50     opponent         clean        -  none                                                 hits 97, >3.0 0, kb 5, sprint-hits 5
+50ms    ablock_50        autoblock        PASS       2.4  ActionOrder/Tick@3.9, AutoBlock/Release@17.5, AutoBlock/Shield@2.4 hits 97, >3.0 0, kb 28, cheat 103
+50ms    opp_ablock_50    opponent         clean        -  none                                                 hits 136, >3.0 0, kb 41
+50ms    noweb_50         noweb            PASS       2.5  NoWeb/Stuck@2.5                                      hits 101, >3.0 0, kb 39, sprint-hits 2, cheat 98
+50ms    opp_noweb_50     opponent         clean        -  none                                                 hits 95, >3.0 0, kb 38
+50ms    jesus_50         jesus            PASS       1.4  Simulation/Offset@1.4                                hits 89, >3.0 0, kb 48, cheat 303
+50ms    opp_jesus_50     opponent         clean        -  none                                                 hits 122, >3.0 0, kb 41, sprint-hits 2
 50ms    steal_50         stealer          PASS      12.7  ChestStealer/Burst@12.7, ChestStealer/Reaction@23.4  hits 0, >3.0 0, kb 0, cheat 16
 50ms    opp_steal_50     opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-50ms    sreset_50        sprintreset      PASS      12.5  SprintReset/Order@12.5                               hits 31, >3.0 0, kb 45, sprint-hits 21, cheat 21
-50ms    opp_sreset_50    opponent         clean        -  none                                                 hits 113, >3.0 0, kb 24, sprint-hits 4
+50ms    sreset_50        sprintreset      PASS      19.4  SprintReset/Order@19.4                               hits 44, >3.0 0, kb 38, sprint-hits 21, cheat 21
+50ms    opp_sreset_50    opponent         clean        -  none                                                 hits 86, >3.0 0, kb 31, sprint-hits 1
 50ms    lelytra_50       legit_elytra     clean        -  none                                                 hits 0, >3.0 0, kb 0
 50ms    opp_lelytra_50   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-50ms    lcrowd_50        legit_crowd      clean        -  none                                                 hits 152, >3.0 0, kb 38, sprint-hits 9
-50ms    opp_lcrowd_50    opponent         clean        -  none                                                 hits 96, >3.0 0, kb 54
-50ms    veldig_50        velocity_dig     PASS       1.3  BadPackets/DuplicateRotation@1.3, Dig/Sequence@2.4, Simulation/Offset@1.3, Timer/Balance@10.6, Timer/Clock@15.7, Timer/Drift@52.3 hits 168, >3.0 0, kb 39, cheat 39
-50ms    opp_veldig_50    opponent         clean        -  none                                                 hits 96, >3.0 0, kb 50
-50ms    nsswitch_50      noslow_switch    PASS       0.8  BadPackets/SlotBurst@7.1, HotbarMacro/Interact@31.1, NoSlow/ItemUse@0.8 hits 72, >3.0 0, kb 25, sprint-hits 1, cheat 349
-50ms    opp_nsswitch_50  opponent         clean        -  none                                                 hits 124, >3.0 0, kb 32, sprint-hits 2
-50ms    nfstat_50        nofall_status    PASS      13.1  Simulation/Offset@13.1                               hits 90, >3.0 0, kb 35, sprint-hits 5, cheat 6
-50ms    opp_nfstat_50    opponent         clean        -  none                                                 hits 79, >3.0 0, kb 36, sprint-hits 2
+50ms    lcrowd_50        legit_crowd      clean        -  none                                                 hits 152, >3.0 0, kb 53, sprint-hits 7
+50ms    opp_lcrowd_50    opponent         clean        -  none                                                 hits 165, >3.0 0, kb 52
+50ms    veldig_50        velocity_dig     PASS       1.1  BadPackets/DuplicateRotation@1.1, Dig/Sequence@1.6, Reach/A@12.2, Simulation/Offset@1.2, Sprint/Omni@51.4, Timer/Balance@4.3, Timer/Clock@8.5, Timer/Drift@52.1 hits 224, >3.0 0, kb 58, cheat 58
+50ms    opp_veldig_50    opponent         clean        -  none                                                 hits 156, >3.0 0, kb 65
+50ms    nsswitch_50      noslow_switch    PASS       0.8  BadPackets/SlotBurst@3.5, HotbarMacro/Interact@25.4, NoSlow/ItemUse@0.8 hits 63, >3.0 0, kb 29, cheat 396
+50ms    opp_nsswitch_50  opponent         clean        -  none                                                 hits 132, >3.0 0, kb 27
+50ms    nfstat_50        nofall_status    PASS       3.0  Simulation/Offset@3.0                                hits 74, >3.0 0, kb 30, cheat 6
+50ms    opp_nfstat_50    opponent         clean        -  none                                                 hits 48, >3.0 0, kb 31, sprint-hits 1
 50ms    rebreak_50       rebreak          PASS       5.2  Dig/Sequence@5.2                                     hits 0, >3.0 0, kb 0, cheat 32
 50ms    opp_rebreak_50   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-50ms    tbase_50         tickbase         PASS      14.6  Simulation/Offset@34.8, Timer/Balance@14.6           hits 85, >3.0 0, kb 43, sprint-hits 1, cheat 149
-50ms    opp_tbase_50     opponent         clean        -  none                                                 hits 112, >3.0 0, kb 34, sprint-hits 2
-50ms    crit_50          criticals_packet PASS       0.6  GroundSpoof/NoGround@3.9, Simulation/Offset@0.6      hits 138, >3.0 0, kb 40, sprint-hits 1, cheat 792
-50ms    opp_crit_50      opponent         clean        -  none                                                 hits 91, >3.0 0, kb 53
-50ms    wspeed_50        waterspeed       PASS       0.7  Simulation/Offset@0.7                                hits 88, >3.0 0, kb 31, sprint-hits 1, cheat 1132
-50ms    opp_wspeed_50    opponent         clean        -  none                                                 hits 74, >3.0 0, kb 36
-50ms    alock_50         aimlock          PASS      17.1  Aim/Smooth@17.1                                      hits 209, >3.0 0, kb 38, sprint-hits 4
-50ms    opp_alock_50     opponent         clean        -  none                                                 hits 109, >3.0 0, kb 63
-50ms    tspeed_50        tolerance_speed  PASS       2.2  Simulation/Drift@2.2, Simulation/Offset@32.1         hits 116, >3.0 0, kb 44, sprint-hits 1, cheat 1122
-50ms    opp_tspeed_50    opponent         clean        -  none                                                 hits 128, >3.0 0, kb 44, sprint-hits 2
-50ms    kswap_50         keepsprint_swap  PASS       3.8  KeepSprint/Slowdown@3.8                              hits 52, >3.0 0, kb 44, sprint-hits 31, cheat 52
-50ms    opp_kswap_50     opponent         clean        -  none                                                 hits 111, >3.0 0, kb 38, sprint-hits 2
-50ms    tpskip_50        tpskip           PASS       4.2  BadPackets/Teleport@4.2, Simulation/Offset@22.4      hits 94, >3.0 0, kb 40, cheat 10
-50ms    opp_tpskip_50    opponent         clean        -  none                                                 hits 104, >3.0 0, kb 42, sprint-hits 1
-50ms    nwbreak_50       noweb_break      PASS       2.0  NoWeb/Stuck@2.0                                      hits 153, >3.0 0, kb 45, sprint-hits 1, cheat 76
-50ms    opp_nwbreak_50   opponent         clean        -  none                                                 hits 113, >3.0 0, kb 50, sprint-hits 1
-50ms    cnorot_50        crystalaura_norot PASS       5.8  Place/Rotation@5.8                                   hits 0, >3.0 0, kb 48, cheat 48
-50ms    opp_cnorot_50    opponent         clean        -  none                                                 hits 113, >3.0 0, kb 5, sprint-hits 2
-50ms    adouble_50       autodoublehand   PASS      18.4  AutoTotem/Reaction@18.4                              hits 154, >3.0 0, kb 52, sprint-hits 1, cheat 12
-50ms    opp_adouble_50   opponent         clean        -  none                                                 hits 121, >3.0 0, kb 45, sprint-hits 1
-50ms    mspoof_50        mace_spoof       PASS       2.8  Backtrack/Stale@13.7, BadPackets/Position@2.8, GroundSpoof/NoGround@3.0, Reach/A@3.4, Simulation/Offset@2.8, Timer/Balance@6.3, Timer/Clock@5.1, Timer/Drift@62.2 hits 108, >3.0 0, kb 59, cheat 108
-50ms    opp_mspoof_50    opponent         clean        -  none                                                 hits 93, >3.0 0, kb 0
-50ms    sslamp_50        stunslam_post    PASS       3.4  BadPackets/Slot@31.9, PacketOrder/Post@3.4, Reach/A@0.8 hits 88, >3.0 0, kb 34, cheat 88
-50ms    opp_sslamp_50    opponent         clean        -  none                                                 hits 54, >3.0 0, kb 39
-50ms    pcatch_50        pearlcatch       PASS      13.9  ActionOrder/Tick@13.9, BadPackets/SlotBurst@16.0, HotbarMacro/Interact@28.4 hits 82, >3.0 0, kb 36, cheat 21
-50ms    opp_pcatch_50    opponent         clean        -  none                                                 hits 59, >3.0 0, kb 37, sprint-hits 2
-50ms    eswap_50         elytraswap       PASS       8.9  ActionOrder/Tick@8.9, HotbarMacro/Interact@30.4      hits 84, >3.0 0, kb 40, sprint-hits 1, cheat 20
-50ms    opp_eswap_50     opponent         clean        -  none                                                 hits 67, >3.0 0, kb 32, sprint-hits 1
-50ms    nslag_50         noslow_lag       PASS       0.8  Backtrack/Stale@23.1, BadPackets/Transaction@61.1, Hitbox/Aim@20.9, NoSlow/ItemUse@0.8, Reach/A@1.5, Simulation/Offset@2.1, Velocity/Horizontal@21.4 hits 77, >3.0 0, kb 29, sprint-hits 1, cheat 1218
-50ms    opp_nslag_50     opponent         clean        -  none                                                 hits 96, >3.0 0, kb 30, sprint-hits 1
-50ms    ltimed_50        legit_timed      clean        -  none                                                 hits 27, >3.0 0, kb 38, sprint-hits 16
-50ms    opp_ltimed_50    opponent         clean        -  none                                                 hits 109, >3.0 0, kb 18, sprint-hits 1
-50ms    assist_50        aimassist        SLOW      41.5  AutoClicker/Distribution@41.5                        hits 201, >3.0 0, kb 35
-50ms    opp_assist_50    opponent         clean        -  none                                                 hits 70, >3.0 0, kb 49
-50ms    silent_50        silentaim        PASS       5.4  Aim/Sensitivity@8.7, Aim/Snap@5.4, Backtrack/Stale@4.5 hits 161, >3.0 0, kb 34, spoofs 189, sprint-hits 3
-50ms    opp_silent_50    opponent         clean        -  none                                                 hits 76, >3.0 0, kb 56, sprint-hits 3
-50ms    fly_50           fly              PASS       1.2  Simulation/Offset@1.2                                hits 83, >3.0 0, kb 38, sprint-hits 4, cheat 624
-50ms    opp_fly_50       opponent         clean        -  none                                                 hits 101, >3.0 0, kb 31
-50ms    timer_50         timer            PASS      11.0  Simulation/Offset@19.5, Timer/Balance@5.5, Timer/Clock@11.0, Timer/Drift@51.8 hits 115, >3.0 0, kb 25, sprint-hits 1, cheat 121
-50ms    opp_timer_50     opponent         clean        -  none                                                 hits 48, >3.0 0, kb 45
-50ms    aura_50          killaura         PASS       0.6  NoSwing/Attack@0.6, PacketOrder/Post@4.4, Reach/A@4.8 hits 133, >3.0 0, kb 24, cheat 31
-50ms    opp_aura_50      opponent         clean        -  none                                                 hits 61, >3.0 0, kb 40
-50ms    trigger_50       triggerbot       PASS      12.7  TriggerBot/Latency@12.7                              hits 162, >3.0 0, kb 33, sprint-hits 15
-50ms    opp_trigger_50   opponent         clean        -  none                                                 hits 76, >3.0 0, kb 53
-50ms    linv_50          legit_inv        clean        -  none                                                 hits 89, >3.0 0, kb 48
-50ms    opp_linv_50      opponent         clean        -  none                                                 hits 107, >3.0 0, kb 31
-50ms    atotem_50        autototem        PASS      18.4  AutoTotem/Reaction@18.4, Inventory/Action@7.8, Inventory/Move@3.4, Inventory/Rotate@3.3 hits 138, >3.0 0, kb 43
-50ms    opp_atotem_50    opponent         clean        -  none                                                 hits 80, >3.0 0, kb 46
-50ms    scaff_50         scaffold         PASS       3.9  Place/Exact@2.9, Place/Rotation@3.9                  hits 0, >3.0 0, kb 0, cheat 69
+50ms    tbase_50         tickbase         PASS       9.4  Simulation/Offset@58.3, Timer/Balance@9.4            hits 77, >3.0 0, kb 42, cheat 143
+50ms    opp_tbase_50     opponent         clean        -  none                                                 hits 110, >3.0 0, kb 32, sprint-hits 1
+50ms    crit_50          criticals_packet PASS       0.7  GroundSpoof/NoGround@10.7, Simulation/Offset@0.7     hits 127, >3.0 0, kb 41, sprint-hits 1, cheat 800
+50ms    opp_crit_50      opponent         clean        -  none                                                 hits 121, >3.0 0, kb 49
+50ms    wspeed_50        waterspeed       PASS       0.6  Simulation/Offset@0.6                                hits 104, >3.0 0, kb 27, sprint-hits 3, cheat 1151
+50ms    opp_wspeed_50    opponent         clean        -  none                                                 hits 78, >3.0 0, kb 38
+50ms    alock_50         aimlock          PASS      16.7  Aim/Smooth@16.7                                      hits 187, >3.0 0, kb 43, sprint-hits 3
+50ms    opp_alock_50     opponent         clean        -  none                                                 hits 114, >3.0 0, kb 61
+50ms    tspeed_50        tolerance_speed  PASS       2.3  Simulation/Drift@2.3                                 hits 88, >3.0 0, kb 45, sprint-hits 1, cheat 1167
+50ms    opp_tspeed_50    opponent         clean        -  none                                                 hits 140, >3.0 0, kb 41, sprint-hits 1
+50ms    kswap_50         keepsprint_swap  PASS      11.5  KeepSprint/Slowdown@11.5                             hits 47, >3.0 0, kb 41, sprint-hits 26, cheat 47
+50ms    opp_kswap_50     opponent         clean        -  none                                                 hits 119, >3.0 0, kb 35, sprint-hits 1
+50ms    tpskip_50        tpskip           PASS       4.2  BadPackets/Teleport@4.2, Simulation/Offset@16.4      hits 108, >3.0 0, kb 36, sprint-hits 1, cheat 10
+50ms    opp_tpskip_50    opponent         clean        -  none                                                 hits 107, >3.0 0, kb 38
+50ms    nwbreak_50       noweb_break      PASS       2.2  NoWeb/Stuck@2.2                                      hits 176, >3.0 0, kb 47, sprint-hits 1, cheat 122
+50ms    opp_nwbreak_50   opponent         clean        -  none                                                 hits 141, >3.0 0, kb 52, sprint-hits 1
+50ms    cnorot_50        crystalaura_norot SLOW      59.1  Place/Rotation@59.1                                  hits 0, >3.0 0, kb 45, cheat 20
+50ms    opp_cnorot_50    opponent         clean        -  none                                                 hits 122, >3.0 0, kb 0
+50ms    adouble_50       autodoublehand   PASS      23.4  AutoTotem/Reaction@23.4                              hits 117, >3.0 0, kb 46, sprint-hits 2, cheat 12
+50ms    opp_adouble_50   opponent         clean        -  none                                                 hits 101, >3.0 0, kb 37
+50ms    mspoof_50        mace_spoof       PASS       1.5  Backtrack/Stale@6.5, BadPackets/Position@1.5, GroundSpoof/NoGround@1.5, Reach/A@14.5, Simulation/Offset@1.5, Timer/Balance@6.5, Timer/Clock@4.4, Timer/Drift@61.1 hits 125, >3.0 0, kb 60, sprint-hits 1, cheat 125
+50ms    opp_mspoof_50    opponent         clean        -  none                                                 hits 83, >3.0 0, kb 0
+50ms    sslamp_50        stunslam_post    PASS       3.7  BadPackets/Slot@20.7, PacketOrder/Post@3.7           hits 89, >3.0 0, kb 38, cheat 89
+50ms    opp_sslamp_50    opponent         clean        -  none                                                 hits 75, >3.0 0, kb 36
+50ms    pcatch_50        pearlcatch       PASS      10.6  ActionOrder/Tick@10.6, BadPackets/SlotBurst@13.2, HotbarMacro/Interact@33.5 hits 71, >3.0 0, kb 35, sprint-hits 1, cheat 19
+50ms    opp_pcatch_50    opponent         clean        -  none                                                 hits 70, >3.0 0, kb 39, sprint-hits 2
+50ms    eswap_50         elytraswap       PASS       8.2  ActionOrder/Tick@8.2, HotbarMacro/Interact@27.2      hits 87, >3.0 0, kb 37, sprint-hits 1, cheat 21
+50ms    opp_eswap_50     opponent         clean        -  none                                                 hits 60, >3.0 0, kb 40, sprint-hits 1
+50ms    nslag_50         noslow_lag       PASS       0.8  Backtrack/Stale@19.1, BadPackets/Transaction@61.2, Hitbox/Aim@8.7, NoSlow/ItemUse@0.8, Reach/A@10.7, Simulation/Offset@5.2 hits 81, >3.0 0, kb 30, sprint-hits 1, cheat 1220
+50ms    opp_nslag_50     opponent         clean        -  none                                                 hits 104, >3.0 0, kb 33
+50ms    smeadow_50       speed_meadow     PASS       1.2  Simulation/Offset@1.2                                hits 114, >3.0 0, kb 36, sprint-hits 3, cheat 1221
+50ms    opp_smeadow_50   opponent         clean        -  none                                                 hits 97, >3.0 0, kb 42
+50ms    ltimed_50        legit_timed      clean        -  none                                                 hits 43, >3.0 0, kb 43, sprint-hits 25
+50ms    opp_ltimed_50    opponent         clean        -  none                                                 hits 99, >3.0 0, kb 32, sprint-hits 3
+50ms    assist_50        aimassist        SLOW      37.0  AutoClicker/Distribution@37.0                        hits 269, >3.0 0, kb 40
+50ms    opp_assist_50    opponent         clean        -  none                                                 hits 99, >3.0 0, kb 61, sprint-hits 1
+50ms    silent_50        silentaim        PASS       3.2  Aim/Sensitivity@8.2, Aim/Snap@3.2, Backtrack/Stale@13.1 hits 178, >3.0 0, kb 36, spoofs 206, sprint-hits 4
+50ms    opp_silent_50    opponent         clean        -  none                                                 hits 89, >3.0 0, kb 54, sprint-hits 2
+50ms    fly_50           fly              PASS       2.3  Simulation/Offset@2.3                                hits 92, >3.0 0, kb 39, sprint-hits 3, cheat 520
+50ms    opp_fly_50       opponent         clean        -  none                                                 hits 117, >3.0 0, kb 32
+50ms    timer_50         timer            PASS      10.9  Simulation/Offset@18.7, Timer/Balance@5.5, Timer/Clock@10.9, Timer/Drift@51.8 hits 137, >3.0 0, kb 32, cheat 122
+50ms    opp_timer_50     opponent         clean        -  none                                                 hits 55, >3.0 0, kb 48
+50ms    aura_50          killaura         PASS       0.5  MultiAura/Targets@7.5, NoSwing/Attack@0.5, PacketOrder/Post@6.3, Reach/A@16.8 hits 120, >3.0 0, kb 37, sprint-hits 3, cheat 61
+50ms    opp_aura_50      opponent         clean        -  none                                                 hits 99, >3.0 0, kb 42, sprint-hits 2
+50ms    trigger_50       triggerbot       PASS      14.6  TriggerBot/Latency@14.6                              hits 155, >3.0 0, kb 37, sprint-hits 13
+50ms    opp_trigger_50   opponent         clean        -  none                                                 hits 93, >3.0 0, kb 51, sprint-hits 1
+50ms    linv_50          legit_inv        clean        -  none                                                 hits 74, >3.0 0, kb 42
+50ms    opp_linv_50      opponent         clean        -  none                                                 hits 83, >3.0 0, kb 29
+50ms    atotem_50        autototem        PASS      18.4  AutoTotem/Reaction@18.4, Inventory/Action@5.8, Inventory/Move@3.4, Inventory/Rotate@3.4 hits 107, >3.0 0, kb 40, sprint-hits 1
+50ms    opp_atotem_50    opponent         clean        -  none                                                 hits 63, >3.0 0, kb 38
+50ms    scaff_50         scaffold         PASS       3.9  Place/Exact@2.8, Place/Rotation@3.9                  hits 0, >3.0 0, kb 0, cheat 62
 50ms    opp_scaff_50     opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-50ms    fplace_50        fastplace        PASS       4.1  FastPlace/Interval@4.1, Place/Rotation@2.8           hits 0, >3.0 0, kb 0, cheat 434
+50ms    fplace_50        fastplace        PASS       4.0  FastPlace/Interval@4.0, Place/Rotation@2.8           hits 0, >3.0 0, kb 0, cheat 435
 50ms    opp_fplace_50    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-50ms    lcrys_50         legit_crystal    clean        -  none                                                 hits 0, >3.0 0, kb 34
-50ms    opp_lcrys_50     opponent         clean        -  none                                                 hits 93, >3.0 0, kb 1, sprint-hits 2
-50ms    lshield_50       legit_shield     clean        -  none                                                 hits 86, >3.0 0, kb 28, sprint-hits 4
-50ms    opp_lshield_50   opponent         clean        -  none                                                 hits 105, >3.0 0, kb 39, sprint-hits 1
-50ms    lweb_50          legit_web        clean        -  none                                                 hits 147, >3.0 0, kb 48
-50ms    opp_lweb_50      opponent         clean        -  none                                                 hits 142, >3.0 0, kb 42
-50ms    lwater_50        legit_water      clean        -  none                                                 hits 109, >3.0 0, kb 37, sprint-hits 1
-50ms    opp_lwater_50    opponent         clean        -  none                                                 hits 92, >3.0 0, kb 44, sprint-hits 2
+50ms    lcrys_50         legit_crystal    clean        -  none                                                 hits 0, >3.0 0, kb 36
+50ms    opp_lcrys_50     opponent         clean        -  none                                                 hits 110, >3.0 0, kb 1
+50ms    lshield_50       legit_shield     clean        -  none                                                 hits 60, >3.0 0, kb 28, sprint-hits 2
+50ms    opp_lshield_50   opponent         clean        -  none                                                 hits 118, >3.0 0, kb 29
+50ms    lweb_50          legit_web        clean        -  none                                                 hits 152, >3.0 0, kb 57
+50ms    opp_lweb_50      opponent         clean        -  none                                                 hits 164, >3.0 0, kb 48
+50ms    lwater_50        legit_water      clean        -  none                                                 hits 99, >3.0 0, kb 41, sprint-hits 2
+50ms    opp_lwater_50    opponent         clean        -  none                                                 hits 99, >3.0 0, kb 39
 50ms    lloot_50         legit_loot       clean        -  none                                                 hits 0, >3.0 0, kb 0
 50ms    opp_lloot_50     opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-50ms    lwtap_50         legit_wtap       clean        -  none                                                 hits 38, >3.0 0, kb 41, sprint-hits 29
-50ms    opp_lwtap_50     opponent         clean        -  none                                                 hits 101, >3.0 0, kb 31, sprint-hits 5
-50ms    pspoof_50        pingspoof        PASS       9.8  Backtrack/Stale@7.8, BadPackets/Transaction@61.1, Disabler/Transaction@9.8, Hitbox/Aim@1.8, Reach/A@1.4, Simulation/Offset@2.2, Velocity/Horizontal@5.6 hits 120, >3.0 0, kb 50, sprint-hits 1, cheat 1219
-50ms    opp_pspoof_50    opponent         clean        -  none                                                 hits 127, >3.0 0, kb 31, sprint-hits 1
-50ms    efly_50          elytrafly        PASS       2.9  Simulation/Offset@2.9                                hits 0, >3.0 0, kb 0, cheat 1173
+50ms    lwtap_50         legit_wtap       clean        -  none                                                 hits 33, >3.0 0, kb 45, sprint-hits 23
+50ms    opp_lwtap_50     opponent         clean        -  none                                                 hits 122, >3.0 0, kb 27, sprint-hits 2
+50ms    pspoof_50        pingspoof        PASS       7.3  Backtrack/Stale@26.5, BadPackets/Transaction@61.2, Disabler/Transaction@7.3, Hitbox/Aim@1.8, Reach/A@1.5, Simulation/Offset@3.2, Velocity/Horizontal@31.3 hits 115, >3.0 0, kb 45, sprint-hits 1, cheat 1222
+50ms    opp_pspoof_50    opponent         clean        -  none                                                 hits 118, >3.0 0, kb 26, sprint-hits 1
+50ms    efly_50          elytrafly        PASS       2.9  Simulation/Offset@2.9                                hits 0, >3.0 0, kb 0, cheat 1174
 50ms    opp_efly_50      opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-50ms    collide_50       collidespeed     SLOW      38.2  Simulation/Offset@38.2                               hits 203, >3.0 0, kb 48, sprint-hits 16, cheat 53
-50ms    opp_collide_50   opponent         clean        -  none                                                 hits 119, >3.0 0, kb 61, sprint-hits 1
-50ms    nsreuse_50       noslow_reuse     PASS       2.8  BadPackets/UseWhileUsing@2.8, NoSlow/ItemUse@2.8     hits 62, >3.0 0, kb 32, sprint-hits 2, cheat 170
-50ms    opp_nsreuse_50   opponent         clean        -  none                                                 hits 102, >3.0 0, kb 29, sprint-hits 1
-50ms    lfall_50         legit_fall       clean        -  none                                                 hits 114, >3.0 0, kb 41, sprint-hits 1
-50ms    opp_lfall_50     opponent         clean        -  none                                                 hits 85, >3.0 0, kb 43, sprint-hits 2
-50ms    nwdig_50         noweb_dig        PASS       1.8  Dig/Geometry@1.9, Dig/Sequence@1.8, NoWeb/Stuck@1.9, Simulation/Offset@24.4 hits 141, >3.0 0, kb 30, cheat 308
-50ms    opp_nwdig_50     opponent         clean        -  none                                                 hits 95, >3.0 0, kb 51
-50ms    espam_50         elytra_spam      PASS       0.2  BadPackets/FallFlying@0.2, Simulation/Offset@2.2     hits 52, >3.0 0, kb 37, sprint-hits 3, cheat 985
-50ms    opp_espam_50     opponent         clean        -  none                                                 hits 119, >3.0 0, kb 27
-50ms    invswap_50       invmove_swap     PASS       6.8  Inventory/Instant@6.8                                hits 117, >3.0 0, kb 34, sprint-hits 2, cheat 41
-50ms    opp_invswap_50   opponent         clean        -  none                                                 hits 73, >3.0 0, kb 46
-50ms    llake_50         legit_lake       clean        -  none                                                 hits 85, >3.0 0, kb 40
-50ms    opp_llake_50     opponent         clean        -  none                                                 hits 111, >3.0 0, kb 34
-50ms    vlake_50         velocity_lake    PASS       7.6  Simulation/Offset@7.6                                hits 161, >3.0 0, kb 37, cheat 37
-50ms    opp_vlake_50     opponent         clean        -  none                                                 hits 81, >3.0 0, kb 51, sprint-hits 1
-50ms    mfix_50          movefix          PASS      16.7  Aim/Smooth@16.7                                      hits 217, >3.0 0, kb 32, sprint-hits 3, cheat 1220
-50ms    opp_mfix_50      opponent         clean        -  none                                                 hits 67, >3.0 0, kb 60
-50ms    tglide_50        tolerance_glide  PASS       8.4  Simulation/Drift@8.4                                 hits 87, >3.0 0, kb 43, sprint-hits 2, cheat 331
-50ms    opp_tglide_50    opponent         clean        -  none                                                 hits 128, >3.0 0, kb 35, sprint-hits 2
-50ms    ltp_50           legit_tp         clean        -  none                                                 hits 99, >3.0 0, kb 46, sprint-hits 1
-50ms    opp_ltp_50       opponent         clean        -  none                                                 hits 103, >3.0 0, kb 36
-50ms    lwbreak_50       legit_webbreak   clean        -  none                                                 hits 84, >3.0 0, kb 45, sprint-hits 1
-50ms    opp_lwbreak_50   opponent         clean        -  none                                                 hits 138, >3.0 0, kb 34
-50ms    cexact_50        crystalaura_exact PASS       5.1  AutoCrystal/Exact@5.2, Place/Exact@5.1               hits 0, >3.0 0, kb 45, cheat 43
-50ms    opp_cexact_50    opponent         clean        -  none                                                 hits 164, >3.0 0, kb 1, sprint-hits 2
-50ms    atdelay_50       autototem_delay  PASS       3.6  Inventory/Action@6.6, Inventory/Move@3.7, Inventory/Rotate@3.6 hits 104, >3.0 0, kb 50, sprint-hits 1, cheat 20
-50ms    opp_atdelay_50   opponent         clean        -  none                                                 hits 121, >3.0 0, kb 41, sprint-hits 1
-50ms    lmace_50         legit_mace       clean        -  none                                                 hits 108, >3.0 0, kb 42
-50ms    opp_lmace_50     opponent         clean        -  none                                                 hits 77, >3.0 0, kb 40
-50ms    sslam_50         stunslam         PASS       0.7  ActionOrder/Tick@0.7, BadPackets/SlotBurst@34.2      hits 80, >3.0 0, kb 36, sprint-hits 2, cheat 80
-50ms    opp_sslam_50     opponent         clean        -  none                                                 hits 55, >3.0 0, kb 35
-50ms    bswap_50         breachswap_silent PASS       4.0  ActionOrder/Tick@4.0, AttributeSwap/RoundTrip@7.1, BadPackets/Slot@28.5 hits 89, >3.0 0, kb 38, cheat 89
-50ms    opp_bswap_50     opponent         clean        -  none                                                 hits 57, >3.0 0, kb 39
-50ms    wmacro_50        windcharge_macro PASS       9.6  ActionOrder/Tick@9.6, HotbarMacro/Interact@30.6, UseRotation/Mismatch@9.6 hits 86, >3.0 0, kb 28, sprint-hits 1, cheat 19
-50ms    opp_wmacro_50    opponent         clean        -  none                                                 hits 53, >3.0 0, kb 33, sprint-hits 1
-50ms    icart_50         instacart        PASS       9.4  ActionOrder/Tick@9.4, BadPackets/SlotBurst@12.0, HotbarMacro/Interact@31.6, Place/Exact@6.7, Place/Multi@9.4, Place/Rotation@6.7 hits 100, >3.0 0, kb 44, sprint-hits 1, cheat 20
-50ms    opp_icart_50     opponent         clean        -  none                                                 hits 85, >3.0 0, kb 41
-120ms   legit_120        legit            clean        -  none                                                 hits 110, >3.0 0, kb 36, sprint-hits 2
-120ms   opp_legit_120    opponent         clean        -  none                                                 hits 82, >3.0 0, kb 40, sprint-hits 2
-120ms   reach_120        reach            PASS      23.9  Reach/A@26.2, Simulation/Offset@23.9, Velocity/Horizontal@25.3 hits 80, >3.0 11, kb 27
-120ms   opp_reach_120    opponent         clean        -  none                                                 hits 60, >3.0 0, kb 30
-120ms   strong_120       aimassist_strong PASS      16.9  Aim/Smooth@16.9                                      hits 241, >3.0 0, kb 44, sprint-hits 7
-120ms   opp_strong_120   opponent         clean        -  none                                                 hits 112, >3.0 0, kb 64, sprint-hits 2
-120ms   speed_120        speed            PASS       1.0  Simulation/Offset@1.0                                hits 110, >3.0 0, kb 37, sprint-hits 1, cheat 1216
-120ms   opp_speed_120    opponent         clean        -  none                                                 hits 83, >3.0 0, kb 41, sprint-hits 3
-120ms   nofall_120       nofall           PASS       0.8  GroundSpoof/NoFall@0.8                               hits 101, >3.0 0, kb 39, cheat 310
-120ms   opp_nofall_120   opponent         clean        -  none                                                 hits 93, >3.0 0, kb 33, sprint-hits 1
-120ms   keeps_120        keepsprint       PASS      13.2  KeepSprint/Slowdown@13.2                             hits 27, >3.0 0, kb 44, sprint-hits 17
-120ms   opp_keeps_120    opponent         clean        -  none                                                 hits 131, >3.0 0, kb 21, sprint-hits 2
-120ms   silent2_120      silentaim2       PASS       3.0  Aim/Sensitivity@8.5, Aim/Snap@3.0                    hits 214, >3.0 0, kb 36, spoofs 222, sprint-hits 4
-120ms   opp_silent2_120  opponent         clean        -  none                                                 hits 76, >3.0 0, kb 63
-120ms   btrack_120       backtrack        PASS       8.3  Backtrack/Stale@11.8, Reach/A@8.3                    hits 92, >3.0 0, kb 35
-120ms   opp_btrack_120   opponent         clean        -  none                                                 hits 71, >3.0 0, kb 36, sprint-hits 1
-120ms   invmove_120      invmove          PASS       0.4  Inventory/Action@2.7, Inventory/Move@0.4, Inventory/Rotate@0.4 hits 114, >3.0 0, kb 42, cheat 372
-120ms   opp_invmove_120  opponent         clean        -  none                                                 hits 106, >3.0 0, kb 43, sprint-hits 1
+50ms    collide_50       collidespeed     PASS       3.2  Simulation/Offset@3.2                                hits 193, >3.0 0, kb 46, sprint-hits 12, cheat 87
+50ms    opp_collide_50   opponent         clean        -  none                                                 hits 131, >3.0 0, kb 59, sprint-hits 1
+50ms    nsreuse_50       noslow_reuse     PASS       0.9  BadPackets/UseWhileUsing@0.9, NoSlow/ItemUse@0.9     hits 44, >3.0 0, kb 34, cheat 188
+50ms    opp_nsreuse_50   opponent         clean        -  none                                                 hits 105, >3.0 0, kb 25
+50ms    lfall_50         legit_fall       clean        -  none                                                 hits 85, >3.0 0, kb 36, sprint-hits 2
+50ms    opp_lfall_50     opponent         clean        -  none                                                 hits 67, >3.0 0, kb 35, sprint-hits 2
+50ms    nwdig_50         noweb_dig        PASS       0.9  Dig/Geometry@1.0, Dig/Sequence@0.9, NoWeb/Stuck@0.9, Simulation/Offset@7.8 hits 157, >3.0 0, kb 35, cheat 205
+50ms    opp_nwdig_50     opponent         clean        -  none                                                 hits 92, >3.0 0, kb 57
+50ms    espam_50         elytra_spam      PASS       0.1  BadPackets/FallFlying@0.1, Simulation/Offset@2.0     hits 79, >3.0 0, kb 42, sprint-hits 4, cheat 916
+50ms    opp_espam_50     opponent         clean        -  none                                                 hits 117, >3.0 0, kb 34, sprint-hits 1
+50ms    invswap_50       invmove_swap     PASS       5.3  Inventory/Instant@5.3                                hits 142, >3.0 0, kb 36, sprint-hits 1, cheat 41
+50ms    opp_invswap_50   opponent         clean        -  none                                                 hits 81, >3.0 0, kb 50, sprint-hits 1
+50ms    llake_50         legit_lake       clean        -  none                                                 hits 67, >3.0 0, kb 39, sprint-hits 3
+50ms    opp_llake_50     opponent         clean        -  none                                                 hits 104, >3.0 0, kb 29, sprint-hits 1
+50ms    vlake_50         velocity_lake    PASS       6.6  Simulation/Offset@6.6                                hits 152, >3.0 0, kb 36, sprint-hits 2, cheat 36
+50ms    opp_vlake_50     opponent         clean        -  none                                                 hits 95, >3.0 0, kb 48
+50ms    mfix_50          movefix          PASS      16.7  Aim/Smooth@16.7                                      hits 238, >3.0 0, kb 35, sprint-hits 2, cheat 1222
+50ms    opp_mfix_50      opponent         clean        -  none                                                 hits 65, >3.0 0, kb 62
+50ms    tglide_50        tolerance_glide  PASS       7.0  Simulation/Drift@7.0                                 hits 81, >3.0 0, kb 40, sprint-hits 2, cheat 334
+50ms    opp_tglide_50    opponent         clean        -  none                                                 hits 109, >3.0 0, kb 32, sprint-hits 1
+50ms    ltp_50           legit_tp         clean        -  none                                                 hits 108, >3.0 0, kb 39
+50ms    opp_ltp_50       opponent         clean        -  none                                                 hits 86, >3.0 0, kb 39
+50ms    lwbreak_50       legit_webbreak   clean        -  none                                                 hits 149, >3.0 0, kb 43
+50ms    opp_lwbreak_50   opponent         clean        -  none                                                 hits 140, >3.0 0, kb 49
+50ms    cexact_50        crystalaura_exact PASS       3.5  AutoCrystal/Exact@3.5, Place/Exact@4.3               hits 0, >3.0 0, kb 54, cheat 30
+50ms    opp_cexact_50    opponent         clean        -  none                                                 hits 185, >3.0 0, kb 3, sprint-hits 1
+50ms    atdelay_50       autototem_delay  PASS       3.6  Inventory/Action@4.5, Inventory/Move@4.1, Inventory/Rotate@3.6 hits 93, >3.0 0, kb 51, cheat 18
+50ms    opp_atdelay_50   opponent         clean        -  none                                                 hits 133, >3.0 0, kb 37, sprint-hits 1
+50ms    lmace_50         legit_mace       clean        -  none                                                 hits 111, >3.0 0, kb 46
+50ms    opp_lmace_50     opponent         clean        -  none                                                 hits 73, >3.0 0, kb 40, sprint-hits 1
+50ms    sslam_50         stunslam         PASS       1.3  ActionOrder/Tick@1.3, BadPackets/SlotBurst@5.7       hits 101, >3.0 0, kb 41, sprint-hits 2, cheat 101
+50ms    opp_sslam_50     opponent         clean        -  none                                                 hits 64, >3.0 0, kb 38
+50ms    bswap_50         breachswap_silent PASS       3.9  ActionOrder/Tick@3.9, AttributeSwap/RoundTrip@11.1, BadPackets/Slot@48.7 hits 85, >3.0 0, kb 36, sprint-hits 1, cheat 85
+50ms    opp_bswap_50     opponent         clean        -  none                                                 hits 44, >3.0 0, kb 36
+50ms    wmacro_50        windcharge_macro PASS       8.2  ActionOrder/Tick@8.2, HotbarMacro/Interact@28.9, UseRotation/Mismatch@8.2 hits 73, >3.0 0, kb 27, sprint-hits 2, cheat 20
+50ms    opp_wmacro_50    opponent         clean        -  none                                                 hits 49, >3.0 0, kb 30
+50ms    icart_50         instacart        PASS       9.3  ActionOrder/Tick@9.3, BadPackets/SlotBurst@12.0, HotbarMacro/Interact@28.5, Place/Exact@6.8, Place/Multi@9.3, Place/Rotation@9.3 hits 102, >3.0 0, kb 40, cheat 21
+50ms    opp_icart_50     opponent         clean        -  none                                                 hits 67, >3.0 0, kb 43, sprint-hits 1
+50ms    lmeadow_50       legit_meadow     clean        -  none                                                 hits 91, >3.0 0, kb 43, sprint-hits 1
+50ms    opp_lmeadow_50   opponent         clean        -  none                                                 hits 118, >3.0 0, kb 35, sprint-hits 2
+50ms    fmeadow_50       fly_meadow       PASS       1.2  Simulation/Offset@1.2                                hits 65, >3.0 0, kb 35, sprint-hits 2, cheat 560
+50ms    opp_fmeadow_50   opponent         clean        -  none                                                 hits 75, >3.0 0, kb 29, sprint-hits 1
+120ms   legit_120        legit            clean        -  none                                                 hits 135, >3.0 0, kb 38, sprint-hits 3
+120ms   opp_legit_120    opponent         clean        -  none                                                 hits 88, >3.0 0, kb 51, sprint-hits 2
+120ms   reach_120        reach            PASS      16.4  Simulation/Offset@20.6, Velocity/Horizontal@16.4     hits 91, >3.0 7, kb 36
+120ms   opp_reach_120    opponent         clean        -  none                                                 hits 95, >3.0 0, kb 36
+120ms   strong_120       aimassist_strong PASS      17.1  Aim/Smooth@17.1                                      hits 248, >3.0 0, kb 46, sprint-hits 2
+120ms   opp_strong_120   opponent         clean        -  none                                                 hits 128, >3.0 0, kb 64, sprint-hits 1
+120ms   speed_120        speed            PASS       0.9  Simulation/Offset@0.9                                hits 103, >3.0 0, kb 39, sprint-hits 1, cheat 1215
+120ms   opp_speed_120    opponent         clean        -  none                                                 hits 94, >3.0 0, kb 42
+120ms   nofall_120       nofall           PASS       0.8  GroundSpoof/NoFall@0.8                               hits 96, >3.0 0, kb 36, sprint-hits 1, cheat 326
+120ms   opp_nofall_120   opponent         clean        -  none                                                 hits 91, >3.0 0, kb 33, sprint-hits 1
+120ms   keeps_120        keepsprint       PASS       9.4  KeepSprint/Slowdown@9.4                              hits 33, >3.0 0, kb 39, sprint-hits 20
+120ms   opp_keeps_120    opponent         clean        -  none                                                 hits 103, >3.0 0, kb 25
+120ms   silent2_120      silentaim2       PASS       0.8  Aim/Sensitivity@8.0, Aim/Snap@0.8                    hits 185, >3.0 0, kb 37, spoofs 193, sprint-hits 3
+120ms   opp_silent2_120  opponent         clean        -  none                                                 hits 82, >3.0 0, kb 53, sprint-hits 4
+120ms   btrack_120       backtrack        PASS       8.3  Backtrack/Stale@20.4, Reach/A@8.3                    hits 95, >3.0 0, kb 24, sprint-hits 1
+120ms   opp_btrack_120   opponent         clean        -  none                                                 hits 61, >3.0 0, kb 39, sprint-hits 1
+120ms   invmove_120      invmove          PASS       1.8  Inventory/Action@5.9, Inventory/Move@1.9, Inventory/Rotate@1.8 hits 106, >3.0 0, kb 43, sprint-hits 2, cheat 360
+120ms   opp_invmove_120  opponent         clean        -  none                                                 hits 98, >3.0 0, kb 40
 120ms   lbuild_120       legit_build      clean        -  none                                                 hits 0, >3.0 0, kb 0
 120ms   opp_lbuild_120   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
 120ms   surr_120         surround         PASS       1.4  Place/Exact@1.4, Place/Multi@7.6, Place/Rotation@1.4 hits 0, >3.0 0, kb 0, cheat 19
 120ms   opp_surr_120     opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-120ms   fbreak_120       fastbreak        PASS      19.5  FastBreak/Ticks@19.5                                 hits 0, >3.0 0, kb 0
+120ms   fbreak_120       fastbreak        PASS      19.4  FastBreak/Ticks@19.4                                 hits 0, >3.0 0, kb 0
 120ms   opp_fbreak_120   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-120ms   caura_120        crystalaura      PASS       4.9  ActionOrder/Tick@18.0, BadPackets/Entity@4.9         hits 0, >3.0 0, kb 41, cheat 17
-120ms   opp_caura_120    opponent         clean        -  none                                                 hits 97, >3.0 0, kb 0
-120ms   ablock_120       autoblock        PASS       1.8  ActionOrder/Tick@2.5, AutoBlock/Release@18.4, AutoBlock/Shield@1.8 hits 61, >3.0 0, kb 24, cheat 109
-120ms   opp_ablock_120   opponent         clean        -  none                                                 hits 156, >3.0 0, kb 30
-120ms   noweb_120        noweb            PASS       0.8  NoWeb/Stuck@0.8                                      hits 186, >3.0 0, kb 51, cheat 224
-120ms   opp_noweb_120    opponent         clean        -  none                                                 hits 141, >3.0 0, kb 58
-120ms   jesus_120        jesus            PASS       1.5  Simulation/Offset@1.5                                hits 139, >3.0 0, kb 31, cheat 406
-120ms   opp_jesus_120    opponent         clean        -  none                                                 hits 74, >3.0 0, kb 42
-120ms   steal_120        stealer          PASS      12.6  ChestStealer/Burst@12.6, ChestStealer/Reaction@23.5  hits 0, >3.0 0, kb 0, cheat 17
+120ms   caura_120        crystalaura      PASS       4.0  ActionOrder/Tick@8.4, BadPackets/Entity@4.0, Reach/A@40.9 hits 0, >3.0 0, kb 49, cheat 8
+120ms   opp_caura_120    opponent         clean        -  none                                                 hits 136, >3.0 0, kb 0, sprint-hits 2
+120ms   ablock_120       autoblock        PASS       1.6  ActionOrder/Tick@2.6, AutoBlock/Release@13.3, AutoBlock/Shield@1.6 hits 75, >3.0 0, kb 25, cheat 109
+120ms   opp_ablock_120   opponent         clean        -  none                                                 hits 206, >3.0 0, kb 30
+120ms   noweb_120        noweb            PASS       0.8  NoWeb/Stuck@0.8                                      hits 171, >3.0 0, kb 49, cheat 173
+120ms   opp_noweb_120    opponent         clean        -  none                                                 hits 150, >3.0 0, kb 58
+120ms   jesus_120        jesus            PASS       1.9  Simulation/Offset@1.9                                hits 142, >3.0 0, kb 31, sprint-hits 1, cheat 487
+120ms   opp_jesus_120    opponent         clean        -  none                                                 hits 71, >3.0 0, kb 44
+120ms   steal_120        stealer          PASS      12.5  ChestStealer/Burst@12.5, ChestStealer/Reaction@23.5  hits 0, >3.0 0, kb 0, cheat 17
 120ms   opp_steal_120    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-120ms   sreset_120       sprintreset      PASS      18.8  SprintReset/Order@18.8                               hits 38, >3.0 0, kb 36, sprint-hits 16, cheat 18
-120ms   opp_sreset_120   opponent         clean        -  none                                                 hits 82, >3.0 0, kb 27, sprint-hits 1
+120ms   sreset_120       sprintreset      PASS       5.8  SprintReset/Order@5.8                                hits 46, >3.0 0, kb 45, sprint-hits 32, cheat 33
+120ms   opp_sreset_120   opponent         clean        -  none                                                 hits 132, >3.0 0, kb 34, sprint-hits 2
 120ms   lelytra_120      legit_elytra     clean        -  none                                                 hits 0, >3.0 0, kb 0
 120ms   opp_lelytra_120  opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-120ms   lcrowd_120       legit_crowd      clean        -  none                                                 hits 143, >3.0 0, kb 36, sprint-hits 10
-120ms   opp_lcrowd_120   opponent         clean        -  none                                                 hits 77, >3.0 0, kb 54, sprint-hits 1
-120ms   veldig_120       velocity_dig     PASS       1.8  BadPackets/DuplicateRotation@1.8, Dig/Sequence@2.3, Simulation/Offset@1.8, Timer/Balance@7.1, Timer/Clock@10.0, Timer/Drift@51.6 hits 121, >3.0 0, kb 44, cheat 43
-120ms   opp_veldig_120   opponent         clean        -  none                                                 hits 99, >3.0 0, kb 46
-120ms   nsswitch_120     noslow_switch    PASS       0.4  BadPackets/SlotBurst@2.8, HotbarMacro/Interact@22.9, NoSlow/ItemUse@0.4 hits 91, >3.0 0, kb 21, cheat 366
-120ms   opp_nsswitch_120 opponent         clean        -  none                                                 hits 94, >3.0 0, kb 33
-120ms   nfstat_120       nofall_status    PASS      13.0  Simulation/Offset@13.0                               hits 75, >3.0 0, kb 36, cheat 6
-120ms   opp_nfstat_120   opponent         clean        -  none                                                 hits 72, >3.0 0, kb 35, sprint-hits 3
-120ms   rebreak_120      rebreak          PASS       7.7  Dig/Sequence@7.7                                     hits 0, >3.0 0, kb 0, cheat 36
+120ms   lcrowd_120       legit_crowd      clean        -  none                                                 hits 134, >3.0 0, kb 45, sprint-hits 7
+120ms   opp_lcrowd_120   opponent         clean        -  none                                                 hits 101, >3.0 0, kb 51
+120ms   veldig_120       velocity_dig     PASS       1.7  BadPackets/DuplicateRotation@1.7, Dig/Sequence@2.5, Reach/A@34.6, Simulation/Offset@1.7, Sprint/Omni@51.8, Timer/Balance@4.2, Timer/Clock@8.9, Timer/Drift@52.1 hits 153, >3.0 0, kb 43, sprint-hits 2, cheat 42
+120ms   opp_veldig_120   opponent         clean        -  none                                                 hits 108, >3.0 0, kb 56, sprint-hits 1
+120ms   nsswitch_120     noslow_switch    PASS       0.4  BadPackets/SlotBurst@2.3, HotbarMacro/Interact@33.4, NoSlow/ItemUse@0.4 hits 73, >3.0 0, kb 29, sprint-hits 1, cheat 305
+120ms   opp_nsswitch_120 opponent         clean        -  none                                                 hits 98, >3.0 0, kb 31, sprint-hits 1
+120ms   nfstat_120       nofall_status    PASS      13.1  Simulation/Offset@13.1                               hits 93, >3.0 0, kb 31, sprint-hits 1, cheat 6
+120ms   opp_nfstat_120   opponent         clean        -  none                                                 hits 66, >3.0 0, kb 38, sprint-hits 1
+120ms   rebreak_120      rebreak          PASS       7.7  Dig/Sequence@7.7                                     hits 0, >3.0 0, kb 0, cheat 32
 120ms   opp_rebreak_120  opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-120ms   tbase_120        tickbase         PASS      11.7  Simulation/Offset@36.6, Timer/Balance@11.7           hits 61, >3.0 0, kb 36, sprint-hits 2, cheat 132
-120ms   opp_tbase_120    opponent         clean        -  none                                                 hits 94, >3.0 0, kb 26
-120ms   crit_120         criticals_packet PASS       1.6  GroundSpoof/NoGround@6.6, Simulation/Offset@1.6      hits 130, >3.0 0, kb 35, sprint-hits 1, cheat 751
-120ms   opp_crit_120     opponent         clean        -  none                                                 hits 109, >3.0 0, kb 46, sprint-hits 1
-120ms   wspeed_120       waterspeed       PASS       0.7  Simulation/Offset@0.7                                hits 102, >3.0 0, kb 30, sprint-hits 2, cheat 1152
-120ms   opp_wspeed_120   opponent         clean        -  none                                                 hits 92, >3.0 0, kb 32, sprint-hits 2
-120ms   alock_120        aimlock          PASS      16.7  Aim/Smooth@16.7                                      hits 216, >3.0 0, kb 46, sprint-hits 4
-120ms   opp_alock_120    opponent         clean        -  none                                                 hits 122, >3.0 0, kb 63, sprint-hits 4
-120ms   tspeed_120       tolerance_speed  PASS       3.4  Simulation/Drift@3.4                                 hits 111, >3.0 0, kb 38, sprint-hits 3, cheat 1096
-120ms   opp_tspeed_120   opponent         clean        -  none                                                 hits 96, >3.0 0, kb 47, sprint-hits 1
-120ms   kswap_120        keepsprint_swap  PASS      13.8  KeepSprint/Slowdown@13.8                             hits 43, >3.0 0, kb 32, sprint-hits 23, cheat 43
-120ms   opp_kswap_120    opponent         clean        -  none                                                 hits 73, >3.0 0, kb 32, sprint-hits 1
-120ms   tpskip_120       tpskip           PASS       4.2  BadPackets/Teleport@4.2, Simulation/Offset@10.3      hits 116, >3.0 0, kb 40, sprint-hits 1, cheat 10
-120ms   opp_tpskip_120   opponent         clean        -  none                                                 hits 132, >3.0 0, kb 42, sprint-hits 2
-120ms   nwbreak_120      noweb_break      PASS       3.6  NoWeb/Stuck@3.6                                      hits 126, >3.0 0, kb 37, sprint-hits 2, cheat 55
-120ms   opp_nwbreak_120  opponent         clean        -  none                                                 hits 92, >3.0 0, kb 43, sprint-hits 2
-120ms   cnorot_120       crystalaura_norot PASS       3.5  Place/Rotation@3.5, Reach/A@48.5                     hits 0, >3.0 0, kb 33, cheat 119
-120ms   opp_cnorot_120   opponent         clean        -  none                                                 hits 47, >3.0 0, kb 6, sprint-hits 2
-120ms   adouble_120      autodoublehand   PASS      18.4  AutoTotem/Reaction@18.4                              hits 106, >3.0 0, kb 49, sprint-hits 1, cheat 12
-120ms   opp_adouble_120  opponent         clean        -  none                                                 hits 128, >3.0 0, kb 39, sprint-hits 3
-120ms   mspoof_120       mace_spoof       PASS       0.5  Backtrack/Stale@52.0, BadPackets/Position@0.5, GroundSpoof/NoGround@0.6, Reach/A@15.4, Simulation/Offset@0.5, Sprint/Omni@30.9, Timer/Balance@6.5, Timer/Clock@6.0 hits 76, >3.0 0, kb 59, cheat 76
-120ms   opp_mspoof_120   opponent         clean        -  none                                                 hits 128, >3.0 0, kb 0
-120ms   sslamp_120       stunslam_post    PASS       1.9  AttributeSwap/RoundTrip@23.9, BadPackets/Slot@10.6, PacketOrder/Post@1.9, Reach/A@31.4 hits 75, >3.0 0, kb 36, cheat 75
-120ms   opp_sslamp_120   opponent         clean        -  none                                                 hits 64, >3.0 0, kb 32
-120ms   pcatch_120       pearlcatch       PASS      13.4  ActionOrder/Tick@13.4, BadPackets/SlotBurst@16.5, HotbarMacro/Interact@32.3 hits 90, >3.0 0, kb 28, sprint-hits 1, cheat 19
-120ms   opp_pcatch_120   opponent         clean        -  none                                                 hits 34, >3.0 0, kb 34
-120ms   eswap_120        elytraswap       PASS       9.1  ActionOrder/Tick@9.1, HotbarMacro/Interact@28.4      hits 99, >3.0 0, kb 38, sprint-hits 1, cheat 21
-120ms   opp_eswap_120    opponent         clean        -  none                                                 hits 75, >3.0 0, kb 41, sprint-hits 1
-120ms   nslag_120        noslow_lag       PASS       1.0  Backtrack/Stale@41.6, BadPackets/Transaction@61.0, Hitbox/Aim@49.2, NoSlow/ItemUse@1.0, Reach/A@2.1, Simulation/Offset@2.2, Velocity/Horizontal@39.4 hits 53, >3.0 0, kb 28, sprint-hits 1, cheat 1217
-120ms   opp_nslag_120    opponent         clean        -  none                                                 hits 103, >3.0 0, kb 27, sprint-hits 1
-120ms   ltimed_120       legit_timed      clean        -  none                                                 hits 43, >3.0 0, kb 37, sprint-hits 22
-120ms   opp_ltimed_120   opponent         clean        -  none                                                 hits 124, >3.0 0, kb 30, sprint-hits 2
-120ms   assist_120       aimassist        SLOW      40.1  AutoClicker/Distribution@40.1                        hits 292, >3.0 0, kb 34
-120ms   opp_assist_120   opponent         clean        -  none                                                 hits 89, >3.0 0, kb 66
-120ms   silent_120       silentaim        PASS       4.2  Aim/Sensitivity@8.8, Aim/Snap@4.2, Backtrack/Stale@18.0 hits 135, >3.0 0, kb 34, spoofs 170
-120ms   opp_silent_120   opponent         clean        -  none                                                 hits 94, >3.0 0, kb 50, sprint-hits 3
-120ms   fly_120          fly              PASS       1.2  Simulation/Offset@1.2                                hits 130, >3.0 0, kb 28, sprint-hits 3, cheat 492
-120ms   opp_fly_120      opponent         clean        -  none                                                 hits 74, >3.0 0, kb 44, sprint-hits 1
-120ms   timer_120        timer            PASS      11.1  Simulation/Offset@14.2, Timer/Balance@5.7, Timer/Clock@11.1, Timer/Drift@50.1 hits 102, >3.0 0, kb 44, sprint-hits 2, cheat 122
-120ms   opp_timer_120    opponent         clean        -  none                                                 hits 110, >3.0 0, kb 46
-120ms   aura_120         killaura         PASS       0.4  MultiAura/Targets@46.5, NoSwing/Attack@0.4, PacketOrder/Post@0.9, Reach/A@52.7 hits 116, >3.0 0, kb 36, sprint-hits 3, cheat 98
-120ms   opp_aura_120     opponent         clean        -  none                                                 hits 97, >3.0 0, kb 44, sprint-hits 2
-120ms   trigger_120      triggerbot       PASS      11.0  TriggerBot/Latency@11.0                              hits 215, >3.0 0, kb 37, sprint-hits 11
-120ms   opp_trigger_120  opponent         clean        -  none                                                 hits 102, >3.0 0, kb 58, sprint-hits 3
-120ms   linv_120         legit_inv        clean        -  none                                                 hits 51, >3.0 0, kb 49, sprint-hits 1
-120ms   opp_linv_120     opponent         clean        -  none                                                 hits 116, >3.0 0, kb 27, sprint-hits 1
-120ms   atotem_120       autototem        PASS      18.4  AutoTotem/Reaction@18.4, Inventory/Action@5.1, Inventory/Move@3.5, Inventory/Rotate@3.4 hits 121, >3.0 0, kb 36, sprint-hits 1
-120ms   opp_atotem_120   opponent         clean        -  none                                                 hits 71, >3.0 0, kb 42
-120ms   scaff_120        scaffold         PASS       3.4  Place/Exact@3.0, Place/Rotation@3.4                  hits 0, >3.0 0, kb 0, cheat 72
+120ms   tbase_120        tickbase         PASS       7.4  Simulation/Offset@49.7, Timer/Balance@7.4            hits 51, >3.0 0, kb 35, cheat 125
+120ms   opp_tbase_120    opponent         clean        -  none                                                 hits 100, >3.0 0, kb 22
+120ms   crit_120         criticals_packet PASS       2.2  GroundSpoof/NoGround@2.7, Simulation/Offset@2.2      hits 111, >3.0 0, kb 36, cheat 771
+120ms   opp_crit_120     opponent         clean        -  none                                                 hits 101, >3.0 0, kb 40
+120ms   wspeed_120       waterspeed       PASS       0.7  Simulation/Offset@0.7                                hits 91, >3.0 0, kb 35, sprint-hits 3, cheat 1144
+120ms   opp_wspeed_120   opponent         clean        -  none                                                 hits 97, >3.0 0, kb 33
+120ms   alock_120        aimlock          PASS      18.5  Aim/Smooth@18.5                                      hits 232, >3.0 0, kb 32, sprint-hits 3
+120ms   opp_alock_120    opponent         clean        -  none                                                 hits 82, >3.0 0, kb 68, sprint-hits 2
+120ms   tspeed_120       tolerance_speed  PASS       3.9  Simulation/Drift@3.9                                 hits 89, >3.0 0, kb 32, sprint-hits 1, cheat 1108
+120ms   opp_tspeed_120   opponent         clean        -  none                                                 hits 83, >3.0 0, kb 34, sprint-hits 1
+120ms   kswap_120        keepsprint_swap  PASS       8.3  KeepSprint/Slowdown@8.3                              hits 34, >3.0 0, kb 40, sprint-hits 17, cheat 34
+120ms   opp_kswap_120    opponent         clean        -  none                                                 hits 93, >3.0 0, kb 26, sprint-hits 1
+120ms   tpskip_120       tpskip           PASS       4.2  BadPackets/Teleport@4.2, Simulation/Offset@22.5      hits 119, >3.0 0, kb 35, sprint-hits 1, cheat 10
+120ms   opp_tpskip_120   opponent         clean        -  none                                                 hits 119, >3.0 0, kb 43, sprint-hits 2
+120ms   nwbreak_120      noweb_break      PASS       3.8  NoWeb/Stuck@3.8                                      hits 150, >3.0 0, kb 23, sprint-hits 1, cheat 113
+120ms   opp_nwbreak_120  opponent         clean        -  none                                                 hits 44, >3.0 0, kb 54
+120ms   cnorot_120       crystalaura_norot PASS       5.5  Place/Rotation@5.5                                   hits 0, >3.0 0, kb 28, cheat 91
+120ms   opp_cnorot_120   opponent         clean        -  none                                                 hits 49, >3.0 0, kb 3, sprint-hits 3
+120ms   adouble_120      autodoublehand   PASS      18.4  AutoTotem/Reaction@18.4                              hits 110, >3.0 0, kb 51, sprint-hits 3, cheat 12
+120ms   opp_adouble_120  opponent         clean        -  none                                                 hits 141, >3.0 0, kb 37, sprint-hits 2
+120ms   mspoof_120       mace_spoof       PASS       0.5  Backtrack/Stale@14.8, BadPackets/Position@0.5, GroundSpoof/NoGround@0.6, Reach/A@3.1, Simulation/Offset@0.5, Sprint/Omni@16.6, Timer/Balance@5.8, Timer/Clock@4.6, Timer/Drift@61.0 hits 109, >3.0 0, kb 64, sprint-hits 1, cheat 109
+120ms   opp_mspoof_120   opponent         clean        -  none                                                 hits 151, >3.0 0, kb 0
+120ms   sslamp_120       stunslam_post    PASS       1.4  AttributeSwap/RoundTrip@4.3, BadPackets/Slot@4.2, PacketOrder/Post@1.4 hits 92, >3.0 0, kb 42, cheat 92
+120ms   opp_sslamp_120   opponent         clean        -  none                                                 hits 75, >3.0 0, kb 39, sprint-hits 2
+120ms   pcatch_120       pearlcatch       PASS       8.8  ActionOrder/Tick@8.8, BadPackets/SlotBurst@11.2, HotbarMacro/Interact@27.0 hits 113, >3.0 0, kb 30, cheat 22
+120ms   opp_pcatch_120   opponent         clean        -  none                                                 hits 45, >3.0 0, kb 39
+120ms   eswap_120        elytraswap       PASS       8.2  ActionOrder/Tick@8.2, HotbarMacro/Interact@28.4      hits 118, >3.0 0, kb 41, sprint-hits 2, cheat 21
+120ms   opp_eswap_120    opponent         clean        -  none                                                 hits 74, >3.0 0, kb 44, sprint-hits 1
+120ms   nslag_120        noslow_lag       PASS       1.0  Backtrack/Stale@17.5, BadPackets/Transaction@61.0, Hitbox/Aim@46.9, NoSlow/ItemUse@1.0, Reach/A@4.2, Simulation/Offset@2.4, Velocity/Horizontal@19.4 hits 74, >3.0 0, kb 32, sprint-hits 1, cheat 1216
+120ms   opp_nslag_120    opponent         clean        -  none                                                 hits 117, >3.0 0, kb 32
+120ms   smeadow_120      speed_meadow     PASS       0.7  Simulation/Offset@0.7                                hits 118, >3.0 0, kb 34, sprint-hits 1, cheat 1216
+120ms   opp_smeadow_120  opponent         clean        -  none                                                 hits 96, >3.0 0, kb 43
+120ms   ltimed_120       legit_timed      clean        -  none                                                 hits 47, >3.0 0, kb 39, sprint-hits 22
+120ms   opp_ltimed_120   opponent         clean        -  none                                                 hits 111, >3.0 0, kb 34
+120ms   assist_120       aimassist        SLOW      38.5  AutoClicker/Distribution@38.5                        hits 318, >3.0 0, kb 41
+120ms   opp_assist_120   opponent         clean        -  none                                                 hits 102, >3.0 0, kb 73
+120ms   silent_120       silentaim        PASS       4.4  Aim/Sensitivity@8.6, Aim/Snap@4.4, Backtrack/Stale@15.3 hits 146, >3.0 0, kb 30, spoofs 196, sprint-hits 2
+120ms   opp_silent_120   opponent         clean        -  none                                                 hits 80, >3.0 0, kb 52, sprint-hits 2
+120ms   fly_120          fly              PASS       2.0  Simulation/Offset@2.0                                hits 104, >3.0 0, kb 36, sprint-hits 5, cheat 540
+120ms   opp_fly_120      opponent         clean        -  none                                                 hits 84, >3.0 0, kb 36, sprint-hits 1
+120ms   timer_120        timer            PASS      11.1  Simulation/Offset@22.5, Timer/Balance@6.6, Timer/Clock@11.1, Timer/Drift@50.4 hits 89, >3.0 0, kb 45, cheat 122
+120ms   opp_timer_120    opponent         clean        -  none                                                 hits 120, >3.0 0, kb 34, sprint-hits 1
+120ms   aura_120         killaura         PASS       0.5  MultiAura/Targets@24.1, NoSwing/Attack@0.5, PacketOrder/Post@0.8, Reach/A@8.8 hits 112, >3.0 0, kb 40, sprint-hits 1, cheat 171
+120ms   opp_aura_120     opponent         clean        -  none                                                 hits 111, >3.0 0, kb 43, sprint-hits 1
+120ms   trigger_120      triggerbot       PASS       9.8  TriggerBot/Latency@9.8                               hits 213, >3.0 0, kb 40, sprint-hits 12
+120ms   opp_trigger_120  opponent         clean        -  none                                                 hits 127, >3.0 0, kb 61, sprint-hits 1
+120ms   linv_120         legit_inv        clean        -  none                                                 hits 46, >3.0 0, kb 54, sprint-hits 2
+120ms   opp_linv_120     opponent         clean        -  none                                                 hits 149, >3.0 0, kb 24, sprint-hits 1
+120ms   atotem_120       autototem        PASS      18.4  AutoTotem/Reaction@18.4, Inventory/Action@4.5, Inventory/Move@3.7, Inventory/Rotate@3.5 hits 133, >3.0 0, kb 40
+120ms   opp_atotem_120   opponent         clean        -  none                                                 hits 83, >3.0 0, kb 48, sprint-hits 2
+120ms   scaff_120        scaffold         PASS       3.4  Place/Exact@3.0, Place/Rotation@3.4                  hits 0, >3.0 0, kb 0, cheat 79
 120ms   opp_scaff_120    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-120ms   fplace_120       fastplace        PASS       3.6  FastPlace/Interval@3.6, Place/Rotation@2.3           hits 0, >3.0 0, kb 0, cheat 446
+120ms   fplace_120       fastplace        PASS       3.6  FastPlace/Interval@3.6, Place/Rotation@2.3           hits 0, >3.0 0, kb 0, cheat 452
 120ms   opp_fplace_120   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-120ms   lcrys_120        legit_crystal    clean        -  none                                                 hits 0, >3.0 0, kb 46
-120ms   opp_lcrys_120    opponent         clean        -  none                                                 hits 115, >3.0 0, kb 1
-120ms   lshield_120      legit_shield     clean        -  none                                                 hits 74, >3.0 0, kb 38
-120ms   opp_lshield_120  opponent         clean        -  none                                                 hits 157, >3.0 0, kb 34
-120ms   lweb_120         legit_web        clean        -  none                                                 hits 131, >3.0 0, kb 43, sprint-hits 1
-120ms   opp_lweb_120     opponent         clean        -  none                                                 hits 138, >3.0 0, kb 45
-120ms   lwater_120       legit_water      clean        -  none                                                 hits 100, >3.0 0, kb 35, sprint-hits 2
-120ms   opp_lwater_120   opponent         clean        -  none                                                 hits 82, >3.0 0, kb 38, sprint-hits 1
+120ms   lcrys_120        legit_crystal    clean        -  none                                                 hits 0, >3.0 0, kb 52
+120ms   opp_lcrys_120    opponent         clean        -  none                                                 hits 122, >3.0 0, kb 1, sprint-hits 1
+120ms   lshield_120      legit_shield     clean        -  none                                                 hits 53, >3.0 0, kb 33
+120ms   opp_lshield_120  opponent         clean        -  none                                                 hits 141, >3.0 0, kb 25
+120ms   lweb_120         legit_web        clean        -  none                                                 hits 109, >3.0 0, kb 40
+120ms   opp_lweb_120     opponent         clean        -  none                                                 hits 120, >3.0 0, kb 39, sprint-hits 1
+120ms   lwater_120       legit_water      clean        -  none                                                 hits 168, >3.0 0, kb 37, sprint-hits 1
+120ms   opp_lwater_120   opponent         clean        -  none                                                 hits 88, >3.0 0, kb 53, sprint-hits 2
 120ms   lloot_120        legit_loot       clean        -  none                                                 hits 0, >3.0 0, kb 0
 120ms   opp_lloot_120    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-120ms   lwtap_120        legit_wtap       clean        -  none                                                 hits 47, >3.0 0, kb 40, sprint-hits 29
-120ms   opp_lwtap_120    opponent         clean        -  none                                                 hits 106, >3.0 0, kb 32, sprint-hits 1
-120ms   pspoof_120       pingspoof        PASS      14.0  Backtrack/Stale@9.9, BadPackets/Transaction@61.0, Disabler/Transaction@14.0, Hitbox/Aim@6.4, Reach/A@0.8, Simulation/Offset@1.1, Velocity/Horizontal@39.9 hits 103, >3.0 0, kb 40, cheat 1216
-120ms   opp_pspoof_120   opponent         clean        -  none                                                 hits 111, >3.0 0, kb 28
-120ms   efly_120         elytrafly        PASS       3.3  Simulation/Offset@3.3                                hits 0, >3.0 0, kb 0, cheat 1162
+120ms   lwtap_120        legit_wtap       clean        -  none                                                 hits 38, >3.0 0, kb 35, sprint-hits 30
+120ms   opp_lwtap_120    opponent         clean        -  none                                                 hits 100, >3.0 0, kb 27, sprint-hits 1
+120ms   pspoof_120       pingspoof        PASS      15.7  Backtrack/Stale@13.5, BadPackets/Transaction@61.1, Disabler/Transaction@15.7, Hitbox/Aim@4.9, Reach/A@0.9, Simulation/Offset@5.2, Velocity/Horizontal@18.3 hits 106, >3.0 0, kb 37, sprint-hits 1, cheat 1217
+120ms   opp_pspoof_120   opponent         clean        -  none                                                 hits 99, >3.0 0, kb 34, sprint-hits 1
+120ms   efly_120         elytrafly        PASS       3.2  Simulation/Offset@3.2                                hits 0, >3.0 0, kb 0, cheat 1164
 120ms   opp_efly_120     opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-120ms   collide_120      collidespeed     PASS       7.5  Simulation/Offset@7.5, Velocity/Horizontal@41.0      hits 108, >3.0 0, kb 42, sprint-hits 5, cheat 151
-120ms   opp_collide_120  opponent         clean        -  none                                                 hits 100, >3.0 0, kb 45
-120ms   nsreuse_120      noslow_reuse     PASS       0.5  BadPackets/UseWhileUsing@0.5, NoSlow/ItemUse@0.5     hits 65, >3.0 0, kb 33, cheat 185
-120ms   opp_nsreuse_120  opponent         clean        -  none                                                 hits 125, >3.0 0, kb 26, sprint-hits 1
-120ms   lfall_120        legit_fall       clean        -  none                                                 hits 152, >3.0 0, kb 32, sprint-hits 2
-120ms   opp_lfall_120    opponent         clean        -  none                                                 hits 70, >3.0 0, kb 46
-120ms   nwdig_120        noweb_dig        PASS       1.0  Dig/Geometry@1.1, Dig/Sequence@1.1, NoWeb/Stuck@1.0  hits 149, >3.0 0, kb 34, cheat 368
-120ms   opp_nwdig_120    opponent         clean        -  none                                                 hits 85, >3.0 0, kb 49
-120ms   espam_120        elytra_spam      PASS       0.5  BadPackets/FallFlying@0.5, Simulation/Offset@2.0     hits 57, >3.0 0, kb 33, cheat 940
-120ms   opp_espam_120    opponent         clean        -  none                                                 hits 84, >3.0 0, kb 25, sprint-hits 1
-120ms   invswap_120      invmove_swap     PASS       5.9  Inventory/Instant@5.9                                hits 137, >3.0 0, kb 36, sprint-hits 4, cheat 40
-120ms   opp_invswap_120  opponent         clean        -  none                                                 hits 86, >3.0 0, kb 48
-120ms   llake_120        legit_lake       clean        -  none                                                 hits 101, >3.0 0, kb 35, sprint-hits 2
-120ms   opp_llake_120    opponent         clean        -  none                                                 hits 127, >3.0 0, kb 31
-120ms   vlake_120        velocity_lake    PASS       2.2  Simulation/Offset@2.2                                hits 120, >3.0 0, kb 45, sprint-hits 1, cheat 40
-120ms   opp_vlake_120    opponent         clean        -  none                                                 hits 114, >3.0 0, kb 40, sprint-hits 1
-120ms   mfix_120         movefix          PASS      16.8  Aim/Smooth@16.8                                      hits 183, >3.0 0, kb 42, sprint-hits 5, cheat 1215
-120ms   opp_mfix_120     opponent         clean        -  none                                                 hits 123, >3.0 0, kb 57, sprint-hits 4
-120ms   tglide_120       tolerance_glide  PASS       8.9  Simulation/Drift@8.9                                 hits 78, >3.0 0, kb 38, sprint-hits 3, cheat 311
-120ms   opp_tglide_120   opponent         clean        -  none                                                 hits 109, >3.0 0, kb 33, sprint-hits 1
-120ms   ltp_120          legit_tp         clean        -  none                                                 hits 109, >3.0 0, kb 36, sprint-hits 2
-120ms   opp_ltp_120      opponent         clean        -  none                                                 hits 74, >3.0 0, kb 39
-120ms   lwbreak_120      legit_webbreak   clean        -  none                                                 hits 115, >3.0 0, kb 37
-120ms   opp_lwbreak_120  opponent         clean        -  none                                                 hits 112, >3.0 0, kb 37
-120ms   cexact_120       crystalaura_exact PASS       4.3  AutoCrystal/Exact@4.5, Place/Exact@4.3               hits 0, >3.0 0, kb 47, cheat 21
-120ms   opp_cexact_120   opponent         clean        -  none                                                 hits 134, >3.0 0, kb 1
-120ms   atdelay_120      autototem_delay  PASS       3.6  Inventory/Action@10.9, Inventory/Move@3.6, Inventory/Rotate@3.6 hits 138, >3.0 0, kb 52, sprint-hits 4, cheat 23
-120ms   opp_atdelay_120  opponent         clean        -  none                                                 hits 125, >3.0 0, kb 44, sprint-hits 3
-120ms   lmace_120        legit_mace       clean        -  none                                                 hits 97, >3.0 0, kb 39
-120ms   opp_lmace_120    opponent         clean        -  none                                                 hits 67, >3.0 0, kb 44
-120ms   sslam_120        stunslam         PASS       0.7  ActionOrder/Tick@0.7, BadPackets/SlotBurst@13.7      hits 76, >3.0 0, kb 42, sprint-hits 2, cheat 76
-120ms   opp_sslam_120    opponent         clean        -  none                                                 hits 65, >3.0 0, kb 30, sprint-hits 1
-120ms   bswap_120        breachswap_silent PASS       1.6  ActionOrder/Tick@1.6, AttributeSwap/RoundTrip@4.1, BadPackets/Slot@33.5 hits 76, >3.0 0, kb 40, sprint-hits 1, cheat 76
-120ms   opp_bswap_120    opponent         clean        -  none                                                 hits 61, >3.0 0, kb 31, sprint-hits 2
-120ms   wmacro_120       windcharge_macro PASS       8.2  ActionOrder/Tick@14.7, HotbarMacro/Interact@29.2, UseRotation/Mismatch@8.2 hits 45, >3.0 0, kb 26, sprint-hits 2, cheat 21
-120ms   opp_wmacro_120   opponent         clean        -  none                                                 hits 37, >3.0 0, kb 25
-120ms   icart_120        instacart        PASS       9.0  ActionOrder/Tick@9.0, BadPackets/SlotBurst@12.2, HotbarMacro/Interact@28.4, Place/Exact@6.2, Place/Multi@9.0, Place/Rotation@9.0 hits 100, >3.0 0, kb 45, sprint-hits 1, cheat 20
-120ms   opp_icart_120    opponent         clean        -  none                                                 hits 79, >3.0 0, kb 37
-200ms   legit_200        legit            clean        -  none                                                 hits 116, >3.0 0, kb 39, sprint-hits 2
-200ms   opp_legit_200    opponent         clean        -  none                                                 hits 80, >3.0 0, kb 41
-200ms   reach_200        reach            PASS      12.8  Simulation/Offset@12.8, Velocity/Horizontal@12.9     hits 100, >3.0 10, kb 23, sprint-hits 1
-200ms   opp_reach_200    opponent         clean        -  none                                                 hits 59, >3.0 0, kb 34, sprint-hits 2
-200ms   strong_200       aimassist_strong PASS      16.8  Aim/Smooth@16.8                                      hits 198, >3.0 0, kb 46, sprint-hits 3
-200ms   opp_strong_200   opponent         clean        -  none                                                 hits 124, >3.0 0, kb 61, sprint-hits 1
-200ms   speed_200        speed            PASS       0.8  Simulation/Offset@0.8                                hits 104, >3.0 0, kb 42, sprint-hits 4, cheat 1215
-200ms   opp_speed_200    opponent         clean        -  none                                                 hits 103, >3.0 0, kb 38, sprint-hits 2
-200ms   nofall_200       nofall           PASS       1.1  GroundSpoof/NoFall@1.1                               hits 109, >3.0 0, kb 37, sprint-hits 1, cheat 339
-200ms   opp_nofall_200   opponent         clean        -  none                                                 hits 97, >3.0 0, kb 40, sprint-hits 4
-200ms   keeps_200        keepsprint       PASS       1.9  KeepSprint/Slowdown@1.9                              hits 56, >3.0 0, kb 29, sprint-hits 34
-200ms   opp_keeps_200    opponent         clean        -  none                                                 hits 67, >3.0 0, kb 37, sprint-hits 1
-200ms   silent2_200      silentaim2       PASS       2.1  Aim/Sensitivity@8.5, Aim/Snap@2.1                    hits 204, >3.0 0, kb 35, spoofs 205, sprint-hits 5
-200ms   opp_silent2_200  opponent         clean        -  none                                                 hits 104, >3.0 0, kb 61, sprint-hits 2
-200ms   btrack_200       backtrack        PASS       8.8  Backtrack/Stale@8.8, Reach/A@9.0                     hits 108, >3.0 0, kb 32, sprint-hits 1
-200ms   opp_btrack_200   opponent         clean        -  none                                                 hits 91, >3.0 0, kb 35
-200ms   invmove_200      invmove          PASS       0.7  Inventory/Action@8.7, Inventory/Move@0.8, Inventory/Rotate@0.7 hits 116, >3.0 0, kb 44, sprint-hits 2, cheat 367
-200ms   opp_invmove_200  opponent         clean        -  none                                                 hits 112, >3.0 0, kb 44, sprint-hits 3
+120ms   collide_120      collidespeed     PASS       4.6  Simulation/Offset@4.6, Velocity/Horizontal@46.7      hits 111, >3.0 0, kb 36, sprint-hits 9, cheat 153
+120ms   opp_collide_120  opponent         clean        -  none                                                 hits 94, >3.0 0, kb 38
+120ms   nsreuse_120      noslow_reuse     PASS       0.5  BadPackets/UseWhileUsing@0.5, NoSlow/ItemUse@0.5     hits 105, >3.0 0, kb 33, sprint-hits 1, cheat 180
+120ms   opp_nsreuse_120  opponent         clean        -  none                                                 hits 128, >3.0 0, kb 36, sprint-hits 1
+120ms   lfall_120        legit_fall       clean        -  none                                                 hits 137, >3.0 0, kb 32, sprint-hits 5
+120ms   opp_lfall_120    opponent         clean        -  none                                                 hits 50, >3.0 0, kb 41
+120ms   nwdig_120        noweb_dig        PASS       0.9  Dig/Geometry@4.8, Dig/Sequence@1.2, NoWeb/Stuck@0.9  hits 140, >3.0 0, kb 30, cheat 185
+120ms   opp_nwdig_120    opponent         clean        -  none                                                 hits 73, >3.0 0, kb 51
+120ms   espam_120        elytra_spam      PASS       0.5  BadPackets/FallFlying@0.5, Simulation/Offset@1.9     hits 63, >3.0 0, kb 32, sprint-hits 2, cheat 958
+120ms   opp_espam_120    opponent         clean        -  none                                                 hits 79, >3.0 0, kb 34, sprint-hits 1
+120ms   invswap_120      invmove_swap     PASS       6.4  Inventory/Instant@6.4                                hits 147, >3.0 0, kb 51, sprint-hits 5, cheat 41
+120ms   opp_invswap_120  opponent         clean        -  none                                                 hits 116, >3.0 0, kb 52, sprint-hits 1
+120ms   llake_120        legit_lake       clean        -  none                                                 hits 112, >3.0 0, kb 32, sprint-hits 2
+120ms   opp_llake_120    opponent         clean        -  none                                                 hits 114, >3.0 0, kb 34, sprint-hits 1
+120ms   vlake_120        velocity_lake    PASS       4.3  Simulation/Offset@4.3                                hits 141, >3.0 0, kb 39, cheat 36
+120ms   opp_vlake_120    opponent         clean        -  none                                                 hits 105, >3.0 0, kb 46
+120ms   mfix_120         movefix          PASS      17.5  Aim/Smooth@17.5                                      hits 169, >3.0 0, kb 37, sprint-hits 8, cheat 1218
+120ms   opp_mfix_120     opponent         clean        -  none                                                 hits 106, >3.0 0, kb 53, sprint-hits 1
+120ms   tglide_120       tolerance_glide  PASS       9.1  Simulation/Drift@9.1                                 hits 81, >3.0 0, kb 38, sprint-hits 3, cheat 313
+120ms   opp_tglide_120   opponent         clean        -  none                                                 hits 126, >3.0 0, kb 32
+120ms   ltp_120          legit_tp         clean        -  none                                                 hits 67, >3.0 0, kb 38
+120ms   opp_ltp_120      opponent         clean        -  none                                                 hits 94, >3.0 0, kb 29, sprint-hits 2
+120ms   lwbreak_120      legit_webbreak   clean        -  none                                                 hits 134, >3.0 0, kb 43
+120ms   opp_lwbreak_120  opponent         clean        -  none                                                 hits 123, >3.0 0, kb 45, sprint-hits 1
+120ms   cexact_120       crystalaura_exact PASS       4.0  Aim/Sensitivity@32.2, AutoCrystal/Exact@4.2, Place/Exact@4.0 hits 0, >3.0 0, kb 34, cheat 116
+120ms   opp_cexact_120   opponent         clean        -  none                                                 hits 77, >3.0 0, kb 6, sprint-hits 2
+120ms   atdelay_120      autototem_delay  PASS       3.6  Inventory/Action@5.0, Inventory/Move@3.7, Inventory/Rotate@3.6 hits 168, >3.0 0, kb 52, cheat 20
+120ms   opp_atdelay_120  opponent         clean        -  none                                                 hits 141, >3.0 0, kb 51, sprint-hits 1
+120ms   lmace_120        legit_mace       clean        -  none                                                 hits 99, >3.0 0, kb 44, sprint-hits 2
+120ms   opp_lmace_120    opponent         clean        -  none                                                 hits 80, >3.0 0, kb 42, sprint-hits 3
+120ms   sslam_120        stunslam         PASS       0.6  ActionOrder/Tick@0.6, BadPackets/SlotBurst@13.9      hits 86, >3.0 0, kb 39, cheat 86
+120ms   opp_sslam_120    opponent         clean        -  none                                                 hits 61, >3.0 0, kb 32
+120ms   bswap_120        breachswap_silent PASS       0.7  ActionOrder/Tick@0.7, AttributeSwap/RoundTrip@9.8, BadPackets/Slot@53.7 hits 60, >3.0 0, kb 39, cheat 60
+120ms   opp_bswap_120    opponent         clean        -  none                                                 hits 71, >3.0 0, kb 21
+120ms   wmacro_120       windcharge_macro PASS       8.1  ActionOrder/Tick@8.1, HotbarMacro/Interact@28.4, UseRotation/Mismatch@8.1 hits 56, >3.0 0, kb 24, sprint-hits 2, cheat 22
+120ms   opp_wmacro_120   opponent         clean        -  none                                                 hits 40, >3.0 0, kb 27
+120ms   icart_120        instacart        PASS       9.6  ActionOrder/Tick@9.6, BadPackets/SlotBurst@12.0, HotbarMacro/Interact@33.6, Place/Exact@6.3, Place/Multi@9.6, Place/Rotation@6.3 hits 120, >3.0 0, kb 42, sprint-hits 1, cheat 18
+120ms   opp_icart_120    opponent         clean        -  none                                                 hits 79, >3.0 0, kb 38
+120ms   lmeadow_120      legit_meadow     clean        -  none                                                 hits 136, >3.0 0, kb 35, sprint-hits 3
+120ms   opp_lmeadow_120  opponent         clean        -  none                                                 hits 93, >3.0 0, kb 49, sprint-hits 3
+120ms   fmeadow_120      fly_meadow       PASS       0.9  Simulation/Offset@0.9                                hits 109, >3.0 0, kb 42, sprint-hits 3, cheat 555
+120ms   opp_fmeadow_120  opponent         clean        -  none                                                 hits 115, >3.0 0, kb 34
+200ms   legit_200        legit            clean        -  none                                                 hits 105, >3.0 0, kb 34, sprint-hits 2
+200ms   opp_legit_200    opponent         clean        -  none                                                 hits 66, >3.0 0, kb 44, sprint-hits 1
+200ms   reach_200        reach            PASS       8.6  Simulation/Offset@18.3, Velocity/Horizontal@8.6      hits 105, >3.0 4, kb 30, sprint-hits 3
+200ms   opp_reach_200    opponent         clean        -  none                                                 hits 73, >3.0 0, kb 40, sprint-hits 3
+200ms   strong_200       aimassist_strong PASS      22.1  Aim/Smooth@22.1                                      hits 194, >3.0 0, kb 32, sprint-hits 7
+200ms   opp_strong_200   opponent         clean        -  none                                                 hits 86, >3.0 0, kb 62, sprint-hits 4
+200ms   speed_200        speed            PASS       0.8  Simulation/Offset@0.8, Velocity/Horizontal@59.8      hits 100, >3.0 0, kb 38, sprint-hits 2, cheat 1217
+200ms   opp_speed_200    opponent         clean        -  none                                                 hits 103, >3.0 0, kb 38, sprint-hits 1
+200ms   nofall_200       nofall           PASS       1.1  GroundSpoof/NoFall@1.1                               hits 81, >3.0 0, kb 35, sprint-hits 3, cheat 262
+200ms   opp_nofall_200   opponent         clean        -  none                                                 hits 105, >3.0 0, kb 28, sprint-hits 4
+200ms   keeps_200        keepsprint       PASS       4.6  KeepSprint/Slowdown@4.6                              hits 49, >3.0 0, kb 32, sprint-hits 22
+200ms   opp_keeps_200    opponent         clean        -  none                                                 hits 70, >3.0 0, kb 33, sprint-hits 2
+200ms   silent2_200      silentaim2       PASS       1.2  Aim/Sensitivity@8.5, Aim/Snap@1.2                    hits 176, >3.0 0, kb 40, spoofs 190, sprint-hits 4
+200ms   opp_silent2_200  opponent         clean        -  none                                                 hits 122, >3.0 0, kb 58, sprint-hits 1
+200ms   btrack_200       backtrack        PASS       5.1  Backtrack/Stale@6.6, Reach/A@5.1                     hits 132, >3.0 0, kb 37, sprint-hits 1
+200ms   opp_btrack_200   opponent         clean        -  none                                                 hits 96, >3.0 0, kb 40
+200ms   invmove_200      invmove          PASS       2.3  Inventory/Action@6.3, Inventory/Move@4.3, Inventory/Rotate@2.3 hits 84, >3.0 0, kb 30, sprint-hits 1, cheat 360
+200ms   opp_invmove_200  opponent         clean        -  none                                                 hits 87, >3.0 0, kb 34, sprint-hits 3
 200ms   lbuild_200       legit_build      clean        -  none                                                 hits 0, >3.0 0, kb 0
 200ms   opp_lbuild_200   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-200ms   surr_200         surround         PASS       2.0  Place/Exact@2.0, Place/Multi@15.1, Place/Rotation@2.0 hits 0, >3.0 0, kb 0, cheat 19
+200ms   surr_200         surround         PASS       2.0  Place/Exact@2.0, Place/Multi@15.7, Place/Rotation@2.0 hits 0, >3.0 0, kb 0, cheat 18
 200ms   opp_surr_200     opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-200ms   fbreak_200       fastbreak        PASS      25.8  FastBreak/Ticks@25.8                                 hits 0, >3.0 0, kb 0
+200ms   fbreak_200       fastbreak        PASS      15.1  FastBreak/Ticks@15.1                                 hits 0, >3.0 0, kb 0
 200ms   opp_fbreak_200   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-200ms   caura_200        crystalaura      PASS       3.7  ActionOrder/Tick@7.2, BadPackets/Entity@3.7, Reach/A@47.7 hits 0, >3.0 0, kb 47, cheat 15
-200ms   opp_caura_200    opponent         clean        -  none                                                 hits 123, >3.0 0, kb 0, sprint-hits 1
-200ms   ablock_200       autoblock        PASS       3.9  ActionOrder/Tick@1.5, AutoBlock/Release@11.5, AutoBlock/Shield@3.9 hits 111, >3.0 0, kb 24, cheat 124
-200ms   opp_ablock_200   opponent         clean        -  none                                                 hits 238, >3.0 0, kb 41
-200ms   noweb_200        noweb            PASS       0.4  NoWeb/Stuck@0.4                                      hits 183, >3.0 0, kb 21, sprint-hits 1, cheat 301
-200ms   opp_noweb_200    opponent         clean        -  none                                                 hits 54, >3.0 0, kb 46, sprint-hits 1
-200ms   jesus_200        jesus            PASS       1.7  Simulation/Offset@1.7                                hits 169, >3.0 0, kb 35, sprint-hits 2, cheat 396
-200ms   opp_jesus_200    opponent         clean        -  none                                                 hits 94, >3.0 0, kb 50, sprint-hits 1
-200ms   steal_200        stealer          PASS      14.1  ChestStealer/Burst@14.1, ChestStealer/Reaction@21.2  hits 0, >3.0 0, kb 0, cheat 16
+200ms   caura_200        crystalaura      PASS       3.4  ActionOrder/Tick@10.1, BadPackets/Entity@3.4, Reach/A@12.8 hits 0, >3.0 0, kb 45, cheat 13
+200ms   opp_caura_200    opponent         clean        -  none                                                 hits 125, >3.0 0, kb 0, sprint-hits 1
+200ms   ablock_200       autoblock        PASS       2.5  ActionOrder/Tick@2.4, AutoBlock/Release@8.1, AutoBlock/Shield@2.5 hits 109, >3.0 0, kb 19, cheat 120
+200ms   opp_ablock_200   opponent         clean        -  none                                                 hits 199, >3.0 0, kb 39
+200ms   noweb_200        noweb            PASS       0.4  NoWeb/Stuck@0.4, Simulation/Offset@6.3               hits 216, >3.0 0, kb 50, cheat 238
+200ms   opp_noweb_200    opponent         clean        -  none                                                 hits 146, >3.0 0, kb 61
+200ms   jesus_200        jesus            PASS       4.3  Simulation/Offset@4.3                                hits 155, >3.0 0, kb 31, sprint-hits 2, cheat 136
+200ms   opp_jesus_200    opponent         clean        -  none                                                 hits 85, >3.0 0, kb 46
+200ms   steal_200        stealer          PASS      14.2  ChestStealer/Burst@14.2, ChestStealer/Reaction@27.8  hits 0, >3.0 0, kb 0, cheat 16
 200ms   opp_steal_200    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-200ms   sreset_200       sprintreset      PASS       9.9  SprintReset/Order@9.9                                hits 50, >3.0 0, kb 42, sprint-hits 25, cheat 26
-200ms   opp_sreset_200   opponent         clean        -  none                                                 hits 118, >3.0 0, kb 36, sprint-hits 1
+200ms   sreset_200       sprintreset      PASS       5.4  SprintReset/Order@5.4                                hits 61, >3.0 0, kb 31, sprint-hits 26, cheat 35
+200ms   opp_sreset_200   opponent         clean        -  none                                                 hits 81, >3.0 0, kb 31, sprint-hits 5
 200ms   lelytra_200      legit_elytra     clean        -  none                                                 hits 0, >3.0 0, kb 0
 200ms   opp_lelytra_200  opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-200ms   lcrowd_200       legit_crowd      clean        -  none                                                 hits 114, >3.0 0, kb 49, sprint-hits 5
-200ms   opp_lcrowd_200   opponent         clean        -  none                                                 hits 129, >3.0 0, kb 49
-200ms   veldig_200       velocity_dig     PASS       1.9  BadPackets/DuplicateRotation@1.9, Dig/Sequence@2.4, Simulation/Offset@2.4, Timer/Balance@6.6, Timer/Clock@8.2, Timer/Drift@51.9 hits 90, >3.0 0, kb 48, sprint-hits 1, cheat 47
-200ms   opp_veldig_200   opponent         clean        -  none                                                 hits 138, >3.0 0, kb 39
-200ms   nsswitch_200     noslow_switch    PASS       2.2  BadPackets/SlotBurst@5.2, HotbarMacro/Interact@24.6, NoSlow/ItemUse@2.2 hits 105, >3.0 0, kb 31, sprint-hits 2, cheat 312
-200ms   opp_nsswitch_200 opponent         clean        -  none                                                 hits 106, >3.0 0, kb 38, sprint-hits 1
-200ms   nfstat_200       nofall_status    PASS      13.2  Simulation/Offset@13.2                               hits 116, >3.0 0, kb 40, sprint-hits 6, cheat 6
-200ms   opp_nfstat_200   opponent         clean        -  none                                                 hits 114, >3.0 0, kb 48, sprint-hits 2
-200ms   rebreak_200      rebreak          PASS       8.6  Dig/Sequence@8.6                                     hits 0, >3.0 0, kb 0, cheat 40
+200ms   lcrowd_200       legit_crowd      clean        -  none                                                 hits 107, >3.0 0, kb 49, sprint-hits 9
+200ms   opp_lcrowd_200   opponent         clean        -  none                                                 hits 140, >3.0 0, kb 45, sprint-hits 2
+200ms   veldig_200       velocity_dig     PASS       1.3  BadPackets/DuplicateRotation@1.3, Dig/Sequence@2.0, Simulation/Offset@1.3, Timer/Balance@5.3, Timer/Clock@8.0, Timer/Drift@51.7 hits 105, >3.0 0, kb 44, cheat 43
+200ms   opp_veldig_200   opponent         clean        -  none                                                 hits 114, >3.0 0, kb 44
+200ms   nsswitch_200     noslow_switch    PASS       2.3  BadPackets/SlotBurst@3.2, HotbarMacro/Interact@29.8, NoSlow/ItemUse@2.3 hits 79, >3.0 0, kb 31, sprint-hits 1, cheat 388
+200ms   opp_nsswitch_200 opponent         clean        -  none                                                 hits 128, >3.0 0, kb 31, sprint-hits 1
+200ms   nfstat_200       nofall_status    PASS      13.1  Simulation/Offset@13.1                               hits 96, >3.0 0, kb 41, sprint-hits 4, cheat 6
+200ms   opp_nfstat_200   opponent         clean        -  none                                                 hits 107, >3.0 0, kb 35, sprint-hits 2
+200ms   rebreak_200      rebreak          PASS       8.6  Dig/Sequence@8.6                                     hits 0, >3.0 0, kb 0, cheat 35
 200ms   opp_rebreak_200  opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-200ms   tbase_200        tickbase         PASS      19.6  Simulation/Offset@43.7, Timer/Balance@19.6           hits 76, >3.0 0, kb 39, cheat 127
-200ms   opp_tbase_200    opponent         clean        -  none                                                 hits 121, >3.0 0, kb 25, sprint-hits 2
-200ms   crit_200         criticals_packet PASS       0.7  GroundSpoof/NoGround@3.5, Simulation/Offset@0.7      hits 150, >3.0 0, kb 43, sprint-hits 1, cheat 834
-200ms   opp_crit_200     opponent         clean        -  none                                                 hits 111, >3.0 0, kb 47, sprint-hits 1
-200ms   wspeed_200       waterspeed       PASS       0.7  Simulation/Offset@0.7                                hits 113, >3.0 0, kb 31, sprint-hits 3, cheat 1102
-200ms   opp_wspeed_200   opponent         clean        -  none                                                 hits 91, >3.0 0, kb 38, sprint-hits 2
-200ms   alock_200        aimlock          PASS      17.9  Aim/Smooth@17.9                                      hits 227, >3.0 0, kb 42, sprint-hits 4
-200ms   opp_alock_200    opponent         clean        -  none                                                 hits 114, >3.0 0, kb 63, sprint-hits 2
-200ms   tspeed_200       tolerance_speed  PASS       2.2  Simulation/Drift@2.2                                 hits 86, >3.0 0, kb 41, sprint-hits 2, cheat 1107
-200ms   opp_tspeed_200   opponent         clean        -  none                                                 hits 98, >3.0 0, kb 35
-200ms   kswap_200        keepsprint_swap  PASS       8.7  KeepSprint/Slowdown@8.7                              hits 51, >3.0 0, kb 35, sprint-hits 29, cheat 51
-200ms   opp_kswap_200    opponent         clean        -  none                                                 hits 84, >3.0 0, kb 33, sprint-hits 3
-200ms   tpskip_200       tpskip           PASS       4.3  BadPackets/Teleport@4.3, Simulation/Offset@16.4      hits 154, >3.0 0, kb 36, sprint-hits 1, cheat 10
-200ms   opp_tpskip_200   opponent         clean        -  none                                                 hits 106, >3.0 0, kb 53, sprint-hits 2
-200ms   nwbreak_200      noweb_break      PASS       0.4  ActionOrder/Tick@22.6, NoWeb/Stuck@0.4, SprintReset/Order@39.8 hits 158, >3.0 0, kb 33, cheat 148
-200ms   opp_nwbreak_200  opponent         clean        -  none                                                 hits 69, >3.0 0, kb 57, sprint-hits 2
-200ms   cnorot_200       crystalaura_norot PASS       4.1  Place/Rotation@4.1                                   hits 0, >3.0 0, kb 51, cheat 20
-200ms   opp_cnorot_200   opponent         clean        -  none                                                 hits 130, >3.0 0, kb 0
-200ms   adouble_200      autodoublehand   PASS      23.5  AutoTotem/Reaction@23.5                              hits 86, >3.0 0, kb 55, cheat 12
-200ms   opp_adouble_200  opponent         clean        -  none                                                 hits 123, >3.0 0, kb 30, sprint-hits 1
-200ms   mspoof_200       mace_spoof       PASS       0.5  Backtrack/Stale@8.8, BadPackets/Position@0.5, GroundSpoof/NoGround@0.6, Simulation/Offset@0.5, Sprint/Omni@49.2, Timer/Balance@11.6, Timer/Clock@5.2 hits 153, >3.0 0, kb 65, cheat 153
-200ms   opp_mspoof_200   opponent         clean        -  none                                                 hits 136, >3.0 0, kb 0
-200ms   sslamp_200       stunslam_post    PASS       3.3  AttributeSwap/RoundTrip@39.5, BadPackets/Slot@10.9, PacketOrder/Post@3.3 hits 93, >3.0 0, kb 38, sprint-hits 5, cheat 93
-200ms   opp_sslamp_200   opponent         clean        -  none                                                 hits 78, >3.0 0, kb 37
-200ms   pcatch_200       pearlcatch       PASS       8.1  ActionOrder/Tick@8.1, BadPackets/SlotBurst@13.3, HotbarMacro/Interact@27.1 hits 84, >3.0 0, kb 27, sprint-hits 1, cheat 20
-200ms   opp_pcatch_200   opponent         clean        -  none                                                 hits 53, >3.0 0, kb 33
-200ms   eswap_200        elytraswap       PASS       8.2  ActionOrder/Tick@8.2, HotbarMacro/Interact@26.3      hits 95, >3.0 0, kb 32, cheat 21
-200ms   opp_eswap_200    opponent         clean        -  none                                                 hits 47, >3.0 0, kb 35
-200ms   nslag_200        noslow_lag       PASS       0.9  BadPackets/Transaction@61.0, NoSlow/ItemUse@0.9, Reach/A@25.0, Simulation/Offset@8.3 hits 87, >3.0 0, kb 26, sprint-hits 2, cheat 1216
-200ms   opp_nslag_200    opponent         clean        -  none                                                 hits 119, >3.0 0, kb 28, sprint-hits 1
-200ms   ltimed_200       legit_timed      clean        -  none                                                 hits 30, >3.0 0, kb 32, sprint-hits 15
-200ms   opp_ltimed_200   opponent         clean        -  none                                                 hits 85, >3.0 0, kb 23, sprint-hits 1
-200ms   assist_200       aimassist        SLOW      47.6  AutoClicker/Distribution@47.6                        hits 204, >3.0 0, kb 36
-200ms   opp_assist_200   opponent         clean        -  none                                                 hits 104, >3.0 0, kb 50, sprint-hits 1
-200ms   silent_200       silentaim        PASS       2.5  Aim/Sensitivity@8.6, Aim/Snap@2.5, Backtrack/Stale@16.8 hits 172, >3.0 0, kb 32, spoofs 199, sprint-hits 2
-200ms   opp_silent_200   opponent         clean        -  none                                                 hits 82, >3.0 0, kb 57, sprint-hits 1
-200ms   fly_200          fly              PASS       2.6  Simulation/Offset@2.6                                hits 103, >3.0 0, kb 44, sprint-hits 4, cheat 580
-200ms   opp_fly_200      opponent         clean        -  none                                                 hits 114, >3.0 0, kb 30, sprint-hits 1
-200ms   timer_200        timer            PASS      11.1  Simulation/Offset@19.8, Timer/Balance@7.0, Timer/Clock@11.1, Timer/Drift@50.4 hits 114, >3.0 0, kb 38, sprint-hits 4, cheat 122
-200ms   opp_timer_200    opponent         clean        -  none                                                 hits 110, >3.0 0, kb 43, sprint-hits 1
-200ms   aura_200         killaura         PASS       0.7  NoSwing/Attack@0.7, PacketOrder/Post@3.6, Reach/A@1.1 hits 101, >3.0 0, kb 41, sprint-hits 4, cheat 22
-200ms   opp_aura_200     opponent         clean        -  none                                                 hits 91, >3.0 0, kb 46, sprint-hits 1
-200ms   trigger_200      triggerbot       PASS      15.4  TriggerBot/Latency@15.4                              hits 154, >3.0 0, kb 35, sprint-hits 5
-200ms   opp_trigger_200  opponent         clean        -  none                                                 hits 82, >3.0 0, kb 47
-200ms   linv_200         legit_inv        clean        -  none                                                 hits 69, >3.0 0, kb 49, sprint-hits 1
-200ms   opp_linv_200     opponent         clean        -  none                                                 hits 117, >3.0 0, kb 27
-200ms   atotem_200       autototem        PASS      18.5  AutoTotem/Reaction@18.5, Inventory/Action@7.6, Inventory/Move@3.5, Inventory/Rotate@3.5 hits 73, >3.0 0, kb 45, sprint-hits 2
-200ms   opp_atotem_200   opponent         clean        -  none                                                 hits 96, >3.0 0, kb 27
-200ms   scaff_200        scaffold         PASS       4.5  Place/Exact@4.1, Place/Rotation@4.5                  hits 0, >3.0 0, kb 0, cheat 74
+200ms   tbase_200        tickbase         PASS      15.5  Simulation/Offset@50.3, Timer/Balance@15.5           hits 82, >3.0 0, kb 38, cheat 128
+200ms   opp_tbase_200    opponent         clean        -  none                                                 hits 135, >3.0 0, kb 28
+200ms   crit_200         criticals_packet PASS       0.7  GroundSpoof/NoGround@6.2, Simulation/Offset@0.7      hits 158, >3.0 0, kb 36, sprint-hits 1, cheat 891
+200ms   opp_crit_200     opponent         clean        -  none                                                 hits 95, >3.0 0, kb 50
+200ms   wspeed_200       waterspeed       PASS       0.8  Simulation/Offset@0.8                                hits 118, >3.0 0, kb 30, sprint-hits 1, cheat 1154
+200ms   opp_wspeed_200   opponent         clean        -  none                                                 hits 95, >3.0 0, kb 35, sprint-hits 3
+200ms   alock_200        aimlock          PASS      16.8  Aim/Smooth@16.8                                      hits 217, >3.0 0, kb 30, sprint-hits 9
+200ms   opp_alock_200    opponent         clean        -  none                                                 hits 66, >3.0 0, kb 56, sprint-hits 3
+200ms   tspeed_200       tolerance_speed  PASS       2.5  Simulation/Drift@2.5                                 hits 132, >3.0 0, kb 41, sprint-hits 5, cheat 1156
+200ms   opp_tspeed_200   opponent         clean        -  none                                                 hits 106, >3.0 0, kb 43, sprint-hits 1
+200ms   kswap_200        keepsprint_swap  PASS      11.1  KeepSprint/Slowdown@11.1                             hits 36, >3.0 0, kb 33, sprint-hits 14, cheat 36
+200ms   opp_kswap_200    opponent         clean        -  none                                                 hits 94, >3.0 0, kb 24, sprint-hits 2
+200ms   tpskip_200       tpskip           PASS       4.3  BadPackets/Teleport@4.3, Simulation/Offset@10.4      hits 100, >3.0 0, kb 38, sprint-hits 1, cheat 10
+200ms   opp_tpskip_200   opponent         clean        -  none                                                 hits 115, >3.0 0, kb 38, sprint-hits 1
+200ms   nwbreak_200      noweb_break      PASS       0.4  NoWeb/Stuck@0.4                                      hits 166, >3.0 0, kb 29, cheat 159
+200ms   opp_nwbreak_200  opponent         clean        -  none                                                 hits 66, >3.0 0, kb 59, sprint-hits 1
+200ms   cnorot_200       crystalaura_norot PASS       5.3  Place/Rotation@5.3                                   hits 0, >3.0 0, kb 44, cheat 50
+200ms   opp_cnorot_200   opponent         clean        -  none                                                 hits 98, >3.0 0, kb 0, sprint-hits 2
+200ms   adouble_200      autodoublehand   PASS      18.5  AutoTotem/Reaction@18.5                              hits 80, >3.0 0, kb 47, sprint-hits 1, cheat 12
+200ms   opp_adouble_200  opponent         clean        -  none                                                 hits 106, >3.0 0, kb 36
+200ms   mspoof_200       mace_spoof       PASS       0.5  Backtrack/Stale@9.6, BadPackets/Position@0.5, GroundSpoof/NoGround@0.6, Reach/A@28.6, Simulation/Offset@0.5, Sprint/Omni@55.8, Timer/Balance@6.5, Timer/Clock@4.0, Timer/Drift@61.8 hits 129, >3.0 0, kb 62, cheat 129
+200ms   opp_mspoof_200   opponent         clean        -  none                                                 hits 105, >3.0 0, kb 0
+200ms   sslamp_200       stunslam_post    PASS       1.2  AttributeSwap/RoundTrip@47.7, BadPackets/Slot@5.6, PacketOrder/Post@1.2 hits 87, >3.0 0, kb 37, cheat 87
+200ms   opp_sslamp_200   opponent         clean        -  none                                                 hits 68, >3.0 0, kb 35
+200ms   pcatch_200       pearlcatch       PASS       7.0  ActionOrder/Tick@7.0, BadPackets/SlotBurst@9.9, HotbarMacro/Interact@28.5 hits 88, >3.0 0, kb 30, cheat 21
+200ms   opp_pcatch_200   opponent         clean        -  none                                                 hits 44, >3.0 0, kb 33, sprint-hits 2
+200ms   eswap_200        elytraswap       PASS       8.4  ActionOrder/Tick@8.4, HotbarMacro/Interact@28.6      hits 105, >3.0 0, kb 47, sprint-hits 1, cheat 20
+200ms   opp_eswap_200    opponent         clean        -  none                                                 hits 104, >3.0 0, kb 38
+200ms   nslag_200        noslow_lag       PASS       0.9  BadPackets/Transaction@61.1, NoSlow/ItemUse@0.9, Reach/A@2.5, Simulation/Offset@5.0 hits 65, >3.0 0, kb 21, sprint-hits 2, cheat 1217
+200ms   opp_nslag_200    opponent         clean        -  none                                                 hits 71, >3.0 0, kb 21
+200ms   smeadow_200      speed_meadow     PASS       1.1  Simulation/Offset@1.1                                hits 101, >3.0 0, kb 33, cheat 1217
+200ms   opp_smeadow_200  opponent         clean        -  none                                                 hits 96, >3.0 0, kb 38, sprint-hits 1
+200ms   ltimed_200       legit_timed      clean        -  none                                                 hits 44, >3.0 0, kb 48, sprint-hits 25
+200ms   opp_ltimed_200   opponent         clean        -  none                                                 hits 121, >3.0 0, kb 30, sprint-hits 1
+200ms   assist_200       aimassist        SLOW      45.3  AutoClicker/Distribution@45.3                        hits 215, >3.0 0, kb 43
+200ms   opp_assist_200   opponent         clean        -  none                                                 hits 113, >3.0 0, kb 51, sprint-hits 1
+200ms   silent_200       silentaim        PASS       8.2  Aim/Sensitivity@10.3, Aim/Snap@8.2, Backtrack/Stale@12.9 hits 141, >3.0 0, kb 27, spoofs 175, sprint-hits 5
+200ms   opp_silent_200   opponent         clean        -  none                                                 hits 69, >3.0 0, kb 47
+200ms   fly_200          fly              PASS       3.3  Simulation/Offset@3.3                                hits 88, >3.0 0, kb 29, sprint-hits 2, cheat 465
+200ms   opp_fly_200      opponent         clean        -  none                                                 hits 74, >3.0 0, kb 34, sprint-hits 1
+200ms   timer_200        timer            PASS      11.2  Simulation/Offset@12.6, Timer/Balance@5.5, Timer/Clock@11.2, Timer/Drift@50.2 hits 105, >3.0 0, kb 34, sprint-hits 1, cheat 121
+200ms   opp_timer_200    opponent         clean        -  none                                                 hits 113, >3.0 0, kb 38
+200ms   aura_200         killaura         PASS       0.7  KeepSprint/Slowdown@43.0, NoSwing/Attack@0.7, PacketOrder/Post@3.2, Reach/A@1.2 hits 126, >3.0 0, kb 41, sprint-hits 5, cheat 36
+200ms   opp_aura_200     opponent         clean        -  none                                                 hits 94, >3.0 0, kb 48
+200ms   trigger_200      triggerbot       PASS      10.9  TriggerBot/Latency@10.9                              hits 152, >3.0 0, kb 38, sprint-hits 10
+200ms   opp_trigger_200  opponent         clean        -  none                                                 hits 92, >3.0 0, kb 48, sprint-hits 2
+200ms   linv_200         legit_inv        clean        -  none                                                 hits 47, >3.0 0, kb 52
+200ms   opp_linv_200     opponent         clean        -  none                                                 hits 124, >3.0 0, kb 21
+200ms   atotem_200       autototem        PASS      18.5  AutoTotem/Reaction@18.5, Inventory/Action@3.9, Inventory/Move@3.5, Inventory/Rotate@3.5 hits 114, >3.0 0, kb 49, sprint-hits 1
+200ms   opp_atotem_200   opponent         clean        -  none                                                 hits 106, >3.0 0, kb 35, sprint-hits 1
+200ms   scaff_200        scaffold         PASS       4.5  Place/Exact@4.1, Place/Rotation@4.5                  hits 0, >3.0 0, kb 0, cheat 72
 200ms   opp_scaff_200    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-200ms   fplace_200       fastplace        PASS       3.2  FastPlace/Interval@3.2, Place/Rotation@2.3           hits 0, >3.0 0, kb 0, cheat 450
+200ms   fplace_200       fastplace        PASS       3.2  FastPlace/Interval@3.2, Place/Rotation@2.3           hits 0, >3.0 0, kb 0, cheat 436
 200ms   opp_fplace_200   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-200ms   lcrys_200        legit_crystal    clean        -  none                                                 hits 0, >3.0 0, kb 37
-200ms   opp_lcrys_200    opponent         clean        -  none                                                 hits 101, >3.0 0, kb 2, sprint-hits 2
-200ms   lshield_200      legit_shield     clean        -  none                                                 hits 93, >3.0 0, kb 33, sprint-hits 1
-200ms   opp_lshield_200  opponent         clean        -  none                                                 hits 113, >3.0 0, kb 38
-200ms   lweb_200         legit_web        clean        -  none                                                 hits 105, >3.0 0, kb 25
-200ms   opp_lweb_200     opponent         clean        -  none                                                 hits 72, >3.0 0, kb 32
-200ms   lwater_200       legit_water      clean        -  none                                                 hits 116, >3.0 0, kb 38, sprint-hits 3
-200ms   opp_lwater_200   opponent         clean        -  none                                                 hits 109, >3.0 0, kb 40, sprint-hits 3
+200ms   lcrys_200        legit_crystal    clean        -  none                                                 hits 0, >3.0 0, kb 51
+200ms   opp_lcrys_200    opponent         clean        -  none                                                 hits 141, >3.0 0, kb 0, sprint-hits 1
+200ms   lshield_200      legit_shield     clean        -  none                                                 hits 70, >3.0 0, kb 33
+200ms   opp_lshield_200  opponent         clean        -  none                                                 hits 129, >3.0 0, kb 34
+200ms   lweb_200         legit_web        clean        -  none                                                 hits 38, >3.0 0, kb 20
+200ms   opp_lweb_200     opponent         clean        -  none                                                 hits 67, >3.0 0, kb 13
+200ms   lwater_200       legit_water      clean        -  none                                                 hits 117, >3.0 0, kb 37
+200ms   opp_lwater_200   opponent         clean        -  none                                                 hits 91, >3.0 0, kb 45, sprint-hits 1
 200ms   lloot_200        legit_loot       clean        -  none                                                 hits 0, >3.0 0, kb 0
 200ms   opp_lloot_200    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-200ms   lwtap_200        legit_wtap       clean        -  none                                                 hits 54, >3.0 0, kb 32, sprint-hits 26
-200ms   opp_lwtap_200    opponent         clean        -  none                                                 hits 92, >3.0 0, kb 34
-200ms   pspoof_200       pingspoof        PASS       7.6  Backtrack/Stale@10.4, BadPackets/Transaction@61.1, Disabler/Transaction@7.6, Hitbox/Aim@4.2, Reach/A@10.1, Simulation/Offset@3.7, Velocity/Horizontal@10.4 hits 119, >3.0 0, kb 37, sprint-hits 1, cheat 1217
-200ms   opp_pspoof_200   opponent         clean        -  none                                                 hits 109, >3.0 0, kb 29, sprint-hits 1
-200ms   efly_200         elytrafly        PASS       3.4  Simulation/Offset@3.4                                hits 0, >3.0 0, kb 0, cheat 1162
+200ms   lwtap_200        legit_wtap       clean        -  none                                                 hits 59, >3.0 0, kb 45, sprint-hits 26
+200ms   opp_lwtap_200    opponent         clean        -  none                                                 hits 130, >3.0 0, kb 43, sprint-hits 4
+200ms   pspoof_200       pingspoof        PASS       2.3  Backtrack/Stale@44.0, BadPackets/Transaction@61.2, Disabler/Transaction@2.3, Hitbox/Aim@4.4, Reach/A@12.9, Simulation/Offset@6.0, Velocity/Horizontal@17.5 hits 101, >3.0 0, kb 35, cheat 1219
+200ms   opp_pspoof_200   opponent         clean        -  none                                                 hits 94, >3.0 0, kb 35
+200ms   efly_200         elytrafly        PASS       3.4  Simulation/Offset@3.4                                hits 0, >3.0 0, kb 0, cheat 1163
 200ms   opp_efly_200     opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
-200ms   collide_200      collidespeed     PASS       2.7  Simulation/Offset@2.7                                hits 150, >3.0 0, kb 35, sprint-hits 4, cheat 211
-200ms   opp_collide_200  opponent         clean        -  none                                                 hits 81, >3.0 0, kb 57, sprint-hits 1
-200ms   nsreuse_200      noslow_reuse     PASS       0.8  BadPackets/UseWhileUsing@0.8, NoSlow/ItemUse@0.8     hits 84, >3.0 0, kb 30, sprint-hits 1, cheat 211
-200ms   opp_nsreuse_200  opponent         clean        -  none                                                 hits 122, >3.0 0, kb 36, sprint-hits 1
-200ms   lfall_200        legit_fall       clean        -  none                                                 hits 106, >3.0 0, kb 32, sprint-hits 1
-200ms   opp_lfall_200    opponent         clean        -  none                                                 hits 69, >3.0 0, kb 37
-200ms   nwdig_200        noweb_dig        PASS       2.7  Dig/Geometry@3.8, Dig/Sequence@3.7, NoWeb/Stuck@2.7, Simulation/Offset@6.7 hits 177, >3.0 0, kb 34, cheat 327
-200ms   opp_nwdig_200    opponent         clean        -  none                                                 hits 76, >3.0 0, kb 50, sprint-hits 1
-200ms   espam_200        elytra_spam      PASS       0.5  BadPackets/FallFlying@0.5, Simulation/Offset@2.0     hits 54, >3.0 0, kb 34, sprint-hits 3, cheat 955
-200ms   opp_espam_200    opponent         clean        -  none                                                 hits 106, >3.0 0, kb 24
-200ms   invswap_200      invmove_swap     PASS      10.0  Inventory/Instant@10.0                               hits 65, >3.0 0, kb 36, sprint-hits 1, cheat 40
-200ms   opp_invswap_200  opponent         clean        -  none                                                 hits 110, >3.0 0, kb 26
-200ms   llake_200        legit_lake       clean        -  none                                                 hits 127, >3.0 0, kb 25, sprint-hits 1
-200ms   opp_llake_200    opponent         clean        -  none                                                 hits 76, >3.0 0, kb 39
-200ms   vlake_200        velocity_lake    PASS       4.1  Simulation/Offset@4.1                                hits 138, >3.0 0, kb 34, cheat 31
-200ms   opp_vlake_200    opponent         clean        -  none                                                 hits 88, >3.0 0, kb 49
-200ms   mfix_200         movefix          PASS      20.6  Aim/Smooth@20.6                                      hits 172, >3.0 0, kb 39, sprint-hits 4, cheat 1217
-200ms   opp_mfix_200     opponent         clean        -  none                                                 hits 97, >3.0 0, kb 49, sprint-hits 2
-200ms   tglide_200       tolerance_glide  PASS       8.4  Simulation/Drift@8.4                                 hits 112, >3.0 0, kb 43, sprint-hits 5, cheat 326
-200ms   opp_tglide_200   opponent         clean        -  none                                                 hits 139, >3.0 0, kb 41, sprint-hits 1
-200ms   ltp_200          legit_tp         clean        -  none                                                 hits 99, >3.0 0, kb 48, sprint-hits 2
-200ms   opp_ltp_200      opponent         clean        -  none                                                 hits 121, >3.0 0, kb 34, sprint-hits 1
-200ms   lwbreak_200      legit_webbreak   clean        -  none                                                 hits 200, >3.0 0, kb 47
-200ms   opp_lwbreak_200  opponent         clean        -  none                                                 hits 136, >3.0 0, kb 60
-200ms   cexact_200       crystalaura_exact PASS       3.6  Aim/Sensitivity@33.5, AutoCrystal/Exact@6.0, Place/Exact@3.6 hits 0, >3.0 0, kb 34, cheat 93
-200ms   opp_cexact_200   opponent         clean        -  none                                                 hits 70, >3.0 0, kb 4, sprint-hits 2
-200ms   atdelay_200      autototem_delay  PASS       3.7  Inventory/Action@6.4, Inventory/Move@4.2, Inventory/Rotate@3.7 hits 102, >3.0 0, kb 46, sprint-hits 2, cheat 20
-200ms   opp_atdelay_200  opponent         clean        -  none                                                 hits 126, >3.0 0, kb 34, sprint-hits 2
-200ms   lmace_200        legit_mace       clean        -  none                                                 hits 76, >3.0 0, kb 34
-200ms   opp_lmace_200    opponent         clean        -  none                                                 hits 68, >3.0 0, kb 31
-200ms   sslam_200        stunslam         PASS       2.2  ActionOrder/Tick@2.2, BadPackets/SlotBurst@21.1      hits 111, >3.0 0, kb 38, cheat 111
-200ms   opp_sslam_200    opponent         clean        -  none                                                 hits 65, >3.0 0, kb 38
-200ms   bswap_200        breachswap_silent PASS       5.0  ActionOrder/Tick@5.0, AttributeSwap/RoundTrip@14.5, BadPackets/Slot@13.3 hits 74, >3.0 0, kb 45, sprint-hits 1, cheat 74
-200ms   opp_bswap_200    opponent         clean        -  none                                                 hits 92, >3.0 0, kb 36
-200ms   wmacro_200       windcharge_macro PASS       9.7  ActionOrder/Tick@16.3, HotbarMacro/Interact@30.7, UseRotation/Mismatch@9.7 hits 51, >3.0 0, kb 23, sprint-hits 1, cheat 19
-200ms   opp_wmacro_200   opponent         clean        -  none                                                 hits 31, >3.0 0, kb 22, sprint-hits 1
-200ms   icart_200        instacart        PASS       8.2  ActionOrder/Tick@8.2, BadPackets/SlotBurst@10.8, HotbarMacro/Interact@26.7, Place/Exact@5.4, Place/Multi@8.2, Place/Rotation@8.2 hits 147, >3.0 0, kb 32, cheat 22
-200ms   opp_icart_200    opponent         clean        -  none                                                 hits 65, >3.0 0, kb 44, sprint-hits 1
+200ms   collide_200      collidespeed     PASS       1.6  Simulation/Offset@1.6, Velocity/Horizontal@52.4      hits 150, >3.0 0, kb 31, sprint-hits 11, cheat 202
+200ms   opp_collide_200  opponent         clean        -  none                                                 hits 66, >3.0 0, kb 51, sprint-hits 1
+200ms   nsreuse_200      noslow_reuse     PASS       0.7  BadPackets/UseWhileUsing@0.7, NoSlow/ItemUse@0.8     hits 90, >3.0 0, kb 32, sprint-hits 5, cheat 178
+200ms   opp_nsreuse_200  opponent         clean        -  none                                                 hits 113, >3.0 0, kb 35, sprint-hits 2
+200ms   lfall_200        legit_fall       clean        -  none                                                 hits 135, >3.0 0, kb 41
+200ms   opp_lfall_200    opponent         clean        -  none                                                 hits 94, >3.0 0, kb 47, sprint-hits 1
+200ms   nwdig_200        noweb_dig        PASS       2.9  Dig/Geometry@5.1, Dig/Sequence@4.9, NoWeb/Stuck@2.9, Simulation/Offset@42.7 hits 161, >3.0 0, kb 42, cheat 221
+200ms   opp_nwdig_200    opponent         clean        -  none                                                 hits 93, >3.0 0, kb 49, sprint-hits 3
+200ms   espam_200        elytra_spam      PASS       0.5  BadPackets/FallFlying@0.5, Simulation/Offset@1.6     hits 73, >3.0 0, kb 35, cheat 932
+200ms   opp_espam_200    opponent         clean        -  none                                                 hits 94, >3.0 0, kb 35
+200ms   invswap_200      invmove_swap     PASS       6.0  Inventory/Instant@6.0                                hits 67, >3.0 0, kb 43, sprint-hits 1, cheat 40
+200ms   opp_invswap_200  opponent         clean        -  none                                                 hits 135, >3.0 0, kb 29, sprint-hits 2
+200ms   llake_200        legit_lake       clean        -  none                                                 hits 111, >3.0 0, kb 26, sprint-hits 1
+200ms   opp_llake_200    opponent         clean        -  none                                                 hits 73, >3.0 0, kb 35
+200ms   vlake_200        velocity_lake    PASS       7.9  Simulation/Offset@7.9                                hits 126, >3.0 0, kb 32, cheat 32
+200ms   opp_vlake_200    opponent         clean        -  none                                                 hits 87, >3.0 0, kb 45, sprint-hits 1
+200ms   mfix_200         movefix          PASS      16.8  Aim/Smooth@16.8                                      hits 169, >3.0 0, kb 43, sprint-hits 1, cheat 1220
+200ms   opp_mfix_200     opponent         clean        -  none                                                 hits 124, >3.0 0, kb 56, sprint-hits 1
+200ms   tglide_200       tolerance_glide  PASS       9.6  Simulation/Drift@9.6                                 hits 81, >3.0 0, kb 33, sprint-hits 1, cheat 310
+200ms   opp_tglide_200   opponent         clean        -  none                                                 hits 98, >3.0 0, kb 33, sprint-hits 1
+200ms   ltp_200          legit_tp         clean        -  none                                                 hits 107, >3.0 0, kb 39, sprint-hits 3
+200ms   opp_ltp_200      opponent         clean        -  none                                                 hits 96, >3.0 0, kb 35, sprint-hits 1
+200ms   lwbreak_200      legit_webbreak   clean        -  none                                                 hits 216, >3.0 0, kb 41
+200ms   opp_lwbreak_200  opponent         clean        -  none                                                 hits 138, >3.0 0, kb 66
+200ms   cexact_200       crystalaura_exact PASS       3.2  Aim/Sensitivity@23.7, AutoCrystal/Exact@13.7, Place/Exact@3.2 hits 0, >3.0 0, kb 31, cheat 65
+200ms   opp_cexact_200   opponent         clean        -  none                                                 hits 82, >3.0 0, kb 2, sprint-hits 1
+200ms   atdelay_200      autototem_delay  PASS       3.7  Inventory/Action@3.8, Inventory/Move@3.9, Inventory/Rotate@3.7 hits 140, >3.0 0, kb 46, sprint-hits 3, cheat 23
+200ms   opp_atdelay_200  opponent         clean        -  none                                                 hits 122, >3.0 0, kb 45, sprint-hits 1
+200ms   lmace_200        legit_mace       clean        -  none                                                 hits 75, >3.0 0, kb 42, sprint-hits 1
+200ms   opp_lmace_200    opponent         clean        -  none                                                 hits 98, >3.0 0, kb 29, sprint-hits 2
+200ms   sslam_200        stunslam         PASS       1.6  ActionOrder/Tick@1.6, AttributeSwap/RoundTrip@2.0, BadPackets/SlotBurst@49.5 hits 102, >3.0 0, kb 40, sprint-hits 2, cheat 102
+200ms   opp_sslam_200    opponent         clean        -  none                                                 hits 77, >3.0 0, kb 34, sprint-hits 1
+200ms   bswap_200        breachswap_silent PASS       3.5  ActionOrder/Tick@3.5, AttributeSwap/RoundTrip@8.4, BadPackets/Slot@19.8 hits 81, >3.0 0, kb 50, cheat 81
+200ms   opp_bswap_200    opponent         clean        -  none                                                 hits 104, >3.0 0, kb 35, sprint-hits 1
+200ms   wmacro_200       windcharge_macro PASS       9.2  ActionOrder/Tick@11.2, HotbarMacro/Interact@28.5, UseRotation/Mismatch@9.2 hits 55, >3.0 0, kb 28, sprint-hits 2, cheat 21
+200ms   opp_wmacro_200   opponent         clean        -  none                                                 hits 66, >3.0 0, kb 25
+200ms   icart_200        instacart        PASS       8.2  ActionOrder/Tick@8.2, BadPackets/SlotBurst@11.3, HotbarMacro/Interact@27.1, Place/Exact@4.6, Place/Multi@8.2, Place/Rotation@4.6 hits 159, >3.0 0, kb 39, sprint-hits 1, cheat 22
+200ms   opp_icart_200    opponent         clean        -  none                                                 hits 75, >3.0 0, kb 45
+200ms   lmeadow_200      legit_meadow     clean        -  none                                                 hits 123, >3.0 0, kb 35, sprint-hits 3
+200ms   opp_lmeadow_200  opponent         clean        -  none                                                 hits 102, >3.0 0, kb 41, sprint-hits 2
+200ms   fmeadow_200      fly_meadow       PASS       1.5  Simulation/Offset@1.5                                hits 65, >3.0 0, kb 31, sprint-hits 8, cheat 528
+200ms   opp_fmeadow_200  opponent         clean        -  none                                                 hits 75, >3.0 0, kb 28, sprint-hits 3
 
-Detection rate : 180/180 (100%), 174/180 within 30s
-Time-to-flag   : mean 7.7s, max 47.6s
-False positives: 0/282 legit sessions (0.0%), 0.00 alerts/min, 69 sub-threshold violations
-Guards         : 18/180 cheat sessions had packets refused, 0/282 legit sessions
+Detection rate : 186/186 (100%), 182/186 within 30s
+Time-to-flag   : mean 6.8s, max 59.1s
+False positives: 0/294 legit sessions (0.0%), 0.00 alerts/min, 55 sub-threshold violations
+Guards         : 20/186 cheat sessions had packets refused, 0/294 legit sessions
 OVERALL        : FAIL
