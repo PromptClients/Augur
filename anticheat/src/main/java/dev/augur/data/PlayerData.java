@@ -774,6 +774,7 @@ public final class PlayerData {
         if (!teleport) {
             entities.advanceViews(acked, transactions.sentSeq());
         }
+        world.tickShulkerLids(acked);
 
         c.tick = tick;
         c.nanos = now;
@@ -995,6 +996,7 @@ public final class PlayerData {
         p.useItemCertain = useActive && handRaised && tick - useStartTick >= 4;
         p.skippedTicksPossible = gap || !lastPacketHadPosition;
         p.pushPossible = fillPushes(p);
+        p.pushPossible |= fillSolids(p);
         p.needNoInputOffset = inventoryOpenGuess || openWindowId >= 0;
         p.versionCount = clientState.possibleVersions(p.versions);
         p.modifierCount = clientState.possibleModifiers(p.modifiers);
@@ -1130,6 +1132,90 @@ public final class PlayerData {
      * point of the segment closest to us, for this tick and the previous one.</p>
      * @return whether any player may overlap us
      */
+    /** Client ticks a boat must stand still before its box is exact (it interpolates over 10). */
+    private static final int BOAT_SETTLE_TICKS = 12;
+    /** Client ticks after a shulker's peek reaches 0 (its shell closes by 0.05 per tick). */
+    private static final int SHULKER_SETTLE_TICKS = 22;
+
+    /**
+     * 0.12.0: solid entities near the player ({@code Entity.canBeCollidedWith}: boats and shulkers;
+     * minecarts are not solid to players). A boat or shulker standing still is an exact box for the
+     * engine; one that moves or peeks is a union box, and a tick whose move could reach it is left out.
+     */
+    private boolean fillSolids(PredictionContext p) {
+        double ox = ctx.lastX;
+        double oy = ctx.lastY;
+        double oz = ctx.lastZ;
+        boolean pushed = false;
+        double sumX = 0.0;
+        double sumZ = 0.0;
+        int boatPushes = 0;
+        for (int i = 0; i < entities.size(); i++) {
+            TrackedEntity e = entities.at(i);
+            if (e.player) {
+                continue;
+            }
+            boolean boat = "boat".equals(e.type) || "chest_boat".equals(e.type);
+            boolean shulker = "shulker".equals(e.type);
+            if (!boat && !shulker) {
+                continue;
+            }
+            if (Math.abs(e.x() - ox) > 8.0 || Math.abs(e.z() - oz) > 8.0 || Math.abs(e.y() - oy) > 8.0) {
+                continue;
+            }
+            if (e.id == vehicleId) {
+                continue;
+            }
+            boolean exact = e.hasView() && e.settled(BOAT_SETTLE_TICKS) && (!shulker || e.shulkerClosed(SHULKER_SETTLE_TICKS));
+            if (exact) {
+                double hw = e.width / 2.0;
+                p.addSolid(e.x() - hw, e.y(), e.z() - hw, e.x() + hw, e.y() + e.height, e.z() + hw, true);
+                // BoatEntity.tick pushes entities beside it (its box grown 0.2 sideways, 0.01 in from
+                // top and bottom) whose feet are not above its bottom: Entity.pushAwayFrom, the same
+                // 0.05 push as between players, applied before our next move whatever the tick order.
+                if (boat && oy <= e.y() && ox + 0.3 > e.x() - hw - 0.2 && ox - 0.3 < e.x() + hw + 0.2
+                        && oz + 0.3 > e.z() - hw - 0.2 && oz - 0.3 < e.z() + hw + 0.2
+                        && oy + 1.8 > e.y() + 0.01 && oy < e.y() + e.height - 0.01 && boatPush(e.x(), e.z(), ox, oz)) {
+                    p.addPush(pushTmp[0], pushTmp[1]);
+                    sumX += pushTmp[0];
+                    sumZ += pushTmp[1];
+                    boatPushes++;
+                    pushed = true;
+                }
+            } else {
+                solidScratch.clear();
+                e.buildCandidateBox(true, solidScratch);
+                // A peeking shulker reaches up to one block further toward its attached face's opposite.
+                double g = shulker ? 1.0 : 0.0;
+                p.addSolid(solidScratch.minX - g, solidScratch.minY - g, solidScratch.minZ - g,
+                        solidScratch.maxX + g, solidScratch.maxY + g, solidScratch.maxZ + g, false);
+            }
+        }
+        if (boatPushes >= 2) {
+            p.prependPush(sumX, sumZ);
+        }
+        return pushed;
+    }
+
+    /** {@code Entity.pushAwayFrom} on us from a boat at (bx, bz), into pushTmp; false below 0.01. */
+    private boolean boatPush(double bx, double bz, double ox, double oz) {
+        double dx = ox - bx;
+        double dz = oz - bz;
+        double m = Math.max(Math.abs(dx), Math.abs(dz));
+        if (m < (double) 0.01F) {
+            return false;
+        }
+        m = Math.sqrt(m);
+        dx /= m;
+        dz /= m;
+        double g = Math.min(1.0, 1.0 / m);
+        pushTmp[0] = dx * g * (double) 0.05F;
+        pushTmp[1] = dz * g * (double) 0.05F;
+        return true;
+    }
+
+    private final dev.augur.util.AABB solidScratch = new dev.augur.util.AABB();
+
     private boolean fillPushes(PredictionContext p) {
         // Pushes happen at aiStep time, from where the player stood before this tick's move.
         pushOx = ctx.lastX;
@@ -2228,6 +2314,20 @@ public final class PlayerData {
         }
     }
 
+    /**
+     * 0.12.0: PLAYER_INPUT (steer vehicle). True if the input is impossible for a vanilla client
+     * (BadPackets/Steer flagged it) and the packet should be refused.
+     */
+    public boolean handleSteer(float sideways, float forward) {
+        boolean refuse = false;
+        for (Check check : checks) {
+            if (check instanceof dev.augur.check.impl.packet.BadPackets.Steer s && s.enabled()) {
+                refuse |= s.onSteer(sideways, forward);
+            }
+        }
+        return refuse;
+    }
+
     /** START_RIDING_JUMP (ENTITY_ACTION) with the jump-bar power the client also applies. */
     public void handleRidingJump(int power) {
         for (Check check : checks) {
@@ -2558,6 +2658,11 @@ public final class PlayerData {
     }
 
     /** Main thread: an elytra is in the main hand or offhand (it could be equipped by right-click). */
+    /** 0.12.0: the server sent an elytra into the chest slot (SET_SLOT / WINDOW_ITEMS, window 0 slot 6). */
+    public void onElytraSent() {
+        elytraUsableNanos = System.nanoTime();
+    }
+
     public void setElytraInHand(boolean held) {
         if (held) {
             elytraInHandNanos = System.nanoTime();

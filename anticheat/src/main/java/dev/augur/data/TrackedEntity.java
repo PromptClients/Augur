@@ -33,8 +33,30 @@ public final class TrackedEntity {
     public final boolean player;
     /** Entity type key without namespace ("player", "end_crystal", ...). */
     public final String type;
-    public final double width;
-    public final double height;
+    /** Hitbox at scale 1 (the type's dimensions). */
+    public final double baseWidth;
+    public final double baseHeight;
+    /**
+     * Hitbox the client may be using: the type's dimensions times the entity's {@code scale}
+     * attribute (0.12.0; while a scale change is in flight, the larger of the old and new one).
+     */
+    public double width;
+    public double height;
+    private double scale = 1.0;
+    private double pendingScale = 1.0;
+    private long scaleSeq = -1L;
+
+    /**
+     * 0.12.0: consecutive observer ticks in which both views stood still on the newest position the
+     * server sent (no update in flight, interpolation finished). A boat interpolates over ten client
+     * ticks, so a boat still for more than that is exactly where the server put it.
+     */
+    private int stillTicks;
+    /** Shulker peek (0-100) the server sent last, and the seq it was sent after (-1: from spawn). */
+    private int peek;
+    private long peekSeq = -1L;
+    /** Observer ticks since the client processed the last peek change. */
+    private int peekSettled = Integer.MAX_VALUE / 2;
 
     // Latest position the server sent (decoded like the client) and its version.
     private double x;
@@ -130,6 +152,8 @@ public final class TrackedEntity {
         this.id = id;
         this.type = type;
         this.player = player;
+        this.baseWidth = width;
+        this.baseHeight = height;
         this.width = width;
         this.height = height;
         this.x = x;
@@ -238,6 +262,59 @@ public final class TrackedEntity {
             earlyProbe.advance(earlyVersion, snapProbeX[ei], 0.0, snapProbeZ[ei]);
         }
         early.advance(earlyVersion, earlyTargetX, earlyTargetY, earlyTargetZ);
+        // Converged on the newest position (a re-sync to the same position is no movement).
+        boolean still = near(late.x, x) && near(late.y, y) && near(late.z, z) && near(early.x, x) && near(early.y, y)
+                && near(early.z, z) && near(lateTargetX, x) && near(lateTargetY, y) && near(lateTargetZ, z);
+        stillTicks = still ? Math.min(stillTicks + 1, 1 << 20) : 0;
+        if (scaleSeq >= 0L && ackedSeq >= scaleSeq + 1) {
+            scale = pendingScale;
+            scaleSeq = -1L;
+            width = baseWidth * scale;
+            height = baseHeight * scale;
+        }
+        if (peekSeq >= 0L && ackedSeq >= peekSeq + 1) {
+            peekSettled = 0;
+            peekSeq = -1L;
+        } else if (peekSeq < 0L && peekSettled < Integer.MAX_VALUE / 2) {
+            peekSettled++;
+        }
+    }
+
+    private static boolean near(double a, double b) {
+        return Math.abs(a - b) < 1.0E-7;
+    }
+
+    /** 0.12.0: the entity's {@code scale} attribute changed (sent after ping {@code seq}). */
+    public void setScale(double newScale, long seq) {
+        if (!(newScale > 0.0) || Double.isInfinite(newScale)) {
+            return;
+        }
+        pendingScale = newScale;
+        scaleSeq = seq;
+        double m = Math.max(scale, newScale);
+        width = baseWidth * m;
+        height = baseHeight * m;
+    }
+
+    /** 0.12.0: a shulker's peek amount (entity data, 0-100) was sent after ping {@code seq}. */
+    public void setPeek(int value, long seq) {
+        if (value != peek) {
+            peek = value;
+            peekSeq = seq;
+        }
+    }
+
+    /** Both views have stood still on the newest server position for at least {@code ticks} ticks. */
+    public boolean settled(int ticks) {
+        return stillTicks >= ticks;
+    }
+
+    /**
+     * A shulker with its shell shut ({@code peek == 0}) for long enough that the client's peek
+     * animation (0.05 per tick) has finished: its collision box is the unit cube.
+     */
+    public boolean shulkerClosed(int ticks) {
+        return peek == 0 && peekSeq < 0L && peekSettled >= ticks;
     }
 
     /**

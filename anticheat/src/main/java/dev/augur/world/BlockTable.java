@@ -131,6 +131,9 @@ public final class BlockTable {
     private final float[] offsetMaxV;
     private final byte[] offsetShapes;
     private final byte[] contextKind;
+    private final byte[] ladderFacing;
+    private final byte[] trapdoorFacing;
+    private final byte[] shulkerFacing;
 
     private BlockTable(Builder b) {
         this.size = b.size;
@@ -149,6 +152,9 @@ public final class BlockTable {
         this.offsetMaxV = b.offsetMaxV;
         this.offsetShapes = b.offsetShapes;
         this.contextKind = b.contextKind;
+        this.ladderFacing = b.ladderFacing;
+        this.trapdoorFacing = b.trapdoorFacing;
+        this.shulkerFacing = b.shulkerFacing;
         int cube = -1;
         for (int i = 0; i < size && cube < 0; i++) {
             if ((flags[i] & (FULL_COLLISION | DYNAMIC)) == FULL_COLLISION) {
@@ -248,6 +254,42 @@ public final class BlockTable {
     /** Entity-dependent collision of a state ({@link #CTX_NONE} for ordinary blocks). */
     public byte contextKind(int id) {
         return known(id) ? contextKind[id] : CTX_NONE;
+    }
+
+    /**
+     * 0.12.0: the facing of a ladder ({@code Direction.ordinal() + 1}), 0 for every other state.
+     * Only {@code Blocks.LADDER} counts for vanilla's trapdoor rule, not vines or scaffolding.
+     */
+    public byte ladderFacing(int id) {
+        return known(id) ? ladderFacing[id] : 0;
+    }
+
+    /**
+     * 0.12.0: the facing of an <em>open</em> trapdoor ({@code Direction.ordinal() + 1}), 0 for closed
+     * trapdoors and every other state. {@code LivingEntity.onClimbable}: an open trapdoor above a
+     * ladder with the same facing is climbable (exempted before 0.12.0, see {@link #climbableAt}).
+     */
+    public byte trapdoorFacing(int id) {
+        return known(id) ? trapdoorFacing[id] : 0;
+    }
+
+    /**
+     * 0.12.0: the facing of a shulker box ({@code Direction.ordinal() + 1}), 0 for every other state.
+     * A closed shulker box is a full cube; while its lid moves (the block entity's animation, driven
+     * by the block events the client received) the box grows and pushes entities, and the engine
+     * leaves those ticks out. Every shulker box was dynamic before 0.12.0.
+     */
+    public byte shulkerFacing(int id) {
+        return known(id) ? shulkerFacing[id] : 0;
+    }
+
+    /** {@code LivingEntity.onClimbable} for the cell holding {@code id} with {@code below} under it. */
+    public boolean climbableAt(int id, int below) {
+        if ((flags(id) & CLIMBABLE) != 0) {
+            return true;
+        }
+        byte f = trapdoorFacing(id);
+        return f != 0 && ladderFacing(below) == f;
     }
 
     public static double[] scaffoldingStableShape() {
@@ -382,6 +424,9 @@ public final class BlockTable {
         private final float[] offsetMaxV;
         private final byte[] offsetShapes;
         private final byte[] contextKind;
+        private final byte[] ladderFacing;
+        private final byte[] trapdoorFacing;
+        private final byte[] shulkerFacing;
 
         private Builder(int size, String source) {
             this.size = size;
@@ -399,6 +444,9 @@ public final class BlockTable {
             this.offsetMaxV = new float[size];
             this.offsetShapes = new byte[size];
             this.contextKind = new byte[size];
+            this.ladderFacing = new byte[size];
+            this.trapdoorFacing = new byte[size];
+            this.shulkerFacing = new byte[size];
             Arrays.fill(friction, 0.6F);
             Arrays.fill(speedFactor, 1.0F);
             Arrays.fill(jumpFactor, 1.0F);
@@ -471,6 +519,24 @@ public final class BlockTable {
         /** Marks a state whose collision depends on the entity ({@link #CTX_SCAFFOLDING} ...). Call after {@link #set}. */
         public Builder context(int id, byte kind) {
             contextKind[id] = kind;
+            return this;
+        }
+
+        /** A ladder state facing {@code ordinal} ({@code Direction.ordinal()}). */
+        public Builder ladder(int id, int ordinal) {
+            ladderFacing[id] = (byte) (ordinal + 1);
+            return this;
+        }
+
+        /** An open trapdoor state facing {@code ordinal} ({@code Direction.ordinal()}). */
+        public Builder openTrapdoor(int id, int ordinal) {
+            trapdoorFacing[id] = (byte) (ordinal + 1);
+            return this;
+        }
+
+        /** A shulker box state facing {@code ordinal}; its stored shapes are the closed full cube. */
+        public Builder shulkerBox(int id, int ordinal) {
+            shulkerFacing[id] = (byte) (ordinal + 1);
             return this;
         }
 

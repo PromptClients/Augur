@@ -32,6 +32,8 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPong;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientUseItem;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientVehicleMove;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSteerVehicle;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockAction;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAcknowledgeBlockChanges;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange;
@@ -106,7 +108,12 @@ public final class PacketHandler extends PacketListenerAbstract {
                 || type == PacketType.Play.Client.CLOSE_WINDOW
                 || type == PacketType.Play.Client.PLAYER_ABILITIES
                 || type == PacketType.Play.Client.KEEP_ALIVE
-                || type == PacketType.Play.Client.VEHICLE_MOVE;
+                || type == PacketType.Play.Client.VEHICLE_MOVE
+                || type == PacketType.Play.Client.STEER_VEHICLE;
+    }
+
+    private static boolean isElytra(ItemStack stack) {
+        return stack != null && !stack.isEmpty() && stack.getType() == ItemTypes.ELYTRA;
     }
 
     /** Stable key for an item type (0 = empty). */
@@ -310,6 +317,13 @@ public final class PacketHandler extends PacketListenerAbstract {
         } else if (type == PacketType.Play.Client.VEHICLE_MOVE) {
             Vector3d v = new WrapperPlayClientVehicleMove(event).getPosition();
             data.handleVehicleMove(v.getX(), v.getY(), v.getZ());
+        } else if (type == PacketType.Play.Client.STEER_VEHICLE) {
+            WrapperPlayClientSteerVehicle w = new WrapperPlayClientSteerVehicle(event);
+            if (data.handleSteer(w.getSideways(), w.getForward())) {
+                // A non-finite or out-of-range steering input never reaches the server's mount code
+                // (0.12.0; a public horse-fly addon sends NaN to break prediction maths).
+                event.setCancelled(true);
+            }
         }
     }
 
@@ -365,7 +379,8 @@ public final class PacketHandler extends PacketListenerAbstract {
                 || type == PacketType.Play.Server.SET_SLOT
                 || type == PacketType.Play.Server.ACKNOWLEDGE_BLOCK_CHANGES
                 || type == PacketType.Play.Server.SET_PASSENGERS
-                || type == PacketType.Play.Server.VEHICLE_MOVE;
+                || type == PacketType.Play.Server.VEHICLE_MOVE
+                || type == PacketType.Play.Server.BLOCK_ACTION;
     }
 
     /** Aim probe offset change for a relative move of a player entity, or null. */
@@ -589,6 +604,13 @@ public final class PacketHandler extends PacketListenerAbstract {
                 data.oreProbe.onServerBlockChange(b.getX(), b.getY(), b.getZ(), b.getBlockId(), BlockTable.get(),
                         data.deferredBlockSender);
             }
+        } else if (type == PacketType.Play.Server.BLOCK_ACTION) {
+            // 0.12.0: a shulker box's lid opens (viewers > 0) or closes (ShulkerBoxBlockEntity event 1).
+            WrapperPlayServerBlockAction w = new WrapperPlayServerBlockAction(event);
+            Vector3i p = w.getBlockPosition();
+            if (w.getActionId() == 1 && BlockTable.get().shulkerFacing(data.world.serverId(p.getX(), p.getY(), p.getZ())) != 0) {
+                data.world.shulkerEvent(p.getX(), p.getY(), p.getZ(), w.getActionData() > 0, seq);
+            }
         } else if (type == PacketType.Play.Server.ENTITY_EFFECT) {
             WrapperPlayServerEntityEffect w = new WrapperPlayServerEntityEffect(event);
             if (w.getEntityId() == data.selfEntityId()) {
@@ -612,6 +634,18 @@ public final class PacketHandler extends PacketListenerAbstract {
             WrapperPlayServerUpdateAttributes w = new WrapperPlayServerUpdateAttributes(event);
             if (w.getEntityId() == data.selfEntityId()) {
                 applyAttributes(data, w, seq);
+            } else {
+                // 0.12.0: another entity's scale changes its hitbox (EntityDimensions.scale) for
+                // Reach, Hitbox and WallHit; scaled-up players read as reach before.
+                TrackedEntity e = data.entities.get(w.getEntityId());
+                if (e != null) {
+                    for (WrapperPlayServerUpdateAttributes.Property prop : w.getProperties()) {
+                        String key = prop.getAttribute() != null ? prop.getAttribute().getName().toString() : "";
+                        if (key.endsWith("scale")) {
+                            e.setScale(computeSimple(prop), seq);
+                        }
+                    }
+                }
             }
         } else if (type == PacketType.Play.Server.PLAYER_ABILITIES) {
             WrapperPlayServerPlayerAbilities w = new WrapperPlayServerPlayerAbilities(event);
@@ -640,6 +674,16 @@ public final class PacketHandler extends PacketListenerAbstract {
                         data.onSelfLivingFlags((b & 0x04) != 0);
                     }
                 }
+            } else {
+                TrackedEntity e = data.entities.get(w.getEntityId());
+                if (e != null && "shulker".equals(e.type)) {
+                    // 0.12.0: Shulker DATA_PEEK_ID (17): its collision box grows while it peeks.
+                    for (EntityData<?> d : w.getEntityMetadata()) {
+                        if (d.getIndex() == 17 && d.getValue() instanceof Byte b) {
+                            e.setPeek(b & 0xFF, seq);
+                        }
+                    }
+                }
             }
         } else if (type == PacketType.Play.Server.OPEN_WINDOW) {
             data.onOpenWindow(new WrapperPlayServerOpenWindow(event).getContainerId());
@@ -661,6 +705,9 @@ public final class PacketHandler extends PacketListenerAbstract {
         } else if (type == PacketType.Play.Server.WINDOW_ITEMS) {
             WrapperPlayServerWindowItems w = new WrapperPlayServerWindowItems(event);
             List<ItemStack> items = w.getItems();
+            if (w.getWindowId() == 0 && items.size() > 6 && isElytra(items.get(6))) {
+                data.onElytraSent();
+            }
             int[] keys = new int[items.size()];
             for (int i = 0; i < keys.length; i++) {
                 keys[i] = itemKey(items.get(i));
@@ -668,6 +715,12 @@ public final class PacketHandler extends PacketListenerAbstract {
             data.onWindowItems(w.getWindowId(), keys);
         } else if (type == PacketType.Play.Server.SET_SLOT) {
             WrapperPlayServerSetSlot w = new WrapperPlayServerSetSlot(event);
+            if (w.getWindowId() == 0 && w.getSlot() == 6 && isElytra(w.getItem())) {
+                // 0.12.0: an elytra the server puts in the chest slot (a command, a kit, an armour
+                // swap) is usable from the moment the client processes it, before the main thread's
+                // next look at the inventory.
+                data.onElytraSent();
+            }
             data.onSetSlot(w.getWindowId(), w.getSlot(), itemKey(w.getItem()));
         } else {
             // JOIN_GAME / RESPAWN

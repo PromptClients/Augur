@@ -38,7 +38,7 @@ public final class BlockTableDump {
     public static void write(BlockTable t, String[] names, Path out) throws IOException {
         try (BufferedWriter w = Files.newBufferedWriter(out, StandardCharsets.UTF_8)) {
             w.write("# Augur block table: id\tname\tflags\tfriction\tspeed\tjump\tfluid\toffsetType\toffsetShapes"
-                    + "\tmaxH\tmaxV\tcontext\thost\tcollision\toutline\n");
+                    + "\tmaxH\tmaxV\tcontext\thost\tcollision\toutline\tladder\ttrapdoor\tshulker\n");
             for (int id = 0; id < t.size(); id++) {
                 StringBuilder sb = new StringBuilder(160);
                 sb.append(id).append('\t').append(names[id] == null ? "" : names[id]).append('\t')
@@ -50,6 +50,9 @@ public final class BlockTableDump {
                 boxes(sb, (t.flags(id) & BlockTable.NO_COLLISION) != 0 ? new double[0] : t.collision(id));
                 sb.append('\t');
                 boxes(sb, t.outline(id));
+                // 0.12.0 columns (facing ordinal + 1, 0 for none); older dumps end at the outline.
+                sb.append('\t').append(t.ladderFacing(id)).append('\t').append(t.trapdoorFacing(id))
+                        .append('\t').append(t.shulkerFacing(id));
                 sb.append('\n');
                 w.write(sb.toString());
             }
@@ -100,6 +103,20 @@ public final class BlockTableDump {
             byte host = Byte.parseByte(f[12]);
             if (host != BlockTable.HOST_NONE) {
                 b.host(id, host);
+            }
+            if (f.length >= 18) {
+                int ladder = Integer.parseInt(f[15]);
+                int trapdoor = Integer.parseInt(f[16]);
+                int shulker = Integer.parseInt(f[17]);
+                if (ladder > 0) {
+                    b.ladder(id, ladder - 1);
+                }
+                if (trapdoor > 0) {
+                    b.openTrapdoor(id, trapdoor - 1);
+                }
+                if (shulker > 0) {
+                    b.shulkerBox(id, shulker - 1);
+                }
             }
         }
         return new Loaded(b.build(), ids, names);

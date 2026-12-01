@@ -127,6 +127,15 @@ public final class NmsBlockTableLoader {
         Object scaffoldDistance = scaffoldingCls.getField("DISTANCE").get(null);
         Object scaffoldBottom = scaffoldingCls.getField("BOTTOM").get(null);
         Object dragDown = bubbleCls.getField("DRAG_DOWN").get(null);
+        // 0.12.0: trapdoor ladders (an open trapdoor above a ladder with the same facing) and shulker
+        // boxes (a full cube while closed) are simulated instead of exempted.
+        Object ladder = blocks.getField("LADDER").get(null);
+        Object ladderFacingProp = Class.forName("net.minecraft.world.level.block.LadderBlock").getField("FACING").get(null);
+        Class<?> trapdoorCls = Class.forName("net.minecraft.world.level.block.TrapDoorBlock");
+        Object trapdoorOpen = trapdoorCls.getField("OPEN").get(null);
+        Object trapdoorFacingProp = trapdoorCls.getField("FACING").get(null);
+        Class<?> shulkerBoxCls = Class.forName("net.minecraft.world.level.block.ShulkerBoxBlock");
+        Object shulkerFacingProp = shulkerBoxCls.getField("FACING").get(null);
         BlockTable.installContextShapes(
                 staticShape(scaffoldingCls, "STABLE_SHAPE", toAabbs, minX, minY, minZ, maxX, maxY, maxZ),
                 staticShape(scaffoldingCls, "UNSTABLE_SHAPE_BOTTOM", toAabbs, minX, minY, minZ, maxX, maxY, maxZ),
@@ -252,8 +261,20 @@ public final class NmsBlockTableLoader {
                 }
             }
             boolean offsetState = (Boolean) hasOffset.invoke(state);
-            boolean isDynamic = (Boolean) isBlock.invoke(state, movingPiston)
-                    || block.getClass().getSimpleName().contains("ShulkerBox");
+            boolean isDynamic = (Boolean) isBlock.invoke(state, movingPiston);
+            int ladderOrdinal = -1;
+            int trapdoorOrdinal = -1;
+            int shulkerOrdinal = -1;
+            if ((Boolean) isBlock.invoke(state, ladder)) {
+                ladderOrdinal = ((Enum<?>) getValue.invoke(state, ladderFacingProp)).ordinal();
+            }
+            if (trapdoorCls.isInstance(block) && (Boolean) getValue.invoke(state, trapdoorOpen)) {
+                trapdoorOrdinal = ((Enum<?>) getValue.invoke(state, trapdoorFacingProp)).ordinal();
+            }
+            if (shulkerBoxCls.isInstance(block)) {
+                // Without a block entity (the empty getter) the shape is the closed full cube.
+                shulkerOrdinal = ((Enum<?>) getValue.invoke(state, shulkerFacingProp)).ordinal();
+            }
 
             double[] collision = null;
             double[] outline = null;
@@ -358,6 +379,15 @@ public final class NmsBlockTableLoader {
             if (contextKind != BlockTable.CTX_NONE) {
                 // The shape recorded with an empty context is none; the engine adds it per entity.
                 builder.context(id, contextKind);
+            }
+            if (ladderOrdinal >= 0) {
+                builder.ladder(id, ladderOrdinal);
+            }
+            if (trapdoorOrdinal >= 0) {
+                builder.openTrapdoor(id, trapdoorOrdinal);
+            }
+            if (shulkerOrdinal >= 0) {
+                builder.shulkerBox(id, shulkerOrdinal);
             }
             if (fluidHeight > 0.0F) {
                 builder.fluidHeight(id, fluidHeight);

@@ -62,6 +62,32 @@ public final class BadPackets {
     }
 
     /**
+     * 0.12.0: a steering input (PLAYER_INPUT while riding) that is not a finite number within
+     * +-0.98. The vanilla client sends {@code xxa}/{@code zza} after {@code LivingEntity.aiStep}
+     * damped them by 0.98, from keys worth at most 1.0. A public horse-fly addon sends NaN, which
+     * slips through range checks written as {@code abs(v) > limit} and poisons prediction maths.
+     * The packet is refused as well.
+     */
+    public static final class Steer extends Check {
+        public Steer(PlayerData data, CheckConfig config) {
+            super(data, "BadPackets", "Steer", config, 1.0, 0.01);
+        }
+
+        /** @return true if the input is impossible (the caller refuses the packet). */
+        public boolean onSteer(float sideways, float forward) {
+            if (validSteer(sideways) && validSteer(forward)) {
+                return false;
+            }
+            flag(1.0, json.begin().put("sideways", Float.toString(sideways)).put("forward", Float.toString(forward)).end());
+            return true;
+        }
+
+        static boolean validSteer(float v) {
+            return Float.isFinite(v) && Math.abs(v) <= 0.98F + 1.0E-6F;
+        }
+    }
+
+    /**
      * A rotation packet with exactly the previous rotation (vanilla only sends changed rotations).
      * Right after a teleport answer the reference is the last regular rotation: vanilla compares
      * with what its last movement packet sent, so a player who turned between that packet and the

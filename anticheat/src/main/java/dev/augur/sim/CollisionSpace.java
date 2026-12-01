@@ -26,6 +26,13 @@ public final class CollisionSpace {
     public int envFlags;
     /** Some gathered cell belongs to a chunk the client does not have. */
     public boolean unloaded;
+    /**
+     * 0.12.0: a shulker box in the region whose lid the client may be moving (its shape is not the
+     * cube, and an opening lid pushes entities).
+     */
+    public boolean lidMoving;
+    /** Block Y of solid-entity boxes, which {@code findSupportingBlock} never returns. */
+    static final int ENTITY_Y = Integer.MIN_VALUE;
     /** Gathered with pending changes undone (oldest possible client view). */
     public boolean late;
 
@@ -76,6 +83,7 @@ public final class CollisionSpace {
         this.ctxValid = false;
         this.envFlags = 0;
         this.unloaded = false;
+        this.lidMoving = false;
         this.regionMinX = minX;
         this.regionMinY = minY;
         this.regionMinZ = minZ;
@@ -108,6 +116,15 @@ public final class CollisionSpace {
                     int flags = t.flags(id);
                     if (touch) {
                         envFlags |= flags;
+                        // 0.12.0: an open trapdoor above a ladder facing the same way is climbable
+                        // (LivingEntity.onClimbable); the engine exempted these before.
+                        byte trapdoor = t.trapdoorFacing(id);
+                        if (trapdoor != 0 && t.ladderFacing(lateView ? w.idLate(bx, by - 1, bz) : w.id(bx, by - 1, bz)) == trapdoor) {
+                            envFlags |= BlockTable.CLIMBABLE;
+                        }
+                    }
+                    if (t.shulkerFacing(id) != 0 && w.shulkerLidMoving(bx, by, bz)) {
+                        lidMoving = true;
                     }
                     byte kind = t.contextKind(id);
                     if (kind != BlockTable.CTX_NONE) {
@@ -139,6 +156,23 @@ public final class CollisionSpace {
                     }
                 }
             }
+        }
+        baseCount = count;
+    }
+
+    /**
+     * 0.12.0: adds solid entities' boxes ({@code Level.getEntityCollisions}: boats and shulkers),
+     * 6 doubles each, after {@link #gather} and before any {@link #context} call. They block movement
+     * and fill poses like blocks, but {@code findSupportingBlock} only looks at blocks.
+     */
+    public void addEntityBoxes(double[] b, int n) {
+        for (int i = 0; i < n; i++) {
+            int o = i * 6;
+            if (b[o + 3] < regionMinX || b[o] > regionMaxX || b[o + 4] < regionMinY || b[o + 1] > regionMaxY
+                    || b[o + 5] < regionMinZ || b[o + 2] > regionMaxZ) {
+                continue;
+            }
+            add(b[o], b[o + 1], b[o + 2], b[o + 3], b[o + 4], b[o + 5], 0, ENTITY_Y, 0);
         }
         baseCount = count;
     }
@@ -494,8 +528,8 @@ public final class CollisionSpace {
         int best = -1;
         double bestD = Double.MAX_VALUE;
         for (int i = 0, o = 0; i < count; i++, o += 6) {
-            if (!(boxes[o] < maxX && boxes[o + 3] > minX && boxes[o + 1] < maxY && boxes[o + 4] > minY
-                    && boxes[o + 2] < maxZ && boxes[o + 5] > minZ)) {
+            if (blockY[i] == ENTITY_Y || !(boxes[o] < maxX && boxes[o + 3] > minX && boxes[o + 1] < maxY
+                    && boxes[o + 4] > minY && boxes[o + 2] < maxZ && boxes[o + 5] > minZ)) {
                 continue;
             }
             double cx = blockX[i] + 0.5 - px;

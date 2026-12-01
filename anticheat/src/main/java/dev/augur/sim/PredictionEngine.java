@@ -291,12 +291,38 @@ public final class PredictionEngine {
         if (twoViews) {
             late.gather(c.world, c.table, true, minX, minY, minZ, maxX, maxY, maxZ, tMinX, tMinY, tMinZ, tMaxX, tMaxY, tMaxZ);
         }
+        // 0.12.0: boats and shulkers block movement like blocks (Entity.collide gathers entity
+        // collisions too). Before 0.12.0 they were not modelled at all.
+        if (c.solidCount > 0) {
+            early.addEntityBoxes(c.solidBoxes, c.solidCount);
+            if (twoViews) {
+                late.addEntityBoxes(c.solidBoxes, c.solidCount);
+            }
+        }
 
         int env = early.envFlags | (twoViews ? late.envFlags : 0);
         if (early.unloaded || (twoViews && late.unloaded)) {
             resync(c);
             r.exemptReason = "unloaded";
             return r;
+        }
+        if (early.lidMoving || (twoViews && late.lidMoving)) {
+            // A shulker box whose lid the client may be moving: its box grows by up to half a block
+            // and pushes entities as it opens (0.12.0; every shulker box was exempt before).
+            resync(c);
+            r.exemptReason = "shulker-lid";
+            return r;
+        }
+        for (int i = 0, o = 0; i < c.unsettledCount; i++, o += 6) {
+            double[] u = c.unsettledBoxes;
+            // Within reach of this tick's move (the touch region), or of a boat's 0.2-block push.
+            if (u[o] - 0.25 <= tMaxX && u[o + 3] + 0.25 >= tMinX && u[o + 1] <= tMaxY && u[o + 4] >= tMinY
+                    && u[o + 2] - 0.25 <= tMaxZ && u[o + 5] + 0.25 >= tMinZ) {
+                // A moving boat or a peeking shulker that may touch the player this tick.
+                resync(c);
+                r.exemptReason = "solid-entity";
+                return r;
+            }
         }
         if ((env & UNSUPPORTED) != 0) {
             resync(c);
@@ -396,11 +422,8 @@ public final class PredictionEngine {
             }
         }
         r.stuck = anyStuck;
-        if ((env & BlockTable.CLIMBABLE) != 0 && (env & BlockTable.TRAPDOOR) != 0) {
-            resync(c);
-            r.exemptReason = "trapdoor-ladder";
-            return r;
-        }
+        // 0.12.0: trapdoor ladders are simulated (Simulator#onClimbable); every tick with a trapdoor
+        // and a climbable block near the player was exempt before.
         for (int i = 0; i < c.versionCount; i++) {
             PhysicsParams p = c.versions[i];
             if (p.scale != 1.0 || p.flying || p.gameMode == 1 || p.gameMode == 3) {

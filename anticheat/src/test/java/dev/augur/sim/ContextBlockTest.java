@@ -62,6 +62,13 @@ class ContextBlockTest {
         String firstExempt;
         /** Applied after the vanilla tick: the cheat. */
         Consumer<SimState> cheat;
+        /** 0.12.0: solid entity boxes (boats) both the client and the engine collide with. */
+        double[] solids = new double[0];
+        int solidCount;
+        /** Pass the solid boxes to the engine (false: the engine does not know them, as before 0.12.0). */
+        boolean engineSeesSolids = true;
+        /** Solid boxes the engine gets as unsettled (a moving boat). */
+        boolean solidsUnsettled;
 
         Client(BlockTable table, ClientWorld world, double x, double y, double z) {
             this.table = table;
@@ -81,6 +88,7 @@ class ContextBlockTest {
         void tick() {
             cs.gather(world, table, false, s.x - 3, s.y - 3, s.z - 3, s.x + 3, s.y + 5, s.z + 3,
                     s.x - 1, s.y - 1, s.z - 1, s.x + 1, s.y + 3, s.z + 1);
+            cs.addEntityBoxes(solids, solidCount);
             double hw = Simulator.HALF_WIDTH;
             in.sneakSlow = shiftPrev;
             in.powderWalk = boots;
@@ -112,6 +120,13 @@ class ContextBlockTest {
 
         PredictionResult send() {
             ctx.resetTick();
+            if (engineSeesSolids) {
+                for (int i = 0; i < solidCount; i++) {
+                    int o = i * 6;
+                    ctx.addSolid(solids[o], solids[o + 1], solids[o + 2], solids[o + 3], solids[o + 4], solids[o + 5],
+                            !solidsUnsettled);
+                }
+            }
             ctx.x = s.x;
             ctx.y = s.y;
             ctx.z = s.z;

@@ -95,6 +95,7 @@ public final class CheckRegistry {
             new BadPackets.SlotBurst(data, config.check("badpackets")),
             new BadPackets.FallFlying(data, config.check("badpackets")),
             new BadPackets.Action(data, config.check("badpackets")),
+            new BadPackets.Steer(data, config.check("badpackets")),
             new EntityVisibility(data, config.check("badpackets")),
             new WithheldTransactions(data, config.check("disabler")),
             new SprintOrder(data, config.check("sprint-reset")),

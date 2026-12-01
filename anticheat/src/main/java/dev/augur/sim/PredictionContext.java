@@ -200,7 +200,47 @@ public final class PredictionContext {
         }
     }
 
+    /**
+     * 0.12.0: solid entities the player collides with ({@code Entity.canBeCollidedWith}: boats and
+     * shulkers) whose client box is known exactly, 6 doubles each (min xyz, max xyz).
+     */
+    public double[] solidBoxes = new double[6 * 8];
+    public int solidCount;
+    /**
+     * Boxes of solid entities whose client box is not known exactly (a boat moving or interpolating,
+     * a shulker peeking): the union of every box the client may show, 6 doubles each. A tick whose
+     * move could reach one is left out (re-anchored), as every tick near one was before 0.12.0.
+     */
+    public double[] unsettledBoxes = new double[6 * 4];
+    public int unsettledCount;
+
+    public void addSolid(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, boolean exact) {
+        if (exact) {
+            if (solidCount * 6 == solidBoxes.length) {
+                solidBoxes = java.util.Arrays.copyOf(solidBoxes, solidBoxes.length * 2);
+            }
+            put(solidBoxes, solidCount++, minX, minY, minZ, maxX, maxY, maxZ);
+        } else {
+            if (unsettledCount * 6 == unsettledBoxes.length) {
+                unsettledBoxes = java.util.Arrays.copyOf(unsettledBoxes, unsettledBoxes.length * 2);
+            }
+            put(unsettledBoxes, unsettledCount++, minX, minY, minZ, maxX, maxY, maxZ);
+        }
+    }
+
+    private static void put(double[] a, int i, double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        int o = i * 6;
+        a[o] = minX;
+        a[o + 1] = minY;
+        a[o + 2] = minZ;
+        a[o + 3] = maxX;
+        a[o + 4] = maxY;
+        a[o + 5] = maxZ;
+    }
+
     public void resetTick() {
+        solidCount = 0;
+        unsettledCount = 0;
         teleport = false;
         exempt = false;
         exemptReason = null;

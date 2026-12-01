@@ -345,6 +345,17 @@ class ClientBypassTest {
         e.handleFlying(true, s.x, s.y + 0.9, s.z, false, 0F, 0F, false, nanos += 50_000_000L);
         e.handleStartFallFlying();   // the very next tick: no jump-key press in between
         assertEquals(1, sink2.count("BadPackets/FallFlying"), sink2.details.toString());
+
+        // 0.12.0: an elytra the server just put into the chest slot (a command or kit) is usable
+        // before the main thread's next inventory snapshot (real clients glided at once).
+        Sink sink3 = new Sink();
+        PlayerData f = player(sink3);
+        walk(f, 30);
+        serverUse(f, false, 0, true);  // the last snapshot: no elytra yet
+        f.onElytraSent();
+        f.handleFlying(true, s.x, s.y + 1.0, s.z, false, 0F, 0F, false, nanos += 50_000_000L);
+        f.handleStartFallFlying();
+        assertEquals(0, sink3.count("BadPackets/FallFlying"), sink3.details.toString());
     }
 
     // ---- Timer/Balance ----------------------------------------------------------------------

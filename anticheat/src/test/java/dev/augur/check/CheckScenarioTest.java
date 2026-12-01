@@ -86,6 +86,52 @@ class CheckScenarioTest {
     }
 
     @Test
+    void scaledTargetsAreJudgedWithTheirScaledHitbox() {
+        // 0.12.0: a player scaled to 2x (generic.scale) is 1.2 wide. A hit on its near face 2.9 blocks
+        // from the attacker (centre 3.5 away) is legal; with the unscaled 0.6 box (3.2) it read
+        // as Reach/A, and the reach guard refused it.
+        CapturingSink sink = new CapturingSink();
+        PlayerData d = newPlayer(sink);
+        TrackedEntity t = d.entities.spawnPlayer(TARGET, 0.0, 64.0, 2.9 + 0.6);
+        t.setScale(2.0, d.transactions.sentSeq());
+        tick(d, 0, 0, 0F, 10F);
+        tick(d, 0, 0, 0F, 10F);
+        for (int i = 0; i < 20; i++) {
+            tick(d, 0, 0, yawAt(0, 0, t), 2F);
+            d.handleAttack(TARGET, nanos);
+            d.handleSwing(nanos);
+        }
+        tick(d, 0, 0, 0F, 10F);
+        assertEquals(1.2, t.width, 1.0E-9);
+        assertEquals(0, sink.count("Reach/A"), sink.violations.toString());
+        assertEquals(0, d.guard.count(dev.augur.guard.Guard.REACH), "reach guard refusals");
+        // Back to scale 1: the same hits are 3.2 blocks away.
+        t.setScale(1.0, d.transactions.sentSeq());
+        tick(d, 0, 0, 0F, 10F);
+        tick(d, 0, 0, 0F, 10F);
+        for (int i = 0; i < 20; i++) {
+            tick(d, 0, 0, yawAt(0, 0, t), 2F);
+            d.handleAttack(TARGET, nanos);
+            d.handleSwing(nanos);
+        }
+        tick(d, 0, 0, 0F, 10F);
+        assertTrue(sink.count("Reach/A") >= 15, "expected reach flags, got " + sink.violations);
+    }
+
+    @Test
+    void steeringInputsOutsideVanillaRangeAreRefused() {
+        CapturingSink sink = new CapturingSink();
+        PlayerData d = newPlayer(sink);
+        tick(d, 0, 0, 0F, 10F);
+        assertTrue(!d.handleSteer(0.98F, -0.98F), "full keys are vanilla");
+        assertTrue(!d.handleSteer(0.294F, 0.0F), "sneak-slowed keys are vanilla");
+        assertTrue(d.handleSteer(Float.NaN, 0.0F), "NaN refused");
+        assertTrue(d.handleSteer(0.0F, Float.POSITIVE_INFINITY), "infinity refused");
+        assertTrue(d.handleSteer(0.0F, 1.0F), "1.0 is never sent (0.98 damping)");
+        assertEquals(3, sink.count("BadPackets/Steer"), sink.violations.toString());
+    }
+
+    @Test
     void hitsOnAPlayerWhoJustRespawnedAreJudgedOnlyOnceTheClientSawTheRespawn() {
         // Round 11, a real vanilla client: it kept clicking an opponent it had just killed while the
         // server respawned that player (same entity id) 28 blocks away.

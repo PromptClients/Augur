@@ -65,6 +65,14 @@ public final class ClientWorld {
 
     private long revision;
 
+    // 0.12.0: shulker box lids the client may be animating, from the block events it was sent.
+    // Value: {open (1/0), seq of the last ping sent before the event, client ticks since the
+    // client processed a close (-1 until then)}.
+    private final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<long[]> shulkerLids =
+            new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+    /** Client ticks a lid moves after its close event (0.1 per tick from 1.0) plus margin. */
+    static final int LID_SETTLE_TICKS = 12;
+
     static final class Column {
         final BaseChunk[] sections;
         Int2IntOpenHashMap overlay;
@@ -114,7 +122,49 @@ public final class ClientWorld {
         invalidateColumnCache();
         pendingCount = 0;
         predictedCount = 0;
+        shulkerLids.clear();
         revision++;
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Shulker box lids (0.12.0)
+    // ---------------------------------------------------------------------------------------
+
+    /**
+     * A shulker box block event passed through the encoder ({@code ShulkerBoxBlockEntity.triggerEvent}
+     * type 1: the number of players viewing it). Opening grows the box by up to half a block toward
+     * its facing and pushes entities; closing shrinks it back over ten client ticks.
+     */
+    public void shulkerEvent(int x, int y, int z, boolean open, long seq) {
+        shulkerLids.put(blockKey(x, y, z), new long[] {open ? 1L : 0L, seq, -1L});
+        revision++;
+    }
+
+    /** Once per client tick: closes the client has processed settle after {@link #LID_SETTLE_TICKS}. */
+    public void tickShulkerLids(long ackedSeq) {
+        if (shulkerLids.isEmpty()) {
+            return;
+        }
+        var it = shulkerLids.long2ObjectEntrySet().fastIterator();
+        while (it.hasNext()) {
+            long[] r = it.next().getValue();
+            if (r[0] != 0L || ackedSeq < r[1] + 1) {
+                continue;
+            }
+            if (++r[2] > LID_SETTLE_TICKS) {
+                it.remove();
+                revision++;
+            }
+        }
+    }
+
+    /** The client may be showing this shulker box open or with its lid moving (its shape is not the cube). */
+    public boolean shulkerLidMoving(int x, int y, int z) {
+        return !shulkerLids.isEmpty() && shulkerLids.containsKey(blockKey(x, y, z));
+    }
+
+    public int shulkerLidCount() {
+        return shulkerLids.size();
     }
 
     public void loadColumn(int cx, int cz, BaseChunk[] sections) {
@@ -155,6 +205,9 @@ public final class ClientWorld {
         int old = read(c, x, y, z);
         if (old == id) {
             return;
+        }
+        if (!shulkerLids.isEmpty()) {
+            shulkerLids.remove(blockKey(x, y, z));
         }
         if (c.overlay == null) {
             c.overlay = new Int2IntOpenHashMap();

@@ -1069,8 +1069,16 @@ public final class Simulator {
                 && (t.flags(cs.id(blockX(s), blockY(s), blockZ(s))) & BlockTable.POWDER_SNOW) != 0;
     }
 
+    /**
+     * {@code LivingEntity.onClimbable}: the feet cell is in the climbable tag, or (0.12.0) is an open
+     * trapdoor above a ladder facing the same way (exempted before 0.12.0).
+     */
     private boolean onClimbable(SimState s, CollisionSpace cs, BlockTable t) {
-        return (t.flags(cs.id(blockX(s), blockY(s), blockZ(s))) & BlockTable.CLIMBABLE) != 0;
+        int bx = blockX(s);
+        int by = blockY(s);
+        int bz = blockZ(s);
+        int id = cs.id(bx, by, bz);
+        return (t.flags(id) & BlockTable.CLIMBABLE) != 0 || (t.trapdoorFacing(id) != 0 && t.climbableAt(id, cs.id(bx, by - 1, bz)));
     }
 
     private static int blockX(SimState s) {
