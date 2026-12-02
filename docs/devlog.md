@@ -3,6 +3,50 @@
 How Augur got built, round by round: what was tried, what broke, and what the numbers said. The
 [changelog](../CHANGELOG.md) lists the changes; this file explains them.
 
+## Round 15: 2026-12-01, a ghost nobody can see, and the mobs nobody modelled (v0.14.0)
+
+**Goal.** Keep improving: new clients and modules, new ideas against bypasses, more data, the
+limitations list; commit and push at the end. The user also asked what the "approval" their phone
+had been waiting on was: not a commit, but Git Credential Manager's account picker (two GitHub
+accounts are stored) for the v0.13.0 tag push. The repository now names its account, and the tag
+went out without a window.
+
+**A decoy in front, invisible.** Probe/Decoy only reaches auras that look behind the player, and
+only within ~100 ms, because the player could see the decoy. An invisible player that wears nothing
+is drawn by nothing in vanilla: not its model, name, shadow, cape or debug hitbox. So a decoy can
+stand in front of the player, where FOV-limited auras and aim assists look, for as long as needed:
+a human's camera path cannot depend on where it stands. Reading the open-source clients' target
+filters showed most auras and assists target invisible players by default (Wurst's AimAssist is the
+exception). The round ends on a stopping rule that treats both mirror spots alike, before the view
+comes near either, so a human never meets the ghost by chance.
+
+**A scare in the null.** The first bot runs averaged +0.08 on the legit bots (z = 2.8 over 532
+rounds), where an exact null says zero. Nothing in the bots reads other entities, so a leak looked
+impossible, but an experiment is cheaper than an argument: 1,608 rounds of six legit profiles at
+three latencies averaged -0.0045 (z = -0.25). It was chance. The real-client driver, though, *would*
+have leaked: its fight mode notices any player inside a 70-degree cone, invisible or not. It now
+ignores what the game does not draw.
+
+**Mobs push.** On the client every living mob's tick pushes the players it overlaps with the same
+formula as a player push. The engine modelled players only, and the harness had never had a mob. A
+real-client arena with an animal pen and a villager hall settled it: with the 0.13.0 engine all four
+legit clients were flagged (92-163 alerts each); with mobs as pushers, none. A first version gave
+mobs the player's candidates (two pushes per tick) and left 27 crowd ticks over the threshold; a mob
+pushes once, from its own tick, and that left 2.
+
+**A rocket report.** A public report (2026-11-29) about moving anywhere inside a box allowed around an
+unboosted elytra glide does not apply to an engine that simulates the rocket formula; reproducing it
+needed rockets in the bots, whose library boosted with the wrong look for a guessed duration. Fixed
+in the bots' physics fork; `fireworkbox` is caught in seconds and `legit_rocket` is clean.
+
+**Numbers.** Seed 1337: 189/189 cheat sessions, 0/303 legit alerted; seed 9001: 188/189 (the slow
+`aimassist` once), 1/303 legit (an opponent bot standing on ground only its own world had: the
+world-desync class of rounds 3 and 5). Probe/Ghost caught the nearest-target aura bot at every
+latency (79-153 s) and six real modules in Windows Sandbox (121-198 s), and stayed silent on Wurst's
+AimAssist, which filters invisible entities, as predicted. The weak `assist_wander` bot matched three
+rounds in four and was not caught within 360 s: Probe/Ghost needs a hundred rounds at that rate.
+217 unit tests.
+
 ## Round 14: 2026-12-01, Fitts's law, scaled players and a sealed client store (v0.13.0)
 
 **Goal.** Keep improving: new clients and modules, new ideas against bypasses, more data, the

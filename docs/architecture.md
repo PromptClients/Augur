@@ -145,7 +145,9 @@ blocks per tick the clients showed ([research/real-clients.md](research/real-cli
   can overlap in between while both bounds are outside the box). A push only enters the search when the tick is otherwise unexplained, then the
   whole search reruns with each candidate in the start velocity. Before 0.3.0 any player within
   0.65 blocks bought 0.1 b/t of tolerance in every direction, which "collide" speed modes
-  exploited;
+  exploited. Since 0.14.0 living mobs are pushers too (on the client every living entity's `aiStep`
+  pushes the players its box overlaps; bats, armor stands, parrots, vexes and the ender dragon never
+  do), with their own box sizes;
 - every possible server-state version and sprint-modifier state;
 - old and new block states around pending block changes and unacknowledged predictions;
 - cobweb contact under the vanilla and the pre-1.13 (0.001) tolerance;
@@ -191,6 +193,14 @@ can ride whatever tolerance or uncertainty the engine has to accept. The probes 
   when a server change would expose them (deferred to the next movement packet when it happens
   inside the outbound handler), and drops them with their chunk.
 - **`ProbeOre`** scores every reached decoy with a likelihood-ratio CUSUM.
+- **`DecoyProbe`** (0.10.0) and **`GhostProbe`** (0.14.0) send fake players that exist only on one
+  client (`sendPacketSilently`, so Augur's own outbound handler never tracks them; entity ids from
+  the server's own counter, attacks on them cancelled in `PacketHandler`). The decoy stands behind
+  the player; the ghost stands in front, invisible, sent as one bundle (tab entry, spawn,
+  invisibility flag) so the client handles it in a single task. Both start rounds on the player's
+  netty thread at a movement packet, never at the same time, and finish at a movement packet or a
+  ping answer; `ProbeDecoy`, `ProbeLag` and `ProbeGhost` bet on the rounds. While a ghost may exist
+  on the client, `PlayerData.fillPushes` adds it as a push candidate.
 
 Two checks read the engine's output beyond the offset: **Simulation/Drift** (the direction of
 sub-threshold residuals) and **Input/MoveFix** (the recovered keys against the same tick's

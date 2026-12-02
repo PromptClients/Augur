@@ -174,6 +174,13 @@ the server's `plugins/Augur/recordings`), for offline replays such as the quanti
 | `stealer_tick` | a public client's "humanised" stealer: 1-2 ticks before the first click, then a random 2-4 ticks between clicks, random order | Inventory/Fitts (and ChestStealer/Reaction for the short start) |
 | `stealer_ms` | a sleep-based stealer: 100 ms plus a random 0-100 ms between clicks, from its own timer, slot order | Inventory/Fitts |
 
+| 0.14.0 profile | technique | expected detection |
+|---|---|---|
+| `legit_rocket` | glides with a firework rocket every 1.5-3 s (the bots' physics boosts as vanilla does: the previous tick's look, while the server's rocket entity exists) | none |
+| `fireworkbox` | a public bypass report (2026-11-29): the rocket's boost cancelled, then 1.68 blocks/tick on both horizontal axes, or a dead stop in mid-air | Simulation/Offset |
+| `assist_wander` (probe) | a low-gain mouse-level aim assist (Bezier, 25-40% of the error) that aims at the player in range closest to its crosshair among all it knows, no invisibility filter; keeps 6-9 blocks from its opponent | Probe/Ghost (slow: about a hundred rounds at its match rate) |
+| `legit_distant` (probe) | the same spacing without the assist | none |
+
 The earlier profiles are described in `bots/profiles.js`.
 
 ## Real-player replay
@@ -330,6 +337,14 @@ The driver's `eatwalk` mode wanders with golden apples in the first hotbar slot 
 35-45 ticks at a time (for NoSlow modules). Chat commands may quote names with spaces (BlackOut's
 modules): the runner passes `"` to the client as `%22`, which the driver decodes.
 
+Mobs (0.14.0): `--scenario mobs` builds a fenced pen with 14 wandering animals (cows, sheep, pigs,
+chickens, goats, llamas, mooshrooms; two-wide openings), a hall of nine villagers 0.7 blocks apart with
+no AI, and standing mobs of other sizes (a size-2 slime, an iron golem, a horse, a baby zombie, a
+husk), plus a parrot and an armor stand, which never push; four wandering clients are teleported into
+the pen, onto the villager hall and beside the others. Specs `r15-ghost-a.json`, `r15-ghost-b.json`,
+`r15-ghost-c.json` run auras and aim assists alone (`"opponent": false`, driver `wander`), so
+Probe/Ghost's invisible players are the only targets in range.
+
 Looting and scale (0.13.0): `--scenario loot` gives two clients a chest each with 11-17 items
 scattered over its 27 slots (a new layout every 2 s, their inventories emptied); the driver's `loot`
 mode walks up, looks at the lid, opens the chest and shift-clicks every item, nearest next, each move
@@ -343,7 +358,9 @@ ladders, shulker boxes and boats; one whose scale the server changes every 6 s).
 
 The driver's `fight` target (0.10.0) is the nearest player it has *seen*: a player becomes a target
 after six ticks inside a 70-degree cone of the camera, as a person notices someone, and with no
-target the driver looks around. Before, it switched at once to any nearer player, which is what a
+target the driver looks around. Since 0.14.0 it ignores players the game does not draw
+(`isInvisibleTo`): Probe/Ghost's invisible players stand inside that cone, and a person could not
+notice them. Before, it switched at once to any nearer player, which is what a
 kill aura does and what Probe/Decoy tests.
 
 Clients start every run with their modules off (Wurst's `enabled-hacks.json` and Meteor's settings

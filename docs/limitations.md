@@ -53,7 +53,9 @@
   band, and a sideways shift of the target only moves that closest point while the player's eye is
   off to the side of the target's box, not while it lines up with the box along a world axis. Its gain also depends on the frame rate (it acts per frame,
   not per tick), so the headless harness, which renders few frames, sees a weaker assist than a
-  player at 144 FPS would run.
+  player at 144 FPS would run. Since 0.14.0 Probe/Ghost catches the assists and auras that target
+  invisible players (most open-source ones by default, see below); Wurst's AimAssist skips them by
+  default and stays undetected.
 - **Timer/Balance assumes moderate upstream jitter.** It tolerates 1.25 ticks plus the RTT
   spread of the window (from the ping's creation on the main thread, so a server-side netty
   backlog is included), after median smoothing, and skips the first 60 movement packets after a
@@ -114,6 +116,20 @@
   thousand probes; a 15%-per-tick mouse-level assist (Wurst's AimAssist) barely moves within
   100 ms and stays with the passive Aim/Reaction. A client that waits more than ~100 ms before
   reacting to its own world state is not separated, and gives up most of what aim assistance is for.
+  Probe/Ghost (0.14.0) has no such window: a slow assist that takes invisible targets is separated
+  however long it waits, but more slowly the weaker it pulls (a bot assist matching three rounds in
+  four needs about a hundred rounds, eight minutes or more at the default spacing).
+- **What Probe/Ghost assumes (0.14.0).** No legitimate client renders an invisible player that wears
+  and holds nothing. Vanilla does not (model, name tag, shadow, cape and debug hitbox all check
+  invisibility), but spectators do (the probe skips them), team mates with `seeFriendlyInvisibles`
+  do (the ghost is never on a team), and so do ESP, tracer and "true sight" mods; a minimap radar that
+  shows invisible players would leak the ghost's side as well. The ghost costs a client nothing
+  visible: it stands 35-55 degrees off the player's view and the round ends before the view comes
+  within 8 degrees of its box, so a human never aims at it by chance. The F3 screen's entity count
+  goes up by one while it stands. Auras and assists that skip invisible entities (Wurst's AimAssist
+  by default, LiquidBounce with `Invisible` removed from its targets) are not separated by it, and an
+  assist only acts on a ghost when no real target is closer to its crosshair, so a player who only
+  uses one in fights gives few responding rounds.
 - **Movement correction is not detected by default.** Input/MoveFix (experimental, off) separates
   re-chosen keys only when the silent rotation moves independently of the camera; a client whose
   camera follows the same target is not separated by its keys (its rotations still are, by
@@ -131,9 +147,9 @@
   simulated otherwise since 0.13.0), boxes that start inside blocks (`embedded`: the
   client has not loaded those blocks yet after a join or teleport), a boat that is moving or still
   interpolating on the client and a shulker that peeks (within reach of the tick's move), a shulker
-  box whose lid is opening, open or closing, moving pistons, and the 0.05/tick push from overlapping
-  mobs (players' pushes are modelled exactly since 0.3.0; in a crowd of two or more the summed push
-  is bounded rather than exact, which leaves a cheat standing in a crowd some slack away from it).
+  box whose lid is opening, open or closing, and moving pistons. Pushes from overlapping players
+  (since 0.3.0) and mobs (since 0.14.0) are modelled exactly; in a crowd of two or more the summed
+  push is bounded rather than exact, which leaves a cheat standing in a crowd some slack away from it.
 - **Trapdoor ladders, shulker boxes and solid entities (0.12.0).** Every tick with a trapdoor and a
   climbable block near the player was exempt up to 0.11.0, and so was every tick beside a shulker
   box, open or shut; boats and shulkers (the only entities a player collides with) were not modelled
@@ -188,8 +204,8 @@
   person, on minimaps with entity radar and to ESP mods it can be seen briefly. Its assumption: no
   legitimate client turns toward an entity behind its camera within ~100 ms of first being able
   to draw it (mods that turn the camera to new players by themselves are automation in this
-  sense). Kill auras limited to a field of view in front of the player, and auras with an anti-bot
-  filter that recognises the decoy, are not separated by it. Turn it off with
+  sense). Kill auras limited to a field of view in front of the player are left to Probe/Ghost
+  (0.14.0), and auras with an anti-bot filter that recognises the decoy are not separated by it. Turn it off with
   `probe-decoy.enabled`, or limit it to aim suspects with `mode: suspects`.
 - **Fluids** are simulated since 0.5.0 for 1.21 clients; older clients behind ViaVersion have
   other water physics (no swimming before 1.13, other contact boxes) and stay exempt there. The
@@ -224,10 +240,14 @@
 - **JumpReset is a supporting signal.** Skilled players jump-reset predictable trades at high
   rates, so only perfect 16/16 windows count and two are needed. The `jumpreset` profile is
   excluded from the default pass/fail set.
-- **Entity pushes from non-player entities** are not modelled. Mobs push players on the
-  client too, but harness bots never meet mobs, so those ticks fall back on the engine's normal
-  tolerance. Scoreboard teams with `collisionRule: never` disable pushing; the engine then just
-  has candidates it doesn't need.
+- **Mob pushes (0.14.0).** Every living mob pushes an overlapping player on the client, as a player
+  does; up to 0.13.0 only players' pushes were modelled, so a player among villagers or in an animal
+  pen was pushed by something the engine did not have (the harness never had mobs). Bats, armor
+  stands, parrots, vexes and the ender dragon never push and are left out; babies are judged with the
+  adult box and slimes with the largest natural one, which only adds candidates. A mob riding another
+  entity, and mobs whose size changes in ways the server does not send as a scale (a pufferfish
+  puffing up, a phantom's size), were not tested. Scoreboard teams with `collisionRule: never` disable
+  pushing; the engine then just has candidates it doesn't need.
 - **Inventory/Fitts judges hands, slowly (0.13.0).** It needs about a dozen chests of looting (a few
   hundred clicks) before a stealer's distance-blind pace is evidence enough, so a single chest robbed
   with a humanised stealer is not flagged by it. Its null comes from survival players in the VPT

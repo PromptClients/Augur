@@ -4,6 +4,64 @@ All notable changes to Augur. Format: [Keep a Changelog](https://keepachangelog.
 Each release lists the harness results it was validated with. The full scorecards are in
 [docs/results.md](docs/results.md), and the story of each round is in [docs/devlog.md](docs/devlog.md).
 
+## [0.14.0] - 2026-12-01: Probe/Ghost; mob pushes simulated; rocket boosts in the harness
+
+Validated: seed 1337: 189/189 cheat sessions caught (186 within 30 s, mean 6.7 s), 0/303 legit
+sessions alerted, 0/303 with a refused packet; seed 9001: 188/189 (186 within 30 s, mean 6.7 s; the
+known slow `aimassist` missed its 60 s once), 1/303 legit (an opponent bot standing on ground only its
+own world had, the world-desync class of 0.3.0 and 0.5.0), 0/303 refused. Slow-evidence group (360 s):
+stealers 6/6, `killaura_nearest` caught by Probe/Ghost at every latency (79-153 s), 0/36 legit.
+Probe/Ghost's null: 1,608 legit bot rounds (mean -0.0045) and 659 real-client rounds (+0.017).
+Real clients in Windows Sandbox: Meteor KillAura, LeavesHack Aura, BlackOut Kill Aura+, Wurst Killaura
+at FOV 120, Wurst AimAssist with its invisibility filter off and Meteor Rejects AimAssist caught by
+Probe/Ghost at 121-198 s; Wurst AimAssist with defaults, ThunderHack Aura and AimBot not. Mobs: four
+real clients in an animal pen and villager hall, 4/4 flagged by the 0.13.0 engine, 0/4 by 0.14.0.
+217 unit tests. See docs/results.md and docs/research/ghost-and-mobs.md.
+
+### Added
+- **Probe/Ghost** (87th check): aim assists and auras that pick targets from every player the client
+  knows, in front of the player and at any speed. Every 3-6 s this client alone is shown an
+  *invisible* player (an unlisted tab entry, sent in one bundle with the invisibility flag) 35-55
+  degrees left or right of where it looks, 2.2-3.2 blocks away, the side chosen by a coin after both
+  spots passed the same tests. Vanilla 1.21.1 draws nothing of an invisible player that wears and
+  holds nothing (no model, name tag, shadow, cape or debug hitbox), so a human's camera path cannot
+  depend on the coin however long the round lasts: unlike Probe/Decoy there is no reaction-time
+  bound. The round ends when the view enters either spot's zone (its box plus 8 degrees; a human never
+  meets the ghost by chance), on an attack on the ghost (cancelled), when the player comes within 1.4
+  blocks of either spot, or 16 movement packets after the client provably processed the ghost (then
+  the net turn counts). A betting martingale on coin times response alerts at 10^6. Runs for every
+  player by default (`mode: always`): nothing is visible. Most open-source auras and assists target
+  invisible players by default (Meteor KillAura, Meteor Rejects AimAssist, ThunderHack Aura and AimBot,
+  LeavesHack, BlackOut, WaveXinAddon, LiquidBounce, Wurst's Killaura); Wurst's AimAssist does not.
+- Harness: profiles `assist_wander` (a low-gain aim assist that picks the player closest to its
+  crosshair, keeping 6-9 blocks from its opponent) and `legit_distant` in the probe group;
+  `legit_rocket` and `fireworkbox` (a public bypass report of 2026-11-29: rocket boost cancelled,
+  1.68 blocks/tick on both horizontal axes or a dead stop) in the gate; real-client scenario `mobs`
+  (an animal pen, a villager hall, standing mobs of other sizes); specs r15-ghost-a/b/c.json.
+
+### Changed
+- **Mob pushes are simulated.** On the client every living mob's `aiStep` pushes the players its box
+  overlaps with the same `Entity.push` as a player; up to 0.13.0 the engine modelled only players, so
+  a player among villagers or in an animal pen was pushed by something the engine did not have (the
+  harness never had mobs). Bats, armor stands, parrots, vexes and the ender dragon never push (checked
+  in the server's bytecode); every other living type is a pusher with its registry box and scale
+  (adult size for babies, the largest natural size for slimes). A mob pushes once per tick, from its
+  own tick, with this tick's or last tick's interpolated position: those are its candidates, and its
+  share of a crowd's sum. The living types are read from the server's entity classes at load;
+  `simulation.mob-pushes: false` restores the players-only engine. Four real vanilla clients in a new
+  arena with an animal pen and a villager hall: with the 0.13.0 engine all four were flagged (92-163
+  Simulation/Offset alerts each, 548 of 19,827 ticks over the threshold); with 0.14.0 none (2 of
+  19,760 over the threshold, worst 0.016).
+- Probe/Decoy and Probe/Ghost never run at the same time.
+
+### Fixed
+- The real-client driver's fight mode noticed every player inside a 70-degree cone, including
+  invisible ones; it now ignores players the game does not draw (a person cannot see them, and
+  Probe/Ghost relies on that).
+- Harness bots' rocket boosts: Mineflayer boosted with the current look for a duration of its own
+  guessing; the bots' physics fork now boosts as vanilla does (the previous tick's look, while the
+  server's rocket entity exists on the client), so rocket gliding can be tested at all.
+
 ## [0.13.0] - 2026-12-01: Inventory/Fitts; the player's own scale simulated; anchor and bed optimizers; sealed client store
 
 Validated: seed 1337: 186/186 cheat sessions caught (183 within 30 s, mean 6.7 s), 0/294 legit

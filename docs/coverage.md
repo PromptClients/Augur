@@ -8,7 +8,7 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 | | Silent aim, AimBot | Aim/Snap, Aim/Sensitivity, Hitbox/Aim | H |
 | | Aim lock / rotation-smoothed aura (aims from the client's world state) | Aim/Smooth (lock verdict since 0.6.0), Probe/Aim (confirms, minutes) | H (`aimlock`: Aim/Smooth 16.7-17.9 s; Probe/Aim 224 s with every fight probed), M (Meteor KillAura: Probe/Aim after 169 probes) |
 | | Silent rotations with movement correction ("MoveFix") | Aim/Smooth, Probe/Aim on the rotations; Input/MoveFix (experimental, off) on the keys | H (`movefix`: Aim/Smooth 16.6-18.1 s, Probe/Aim 230 s with every fight probed) |
-| | AimAssist | Aim/Sensitivity (assists that set the rotation: off the mouse grid), Aim/Smooth (reaction latency), AutoClicker; experimental Aim/Reaction; Probe/Aim | H (bot assists), S (glazed speed 2: 8.0 s; Rejects speed 3: 7.6 s); – for low-gain assists that move the mouse (Wurst 7.51.2 at 120 deg/s, ThunderHack) |
+| | AimAssist | Aim/Sensitivity (assists that set the rotation: off the mouse grid), Aim/Smooth (reaction latency), AutoClicker; experimental Aim/Reaction; Probe/Aim; Probe/Ghost (0.14.0, assists that target invisible players) | H (bot assists), S (glazed speed 2: 8.0 s; Rejects speed 3: 7.6 s; Rejects defaults wandering: Probe/Ghost 197.9 s); – for low-gain mouse-level assists that skip invisible players (Wurst 7.51.2 defaults) or barely act headless (ThunderHack) |
 | | TriggerBot | TriggerBot/Latency; Backtrack/Stale and Reach/A when it attacks after a delay without a new crosshair check | H, R (27.9 s; closet range 3.0: 30.1 s), S (glazed HumanTriggerBot: 78.6 s) |
 | | Reach, Hitbox expansion | Reach/A, Hitbox/Aim | H, R (0.4 s) |
 | | AutoClicker | AutoClicker/Distribution, PacketOrder/Post (clicks sent after the movement packet) | H (uniform-random clickers), M (12.2 s) |
@@ -83,6 +83,18 @@ Status: **H** = caught by a harness cheat bot (with a matching legit bot kept cl
 **Tolerance riding (0.6.0).** Speed and glide modes that stay below the engine's per-tick
 threshold ("inside the prediction's envelope"): Simulation/Drift, H (`tolerance_speed` 2.2-2.6 s,
 `tolerance_glide` 7.6-11.4 s).
+
+**Round 15 additions** (0.14.0): Probe/Ghost on real clients wandering alone in Windows Sandbox,
+times after the module was switched on ([research/ghost-and-mobs.md](research/ghost-and-mobs.md)).
+
+| category | module | how Augur sees it | status |
+|---|---|---|---|
+| Combat | Auras with an invisibility filter off (most defaults): Meteor KillAura, LeavesHack Aura, BlackOut Kill Aura+ | Probe/Ghost (an invisible player in front, a coin picks the side) | M (120.7 s), L (123.9 s), B (123.5 s); H (`killaura_nearest` 74.8-97.7 s) |
+| Combat | Kill aura limited to a field of view in front (Wurst Killaura at FOV 120) | Probe/Ghost; Simulation/Offset for its silent rotation | R (Probe/Ghost 182.3 s; Simulation/Offset 20.3 s) |
+| Combat | Aim assists that target invisible players: Meteor Rejects AimAssist (defaults), Wurst AimAssist with its filter off | Probe/Ghost | S (197.9 s), R (188.0 s) |
+| Combat | Wurst AimAssist (defaults: skips invisible entities), ThunderHack AimBot's AimAssist mode, ThunderHack Aura wandering | – (Probe/Ghost needs a target the module takes; ThunderHack's responses were weak) | – |
+| Movement | Elytra rocket "box" (rocket boost cancelled, speed chosen inside another anticheat's allowed box: diagonal 1.68 b/t, dead stops) | Simulation/Offset (the rocket update is simulated) | H (`fireworkbox` 3.5-4.5 s) |
+| Movement | Standing or walking among mobs (legit; not a cheat) | mob pushes simulated: 0 of 4 real clients flagged (all 4 with the 0.13.0 engine) | U, real clients |
 
 **Round 13 additions** (0.12.0): the BlackOut addon (Meteor 0.5.8, crystal PvP and anarchy modules)
 in Windows Sandbox, status **B**, times after the module was switched on

@@ -10,7 +10,21 @@ reproducible test harness: one command starts a Paper server, makes scripted leg
 mine and glide under simulated latency, and scores detection rate, time to flag and false
 positives.
 
-> **Latest: v0.13.0, Inventory/Fitts; the player's own scale simulated; a sealed client store.**
+> **Latest: v0.14.0, Probe/Ghost; mob pushes simulated; a rocket-box report.**
+> Aim assists and "legit" auras turn toward targets in front of the player, slowly, so the
+> behind-the-back decoy (and its ~100 ms reaction bound) cannot test them. **Probe/Ghost** shows a
+> client alone an *invisible* player in front of it, left or right by a coin. Vanilla draws nothing of
+> an invisible player that wears nothing, so a human's camera cannot follow the coin however long the
+> round lasts, and the test's false-positive bound needs no reaction-time assumption. Most open-source
+> auras and assists target invisible players by default. Mobs now push players in the engine as they
+> do in vanilla (only players' pushes were modelled; a player among villagers was pushed by something
+> the engine did not have; four real clients in a villager hall were all flagged before, none now).
+> 189/189 and 188/189 cheat sessions caught with 0/303 and 1/303 legit sessions flagged (a bot world
+> desync); Meteor KillAura, LeavesHack, BlackOut, Wurst's Killaura at a 120-degree FOV and two aim
+> assists caught by the ghost on real clients in Windows Sandbox.
+> [Ghosts, mobs and rockets](docs/research/ghost-and-mobs.md) · [Changelog](CHANGELOG.md) · [devlog](docs/devlog.md)
+>
+> v0.13.0, Inventory/Fitts; the player's own scale simulated; a sealed client store.
 > "Humanised" chest stealers wait a random 2-4 ticks or 100 ms plus a random part between clicks, which
 > looks as irregular as a hand. What a hand also does is take longer to reach a slot further away
 > (Fitts's law: 150 ms per bit over 10,750 real inventory moves from OpenAI's VPT recordings).
@@ -100,8 +114,11 @@ fails on *any* alert.
 
 | version | seed | cheat sessions caught | within 30 s | legit sessions flagged |
 |---|---|---|---|---|
-| **0.13.0** | 1337 | **186/186** | 183/186 (mean 6.7 s, max 41.0 s) | **0/294** alerts |
-| **0.13.0** | 9001 | **186/186** | 182/186 (mean 6.9 s, max 42.8 s) | **0/294** alerts |
+| **0.14.0** | 1337 | **189/189** | 186/189 (mean 6.7 s, max 46.2 s) | **0/303** alerts |
+| **0.14.0** | 9001 | 188/189 | 186/189 (mean 6.7 s, max 41.6 s) | 1/303 alerts |
+| 0.14.0 slow group, 360 s | 1337 | 9/12 (`assist_wander` 0/3) | (stealers 68-212 s, Probe/Ghost 79-153 s) | 0/36 alerts |
+| 0.13.0 | 1337 | 186/186 | 183/186 (mean 6.7 s, max 41.0 s) | **0/294** alerts |
+| 0.13.0 | 9001 | 186/186 | 182/186 (mean 6.9 s, max 42.8 s) | **0/294** alerts |
 | 0.13.0 Inventory/Fitts, 240 s | 1337 | 6/6 | (83-146 s, slow evidence by design) | 0/24 alerts |
 | 0.12.0 | 1337 | 186/186 | 182/186 (mean 6.8 s, max 59.1 s) | 0/294 alerts |
 | 0.12.0 | 9001 | 186/186 | 181/186 (mean 7.5 s, max 51.2 s) | 0/294 alerts |
@@ -235,7 +252,7 @@ Per-profile times to flag and earlier scorecards are in [docs/results.md](docs/r
 
 ## What it catches
 
-86 checks (two experimental, off by default) and the Guard mitigation layer. The full list with the vanilla behaviour behind each one is in
+87 checks (two experimental, off by default) and the Guard mitigation layer. The full list with the vanilla behaviour behind each one is in
 [docs/checks.md](docs/checks.md), and the module-by-module coverage table is in
 [docs/coverage.md](docs/coverage.md).
 
@@ -272,7 +289,7 @@ A full run takes about 35 minutes (3 phases × 51 profiles × 2 bots). `--accept
 [docs/harness.md](docs/harness.md).
 
 To build only the plugin: `cd anticheat && ./gradlew test shadowJar`, which produces
-`build/libs/Augur-0.13.0.jar`. Put it in a Paper 1.21.1 server's `plugins/` folder; PacketEvents is
+`build/libs/Augur-0.14.0.jar`. Put it in a Paper 1.21.1 server's `plugins/` folder; PacketEvents is
 shaded in, so nothing else is needed. Configuration is in `plugins/Augur/config.yml`. Alerts go to the
 console, to staff with `augur.alerts`, and to `alerts.jsonl`. Punishments are off by default.
 

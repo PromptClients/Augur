@@ -9,7 +9,77 @@ sessions and 192 legit sessions per run (38 cheat and 13 legit profiles); 0.5.0 
 profiles (120 and 204), 0.6.0 four more (132 and 216), 0.7.0 five more (141 and 237), 0.8.0 four
 cheat profiles (153 and 249), 0.9.0 seven cheat profiles and one legit (174 and 276), 0.10.0 one cheat profile (177 and 279),
 0.10.0 round 11 one more (180 and 282), 0.11.0 two cheat profiles and one legit among plants (186 and 294),
-0.12.0 the same (186 and 294).
+0.12.0 and 0.13.0 the same (186 and 294), 0.14.0 one cheat and one legit
+rocket profile (189 and 303).
+
+## 0.14.0 (2026-12-01)
+
+### Bot harness
+
+81 gated profiles: 0.13.0's 79 plus `legit_rocket` and `fireworkbox` (189 cheat sessions and 303 legit
+sessions per run). Probe/Ghost runs on every bot (its default `mode: always`). Default configuration,
+phases in two batches, the final jar.
+
+| seed | cheat sessions caught | within 30 s | time to flag | legit sessions with an alert | legit sessions with a refused packet |
+|---|---|---|---|---|---|
+| 1337 | **189/189** | 186/189 | mean 6.7 s, max 46.2 s | **0/303** (70 sub-threshold violations) | **0/303** |
+| 9001 | 188/189 | 186/189 | mean 6.7 s, max 41.6 s | 1/303 (63 sub-threshold violations) | **0/303** |
+
+The slow sessions are `aimassist` on both seeds (39-46 s: AutoClicker's 400-click stationarity
+requirement, by design); at 120 ms on seed 9001 it was not flagged within its 60 s, as in 0.13.0's
+first seed-1337 run. `fireworkbox` was caught by Simulation/Offset in 3.5-4.5 s at every latency on both
+seeds and `legit_rocket` was clean. The legit alert on seed 9001 was the opponent of the tick-base bot at 50 ms:
+it reported standing about half a block above where Augur's world had ground (five movement packets
+without a position while the engine had it falling, then a vertical offset of 0.5), the opponent world
+desync of 0.3.0 and 0.5.0; no ghost had stood near it for 3.6 s and no push was involved. Probe/Ghost
+ran 5,357 rounds on the seed-1337 bots (none of which targets a ghost): mean coin x response +0.008
+(z = 0.84), and no Probe/Ghost violation in either seed.
+
+### Slow-evidence sessions (360 s per phase)
+
+`--profiles legit_fitts,stealer_tick,stealer_ms,legit_loot,legit_inv,assist_wander,legit_distant,killaura_nearest --duration 360` (seed 1337):
+
+| profile | 50 ms | 120 ms | 200 ms |
+|---|---|---|---|
+| `stealer_tick` | Inventory/Fitts 211.7 s (ChestStealer/Reaction 55.1 s) | 68.4 s (Reaction 21.4 s) | 150.4 s (Reaction 47.9 s) |
+| `stealer_ms` | Inventory/Fitts 82.5 s | 83.9 s | 69.8 s |
+| `killaura_nearest` | Reach/A 1.1 s; Probe/Ghost 79.3 s, Probe/Decoy 146.9 s | Reach/A 1.4 s; Probe/Ghost 147.9 s | Reach/A 0.3 s; Probe/Ghost 152.7 s |
+| `assist_wander` | not flagged (53 of 72 ghost rounds matched) | not flagged (53/71) | not flagged (49/69) |
+| `legit_fitts`, `legit_loot`, `legit_inv`, `legit_distant` and every opponent | clean | clean | clean |
+
+0/36 legit sessions alerted (103 sub-threshold violations), no refused packet. Probe/Ghost caught the
+nearest-target aura at every latency, Probe/Decoy only at 50 ms (it needs a 12-degree turn within
+~100 ms of the client drawing the decoy). `assist_wander` matched the ghost's side in 71-74% of its
+rounds; at that rate the martingale needs about a hundred rounds, more than a 360 s session gives at
+the default spacing. The legit bots' 2,192 ghost rounds in this run averaged +0.016 (z = 1.05).
+
+### Probe/Ghost null runs
+
+- Bots: six legit profiles at three latencies, 240 s (`legit`, `legit_distant`, `legit_kite`,
+  `legit_timed`, `legit_wtap`, `legit_lake` and their opponents): 1,608 rounds, mean -0.0045
+  (z = -0.25). One legit alert in that run, `legit_timed` at 50 ms: four sub-threshold speed offsets of
+  0.05-0.13 within 1.7 s, one to three ticks after knockback the Velocity check had matched, with no
+  push or velocity candidate open (the same bot pattern appears 3-14 times per gate in the round 7 and
+  round 12 logs, below the alert).
+- Real clients: 659 rounds from ten vanilla clients (six wanderers beside the sandbox runs, two
+  wanderers and a duel pair on the host): mean +0.017 (z = 0.5), no alert.
+
+### Real clients
+
+- Mobs (`--scenario mobs`, four vanilla clients, 240 s, every movement packet traced, the same seed
+  twice): with mob pushes off (the 0.13.0 engine, `simulation.mob-pushes: false`) all four were alerted
+  (92-163 Simulation/Offset alerts each, Sprint/Omni), 548 of 19,827 predicted ticks over the
+  threshold, worst 0.079; with 0.14.0 none, 2 of 19,760 over the threshold, worst 0.016, 741 ticks
+  explained by a push.
+- Probe/Ghost in Windows Sandbox (`r15-ghost-a/b/c.json`, each module on a client wandering alone,
+  300 s): Meteor KillAura 120.7 s (66 of 67 rounds on the ghost's side), LeavesHack Aura 123.9 s
+  (64/65), BlackOut Kill Aura+ 123.5 s (63/64), Wurst Killaura at FOV 120 182.3 s (59/63), Wurst
+  AimAssist with its invisibility filter off 188.0 s (54/59), Meteor Rejects AimAssist 197.9 s (57/63);
+  not caught by it: Wurst AimAssist with defaults (skips invisible entities: 30/57), ThunderHack Aura
+  (32/55) and ThunderHack AimBot's AimAssist mode (20/37). Earlier first alerts by other checks:
+  Meteor KillAura Simulation/Offset 17.6 s, BlackOut PacketOrder/Post 14.7 s, Wurst Killaura
+  Simulation/Offset 20.3 s. The six vanilla wanderers were clean. Monitor verdicts: Meteor's known
+  lookups only.
 
 ## 0.13.0 (2026-12-01)
 
