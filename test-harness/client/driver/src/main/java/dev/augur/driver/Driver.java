@@ -117,9 +117,32 @@ public final class Driver {
     private boolean[] wanderKeys = new boolean[7];
     private double wanderTurn;
 
+    /**
+     * JVM arguments pass through the Windows code page, so the runner sends non-ASCII text (module
+     * names in Chinese, 0.15.0) as %uXXXX escapes.
+     */
+    static String decodeUnicode(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == '%' && i + 5 < s.length() && s.charAt(i + 1) == 'u') {
+                try {
+                    b.append((char) Integer.parseInt(s.substring(i + 2, i + 6), 16));
+                    i += 5;
+                    continue;
+                } catch (NumberFormatException | IndexOutOfBoundsException e) {
+                    // not an escape
+                }
+            }
+            b.append(ch);
+        }
+        return b.toString();
+    }
+
     private Driver() {
         // The launcher splits JVM arguments on spaces, so the runner encodes them as '~'.
-        String c = System.getProperty("augur.driver.chat", "").replace('~', ' ').replace("%27", "'").replace("%22", "\"");
+        String c = decodeUnicode(System.getProperty("augur.driver.chat", "").replace('~', ' ').replace("%27", "'")
+                .replace("%22", "\""));
         for (String s : c.split(";")) {
             if (!s.isBlank()) {
                 chat.add(s.trim());
@@ -200,7 +223,7 @@ public final class Driver {
         } else if (packet instanceof TeleportConfirmC2SPacket tc) {
             trace("OUT TeleportConfirm " + tc.getTeleportId());
         } else {
-            trace("OUT " + packet.getPacketId().id());
+            trace("OUT " + Compat.packetName(packet));
         }
     }
 
@@ -211,9 +234,7 @@ public final class Driver {
             return;
         }
         if (packet instanceof PlayerPositionLookS2CPacket p) {
-            trace(String.format(Locale.ROOT, "IN %s %.4f %.4f %.4f yaw=%s pitch=%s flags=%s id=%d", kind, p.getX(),
-                    p.getY(), p.getZ(), Float.toString(p.getYaw()), Float.toString(p.getPitch()), p.getFlags(),
-                    p.getTeleportId()));
+            trace("IN " + kind + " " + Compat.describeTeleport(p));
         } else if (packet instanceof CommonPingS2CPacket ping) {
             trace("IN Ping " + ping.getParameter());
         } else if (packet instanceof BlockUpdateS2CPacket bu) {
@@ -1220,7 +1241,7 @@ public final class Driver {
         boolean jump;
         if (self.isOnGround()) {
             jump = true;
-        } else if (!self.isFallFlying()) {
+        } else if (!Compat.isGliding(self)) {
             // A new press (released last tick) opens the elytra in the air.
             jump = !elyJumpLast;
         } else {
@@ -1230,7 +1251,7 @@ public final class Driver {
         elyJumpLast = jump;
         // Pitch: down while rising or high, level when about to land; turn back toward the arena centre.
         double vy = self.getVelocity().y;
-        double targetPitch = self.isFallFlying() && vy > -0.1 ? 60.0 : 5.0;
+        double targetPitch = Compat.isGliding(self) && vy > -0.1 ? 60.0 : 5.0;
         if (--elyTurnTicks <= 0) {
             elyTurnTicks = 20 + rng.nextInt(40);
             double dx = self.getX() - Math.floor(self.getX() / 200.0 + 0.5) * 200.0;

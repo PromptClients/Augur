@@ -1,0 +1,68 @@
+{
+ "note": "Round 16 (0.15.0): meteor_tianyi 0.1.0 (JHRASD/meteor_tianyi, CC0-1.0, official release; the jar was built from a commit after its tag, all 34 classes have public source on the default branch), a Meteor 0.5.8 addon for 1.21.1 PvP whose modules target another prediction anticheat. Default settings. Windows Sandbox only. Attribute swap, hover, elytra.",
+ "clients": [
+  {
+   "name": "ty_swap",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/tianyi-0.1.0-1.21.1.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".t \"附魔秒切\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "tianyi WeaponSwapAttack (附魔秒切): attacks with the main weapon but swaps to an enchanted second weapon",
+   "extra": [
+    "item replace entity {n} hotbar.0 with minecraft:diamond_sword",
+    "item replace entity {n} hotbar.1 with minecraft:diamond_axe[minecraft:enchantments={levels:{\"minecraft:sharpness\":5,\"minecraft:knockback\":2}}]"
+   ]
+  },
+  {
+   "name": "ty_hover",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/tianyi-0.1.0-1.21.1.jar"
+   ],
+   "mode": "stopgo",
+   "chat": [
+    ".t \"智能悬浮\"",
+    ".t \"基础悬浮\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "tianyi hover (智能悬浮 / 基础悬浮): zero vertical speed in the air while no key is held",
+   "opponent": false,
+   "arena": "course"
+  },
+  {
+   "name": "ty_efly",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/tianyi-0.1.0-1.21.1.jar"
+   ],
+   "mode": "elybounce",
+   "chat": [
+    ".t \"鞘翅无限耐久\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "tianyi ElytraDurabilityFreeze (鞘翅无限耐久): re-sends the start-gliding command every 2 ticks so the server toggles gliding off and on",
+   "opponent": false,
+   "arena": "flat",
+   "extra": [
+    "item replace entity {n} armor.chest with minecraft:elytra"
+   ]
+  }
+ ]
+}

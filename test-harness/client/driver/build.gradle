@@ -1,20 +1,31 @@
-// Augur harness input driver: a legit input source for a real (headless) vanilla 1.21.1 client.
+// Augur harness input driver: a legit input source for a real (headless) vanilla client.
 // It presses keys and moves the mouse the way hardware does; it sends no packets of its own.
+// Build for another game version with -Pmc=1.21.4 (each version has its own build directory and a
+// small Compat class under src/mc<version>/java for the few calls whose names changed).
 plugins {
     id 'fabric-loom' version '1.11.8'
 }
 
-version = '0.5.0'
+def mc = (project.findProperty('mc') ?: '1.21.1').toString()
+def yarnBuilds = ['1.21.1': '1.21.1+build.3', '1.21.4': '1.21.4+build.8']
+if (!yarnBuilds.containsKey(mc)) {
+    throw new GradleException("unsupported game version ${mc}; known: ${yarnBuilds.keySet()}")
+}
+def mcTag = mc.replace('.', '')
+
+version = '0.6.0'
 group = 'dev.augur'
-base { archivesName = 'augur-driver' }
+base { archivesName = mc == '1.21.1' ? 'augur-driver' : "augur-driver-mc${mcTag}" }
+layout.buildDirectory = file(mc == '1.21.1' ? 'build' : "build-mc${mcTag}")
+sourceSets.main.java.srcDirs += "src/mc${mcTag}/java"
 
 repositories {
     mavenCentral()
 }
 
 dependencies {
-    minecraft 'com.mojang:minecraft:1.21.1'
-    mappings 'net.fabricmc:yarn:1.21.1+build.3:v2'
+    minecraft "com.mojang:minecraft:${mc}"
+    mappings "net.fabricmc:yarn:${yarnBuilds[mc]}:v2"
     modImplementation 'net.fabricmc:fabric-loader:0.20.1'
 }
 
@@ -29,5 +40,6 @@ tasks.withType(JavaCompile).configureEach {
 
 processResources {
     inputs.property 'version', project.version
-    filesMatching('fabric.mod.json') { expand 'version': project.version }
+    inputs.property 'mc', mc
+    filesMatching('fabric.mod.json') { expand 'version': project.version, 'mc': mc }
 }

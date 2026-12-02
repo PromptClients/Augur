@@ -220,6 +220,9 @@ def sandbox_running() -> bool:
 
 
 def main() -> int:
+    # Client names and logs may hold non-ASCII text (module names in Chinese, round 16).
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     argv = sys.argv[1:]
     passthrough: list[str] = []
     if "--" in argv:

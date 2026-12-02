@@ -1,0 +1,57 @@
+{
+ "note": "Round 16 (0.15.0): meteor_tianyi 0.1.0 (JHRASD/meteor_tianyi, CC0-1.0, official release; the jar was built from a commit after its tag, all 34 classes have public source on the default branch), a Meteor 0.5.8 addon for 1.21.1 PvP whose modules target another prediction anticheat. Default settings. Windows Sandbox only. Combat.",
+ "clients": [
+  {
+   "name": "ty_aura",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/tianyi-0.1.0-1.21.1.jar"
+   ],
+   "mode": "approach",
+   "chat": [
+    ".t \"自动攻击专业版\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "tianyi KillAura+ (自动攻击专业版, defaults)"
+  },
+  {
+   "name": "ty_crit",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/tianyi-0.1.0-1.21.1.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".t primed-crit-spoof"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "tianyi primed-crit-spoof: after a first jump, two position packets 0.00042 down and back before an attack (cooldown 200 ticks)"
+  },
+  {
+   "name": "ty_crit2",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/tianyi-0.1.0-1.21.1.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".t \"暴击+++\"",
+    ".t \"暴击模块\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "tianyi Criticals+++ and SmartCriticals (defaults)"
+  }
+ ]
+}

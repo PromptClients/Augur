@@ -430,6 +430,9 @@ def markdown(r: dict) -> str:
 
 
 def main() -> int:
+    # Client names and logs may hold non-ASCII text (module names in Chinese, round 16).
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     if len(sys.argv) != 2:
         print(__doc__)
         return 2

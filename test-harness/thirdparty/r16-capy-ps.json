@@ -1,0 +1,95 @@
+{
+ "note": "Round 16 (0.15.0): CapyAddon 1.0.7 (CapyKing10/CapyAddon, no licence stated, official release, classes match the tag one to one) and PathSeeker 1.0.8 (FaxHack/PathSeeker, Apache-2.0, official release, classes match the tag; needs Baritone). Windows Sandbox only.",
+ "clients": [
+  {
+   "name": "cap_hbd",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/capyaddon-1.0.7-1.21.1.jar"
+   ],
+   "mode": "wander",
+   "chat": [
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync",
+    ".t hitbox-desync"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "CapyAddon HitboxDesync: each toggle snaps the player to a block edge (0.2 + 0.3 from the cell centre) in one tick and turns itself off; toggled 24 times, one per 0.5 s",
+   "opponent": false,
+   "arena": "flat"
+  },
+  {
+   "name": "cap_burrow",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/capyaddon-1.0.7-1.21.1.jar"
+   ],
+   "mode": "idle",
+   "chat": [
+    ".t auto-burrow"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "CapyAddon AutoBurrow (defaults): fake jump packets, a block placed at the feet, a 12-block rubberband packet",
+   "opponent": false,
+   "arena": "flat",
+   "extra": [
+    "item replace entity {n} hotbar.0 with minecraft:obsidian 64"
+   ]
+  },
+  {
+   "name": "ps_bounce",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/baritone-standalone-fabric-1.11.3.jar",
+    "client/thirdparty/jars/path-seeker-1.0.8-1.21.1.jar"
+   ],
+   "mode": "elybounce",
+   "chat": [
+    ".settings ElytraFlyPlusPlus bounce true",
+    ".settings ElytraFlyPlusPlus motion-y-boost true",
+    ".settings ElytraFlyPlusPlus only-while-colliding false",
+    ".t ElytraFlyPlusPlus"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "PathSeeker ElytraFlyPlusPlus, bounce with motion-y boost (zeroes the vertical motion on sprinting ground ticks)",
+   "opponent": false,
+   "arena": "flat",
+   "extra": [
+    "item replace entity {n} armor.chest with minecraft:elytra"
+   ]
+  }
+ ]
+}

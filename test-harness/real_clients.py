@@ -1,6 +1,6 @@
 """
-Augur real-client runner: real vanilla Minecraft 1.21.1 clients (Fabric, headless via HeadlessMC)
-against the harness's local Paper server.
+Augur real-client runner: real vanilla Minecraft clients (1.21.1, or 1.21.4 through ViaVersion;
+Fabric, headless via HeadlessMC) against the harness's local Paper 1.21.1 server.
 
 Where run_tests.py uses scripted Mineflayer bots (prismarine physics, close to but not exactly
 vanilla), this runner starts the real game. Its movement, packet order and rotation pipeline are
@@ -103,13 +103,31 @@ def write_hmc_config(java: Path, workdir: Path, mcdir: Path | None = None) -> No
     ]) + "\n", encoding="utf-8")
 
 
-def build_driver(java: Path) -> Path:
+DRIVER_VERSION = "0.6.0"
+
+
+def driver_jar(mc: str) -> Path:
+    if mc == "1.21.1":
+        return DRIVER_DIR / "build" / "libs" / f"augur-driver-{DRIVER_VERSION}.jar"
+    tag = mc.replace(".", "")
+    return DRIVER_DIR / f"build-mc{tag}" / "libs" / f"augur-driver-mc{tag}-{DRIVER_VERSION}.jar"
+
+
+def build_driver(java: Path, mc: str = "1.21.1") -> Path:
     gradlew = DRIVER_DIR / ("gradlew.bat" if rt.IS_WINDOWS else "gradlew")
     env = dict(os.environ, JAVA_HOME=str(java.parent.parent))
-    rt.log("building the input-driver mod")
-    if subprocess.run([str(gradlew), "build", "--console=plain", "-q"], cwd=DRIVER_DIR, env=env).returncode != 0:
+    rt.log(f"building the input-driver mod for {mc}")
+    if subprocess.run([str(gradlew), "build", f"-Pmc={mc}", "--console=plain", "-q"], cwd=DRIVER_DIR,
+                      env=env).returncode != 0:
         sys.exit("driver mod build failed")
-    return DRIVER_DIR / "build" / "libs" / "augur-driver-0.5.0.jar"
+    return driver_jar(mc)
+
+
+def jvm_value(v) -> str:
+    """A system property value for the launcher's JVM argument string: spaces as "~", double quotes as
+    %22, non-ASCII characters as %uXXXX (the driver decodes all three; 0.15.0)."""
+    s = str(v).replace(" ", "~").replace(chr(34), "%22")
+    return "".join(c if ord(c) < 128 else f"%u{ord(c):04x}" for c in s)
 
 
 class JailSetup:
@@ -281,7 +299,7 @@ class Client:
         # JVM arguments are split on spaces: encode spaces in values (the driver decodes "~"), and
         # double quotes (module names with spaces, 0.12.0) as %22 inside the launcher's quoted string.
         jvm = " ".join([f"-Xmx{memory}", "-Djava.awt.headless=true"] + list(extra_jvm) + jail_jvm + monitor_jvm +
-                       [f"-D{k}={str(v).replace(' ', '~').replace(chr(34), '%22')}" for k, v in props.items()])
+                       [f"-D{k}={jvm_value(v)}" for k, v in props.items()])
         self.cmd = [str(java)] + launcher_jvm + [f"-Dhmc.offline.username={name}", f"-Dhmc.gamedir={self.gamedir.as_posix()}",
                     "-jar", str(hmc_jar), "--command",
                     f'launch {VERSION} -lwjgl --jvm "{jvm}" --game-args "--quickPlayMultiplayer 127.0.0.1:{game_port}"']
@@ -630,6 +648,9 @@ def activation_time(name: str) -> float | None:
             if m:
                 now = datetime.datetime.now()
                 t = now.replace(hour=int(m.group(1)), minute=int(m.group(2)), second=int(m.group(3)), microsecond=0)
+                if t > now + datetime.timedelta(minutes=5):
+                    # The log line is from before midnight and the run ended after it (round 16).
+                    t -= datetime.timedelta(days=1)
                 return t.timestamp()
     return None
 
@@ -671,6 +692,8 @@ def main() -> int:
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--skip-build", action="store_true")
     p.add_argument("--third-party", default="", help="json file describing third-party client tests")
+    p.add_argument("--mc-version", default="1.21.1",
+                   help="game version of the clients (1.21.1, or 1.21.4 through ViaVersion on the 1.21.1 server)")
     p.add_argument("--memory", default="3G")
     p.add_argument("--sim-trace", action="store_true", help="log every movement packet's prediction to telemetry")
     p.add_argument("--no-mob-pushes", action="store_true", help="the 0.13.0 engine's pushes (players only), for comparisons")
@@ -686,6 +709,8 @@ def main() -> int:
     p.add_argument("--record", action="store_true",
                    help="turn on Augur's gameplay recorder for every client (results/real-clients/recordings)")
     args = p.parse_args()
+    global VERSION
+    VERSION = f"fabric:{args.mc_version}"
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     java = rt.find_java21()
@@ -694,14 +719,16 @@ def main() -> int:
     if args.skip_build:
         jars = sorted((rt.ANTICHEAT / "build" / "libs").glob("Augur-*.jar"))
         plugin = [j for j in jars if not j.name.endswith("-thin.jar")][-1]
-        driver = DRIVER_DIR / "build" / "libs" / "augur-driver-0.5.0.jar"
+        driver = driver_jar(args.mc_version)
     else:
         plugin = rt.build_plugin(java, False)
-        driver = build_driver(java)
+        driver = build_driver(java, args.mc_version)
     paper = rt.ensure_paper()
     port = rt.free_port(25599)
     rcon_port = rt.free_port(25598)
-    rt.prepare_server(paper, plugin, port, rcon_port, secrets.token_hex(12), args.accept_eula)
+    # A newer client joins through ViaVersion, as it would on a real 1.21.1 server.
+    via = rt.ensure_viaversion() if args.mc_version != "1.21.1" else None
+    rt.prepare_server(paper, plugin, port, rcon_port, secrets.token_hex(12), args.accept_eula, via)
     if args.sim_trace:
         cfg = rt.SERVER_DIR / "plugins" / "Augur" / "config.yml"
         text = cfg.read_text(encoding="utf-8")

@@ -1,0 +1,37 @@
+{
+ "items": [
+  {
+   "dest": "client/thirdparty/jars/path-seeker-1.0.8-1.21.1.jar",
+   "url": "https://github.com/FaxHack/PathSeeker/releases/download/vmain/1path-seeker-1.0.8-1.21.1.jar",
+   "size": 332493,
+   "sha256": "bb3868b4135fb2fb8082deaaa065d83c9d854d76496966dea91d52167d02fb24",
+   "source": "https://github.com/FaxHack/PathSeeker",
+   "tag": "vmain",
+   "license": "Apache-2.0",
+   "published": "2025-10-07T21:34:48Z",
+   "note": "Meteor 0.5.8 addon for 1.21.1 (anarchy travel): ElytraFlyPlusPlus, GrimFirework (elytra swap for durability), TridentAura, AFKVanillaFly"
+  },
+  {
+   "dest": "client/thirdparty/jars/capyaddon-1.0.7-1.21.1.jar",
+   "url": "https://github.com/CapyKing10/CapyAddon/releases/download/release-1.0.7-1.21.1/CapyAddon-1.0.7.jar",
+   "size": 383009,
+   "sha256": "06a213b101f932c07648ab03114c5d852e8df90eb9ede0cfc8021be691c0b3df",
+   "source": "https://github.com/CapyKing10/CapyAddon",
+   "tag": "release-1.0.7-1.21.1",
+   "license": "none stated",
+   "published": "2025-07-23T10:59:38Z",
+   "note": "Meteor 0.5.8 addon for 1.21.1 crystal PvP: HitboxDesync (snaps the player to a block edge), EntityFly, TNTAura, AutoBurrow, PacketMine"
+  },
+  {
+   "dest": "client/thirdparty/jars/tianyi-0.1.0-1.21.1.jar",
+   "url": "https://github.com/JHRASD/meteor_tianyi/releases/download/tianyi-0.1.0/tianyi-0.1.0.jar",
+   "size": 206213,
+   "sha256": "c16441ceeb2daa75895134be02d3ef02b87b615906648331682f78eb2a588b66",
+   "source": "https://github.com/JHRASD/meteor_tianyi",
+   "tag": "tianyi-0.1.0",
+   "license": "CC0-1.0",
+   "published": "2025-12-25T16:13:11Z",
+   "note": "Meteor 0.5.8 addon for 1.21.1 PvP (authors say it was written with AI assistants): KillAura(Plus), SmartCriticals/SmartCritBypass, Velocity, MaceSpoof, Hover, NoCollision, PearlClip, ElytraPhase, CrystalAuraPlus"
+  }
+ ]
+}

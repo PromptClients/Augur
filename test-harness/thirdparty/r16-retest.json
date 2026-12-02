@@ -1,0 +1,26 @@
+{
+ "note": "Round 16 retest: tianyi WeaponSwapAttack needs a mace (its default target item); the first run gave it an enchanted axe and it only reported that it found no weapon.",
+ "clients": [
+  {
+   "name": "ty_swap2",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/tianyi-0.1.0-1.21.1.jar"
+   ],
+   "mode": "fight",
+   "chat": [
+    ".t \"附魔秒切\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "tianyi WeaponSwapAttack (附魔秒切) with its default target item, a mace, in the second slot: attacks with the sword, swapped to the mace for the hit (silent mode)",
+   "extra": [
+    "item replace entity {n} hotbar.0 with minecraft:diamond_sword",
+    "item replace entity {n} hotbar.1 with minecraft:mace"
+   ]
+  }
+ ]
+}

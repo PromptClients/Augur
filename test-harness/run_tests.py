@@ -46,6 +46,12 @@ PAPER_VERSION = "1.21.1"
 PAPER_BUILD = 133
 PAPER_SHA256 = "39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9"
 PAPER_BUILD_API = "https://fill.papermc.io/v3/projects/paper/versions/{version}/builds/{build}"
+# ViaVersion lets newer clients join the 1.21.1 server, as on most real servers (official release,
+# pinned by the SHA-256 digest GitHub publishes for the asset).
+VIAVERSION_VERSION = "5.12.3"
+VIAVERSION_SHA256 = "f7ee2e4f5bc9fd3fa93f4f5ae7e8a2292eb8adf8a0fbdbffbf880833bb4d7259"
+VIAVERSION_URL = ("https://github.com/ViaVersion/ViaVersion/releases/download/"
+                  f"{VIAVERSION_VERSION}/ViaVersion-{VIAVERSION_VERSION}.jar")
 USER_AGENT = "augur-anticheat-test-harness/0.1"
 
 DEFAULT_LATENCIES = [50, 120, 200]
@@ -226,6 +232,23 @@ def ensure_paper() -> Path:
     return jar
 
 
+def ensure_viaversion() -> Path:
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    jar = CACHE_DIR / f"ViaVersion-{VIAVERSION_VERSION}.jar"
+    if jar.exists() and sha256(jar) == VIAVERSION_SHA256:
+        return jar
+    log(f"downloading ViaVersion {VIAVERSION_VERSION}")
+    tmp = jar.with_suffix(".part")
+    req = urllib.request.Request(VIAVERSION_URL, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=120) as r, tmp.open("wb") as f:
+        shutil.copyfileobj(r, f)
+    if sha256(tmp) != VIAVERSION_SHA256:
+        tmp.unlink()
+        sys.exit("downloaded ViaVersion jar failed SHA-256 verification")
+    tmp.replace(jar)
+    return jar
+
+
 def harness_plugin_config() -> str:
     text = (ANTICHEAT / "src" / "main" / "resources" / "config.yml").read_text(encoding="utf-8")
     text = re.sub(r"(telemetry:\s*\n\s*enabled:\s*)false", r"\1true", text)
@@ -256,7 +279,7 @@ def harness_plugin_config() -> str:
 
 
 def prepare_server(paper: Path, plugin: Path, port: int, rcon_port: int, rcon_password: str,
-                   accept_eula: bool) -> None:
+                   accept_eula: bool, viaversion: Path | None = None) -> None:
     SERVER_DIR.mkdir(parents=True, exist_ok=True)
     eula = SERVER_DIR / "eula.txt"
     if accept_eula:
@@ -316,6 +339,10 @@ def prepare_server(paper: Path, plugin: Path, port: int, rcon_port: int, rcon_pa
         for old in plugins.glob(pattern):
             old.unlink()
     shutil.copy2(plugin, plugins / "Augur.jar")
+    for old_via in plugins.glob("ViaVersion*.jar"):
+        old_via.unlink()
+    if viaversion is not None:
+        shutil.copy2(viaversion, plugins / viaversion.name)
     data = plugins / "Augur"
     data.mkdir(exist_ok=True)
     (data / "config.yml").write_text(harness_plugin_config(), encoding="utf-8")

@@ -29,6 +29,9 @@ def main() -> int:
     p.add_argument("--scenario", default="", help="vanilla clients beside the spec (default: wander for specs "
                    "without opponents, else none); e.g. loot, scale")
     args = p.parse_args()
+    # Scenario names may hold non-ASCII text (module names in Chinese, round 16).
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     rows = []
     for spec in args.specs:
         clients = json.loads((HARNESS / spec).read_text(encoding="utf-8"))["clients"]
