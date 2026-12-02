@@ -173,6 +173,12 @@ public final class PacketHandler extends PacketListenerAbstract {
                 event.setCancelled(true);
                 return;
             }
+            if (data.ghostProbe.isGhost(w.getEntityId())) {
+                // An invisible ghost (Probe/Ghost, 0.14.0): likewise only on this client.
+                data.ghostProbe.onGhostHit(w.getEntityId());
+                event.setCancelled(true);
+                return;
+            }
             dev.augur.record.Journal j = data.journal;
             if (w.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
                 if (j != null) {

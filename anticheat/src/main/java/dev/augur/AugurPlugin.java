@@ -102,6 +102,7 @@ public final class AugurPlugin extends JavaPlugin implements Listener {
                     + "); movement prediction and block checks are disabled");
         }
         EntitySizes.load(getLogger());
+        EntitySizes.loadLiving(getLogger());
     }
 
     @Override

@@ -302,6 +302,7 @@ public final class PlayerData {
         this.predictionEnabled = config.check("simulation").enabled();
         this.engine = new PredictionEngine(config.check("simulation").getDouble("threshold", 0.003));
         this.engine.setPushTolerance(config.check("simulation").getDouble("push-tolerance", 0.01));
+        this.mobPushes = config.check("simulation").getBoolean("mob-pushes", true);
         this.fluidPhysics = config.check("simulation").getBoolean("fluid-physics", true);
         this.aimProbe = new dev.augur.probe.AimProbe(config.check("probe-aim"));
         this.aimProbeCombatTicks = config.check("probe-aim").getInt("combat-ticks", 60);
@@ -310,6 +311,9 @@ public final class PlayerData {
         this.totemProbe = new dev.augur.probe.TotemProbe(config.check("probe-totem"));
         this.decoyProbe = new dev.augur.probe.DecoyProbe(config.check("probe-decoy"),
                 dev.augur.world.NmsEntityIds::next);
+        this.ghostProbe = new dev.augur.probe.GhostProbe(config.check("probe-ghost"),
+                dev.augur.world.NmsEntityIds::next);
+        this.ghostClearAngle = Math.max(10.0, config.check("probe-ghost").getDouble("clear-angle-degrees", 30.0));
         this.lagSuspectExcessMs = Math.max(100.0, config.check("probe-decoy").getDouble("lag-suspect-excess-ms", 250.0));
         this.lagSuspectTicks = Math.round(Math.max(10.0, config.check("probe-decoy").getDouble("lag-suspect-seconds", 300.0)) * 20.0);
         this.guard = new dev.augur.guard.Guard(config.check("guard"));
@@ -323,6 +327,13 @@ public final class PlayerData {
 
     /** Decoy players behind the player's back (see {@link dev.augur.probe.DecoyProbe}). */
     public final dev.augur.probe.DecoyProbe decoyProbe;
+    /** 0.14.0: living mobs are push candidates (config simulation.mob-pushes; false = players only). */
+    private final boolean mobPushes;
+    /** Invisible ghosts in front of the player (0.14.0, see {@link dev.augur.probe.GhostProbe}). */
+    public final dev.augur.probe.GhostProbe ghostProbe;
+    private final double ghostClearAngle;
+    /** Ghosts "sent" without a client (unit tests). */
+    public final java.util.ArrayList<dev.augur.probe.GhostProbe.Spec> testGhosts = new java.util.ArrayList<>();
     /** Decoys "sent" without a client (unit tests). */
     public final java.util.ArrayList<dev.augur.probe.DecoyProbe.Spec> testDecoys = new java.util.ArrayList<>();
     private final dev.augur.sim.CollisionSpace decoySpace = new dev.augur.sim.CollisionSpace();
@@ -494,6 +505,90 @@ public final class PlayerData {
         }
     };
 
+    // ---- ghost probe (0.14.0) ----
+
+    private final dev.augur.probe.GhostProbe.Sender ghostSender = new dev.augur.probe.GhostProbe.Sender() {
+        @Override
+        public void spawn(dev.augur.probe.GhostProbe.Spec g) {
+            if (user == null) {
+                testGhosts.add(g);
+                return;
+            }
+            var profile = new com.github.retrooper.packetevents.protocol.player.UserProfile(g.uuid, g.name);
+            var info = new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate.PlayerInfo(
+                    profile, false, g.latency, com.github.retrooper.packetevents.protocol.player.GameMode.SURVIVAL, null, null);
+            // One bundle: the client handles the spawn and the invisibility flag in the same task,
+            // so no frame ever draws the ghost. Silently: Augur's own listeners must not track it.
+            user.sendPacketSilently(new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBundle());
+            user.sendPacketSilently(new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate(
+                    java.util.EnumSet.of(
+                            com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate.Action.ADD_PLAYER,
+                            com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_GAME_MODE,
+                            com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_LISTED,
+                            com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_LATENCY),
+                    info));
+            user.sendPacketSilently(new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity(
+                    g.entityId, java.util.Optional.of(g.uuid), com.github.retrooper.packetevents.protocol.entity.type.EntityTypes.PLAYER,
+                    new com.github.retrooper.packetevents.util.Vector3d(g.x, g.y, g.z), 0.0F, g.yaw, g.yaw, 0,
+                    java.util.Optional.empty()));
+            user.sendPacketSilently(new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata(
+                    g.entityId, java.util.List.of(new com.github.retrooper.packetevents.protocol.entity.data.EntityData<>(0,
+                            com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes.BYTE, (byte) 0x20))));
+            user.sendPacketSilently(new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBundle());
+        }
+
+        @Override
+        public void remove(dev.augur.probe.GhostProbe.Spec g) {
+            if (user == null || user.getEncoderState() != ConnectionState.PLAY) {
+                return;
+            }
+            user.sendPacketSilently(new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities(g.entityId));
+            user.sendPacketSilently(new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoRemove(g.uuid));
+        }
+    };
+
+    /** Probe/Ghost runs for everyone eligible by default (nothing is visible); {@code suspects} mode: aim suspects. */
+    private void tickGhostProbe() {
+        dev.augur.probe.GhostProbe.Round round = ghostProbe.onMove(x, z, yaw);
+        if (round != null) {
+            for (Check check : checks) {
+                if (check.enabled()) {
+                    check.onGhostProbeRound(round);
+                }
+            }
+        }
+        int mode = clientState.latest().gameMode();
+        boolean suspect = tick < aimSuspectUntil;
+        boolean eligible = (user == null || user.getEncoderState() == ConnectionState.PLAY) && !exempt && hasPosition
+                && (mode == 0 || mode == 2) && !clientFlying && vehicleId < 0 && openWindowId < 0
+                && lastGlideMode == dev.augur.sim.PredictionContext.GLIDE_NONE && decoyProbe.idle()
+                && (ghostProbe.always() || suspect);
+        ghostProbe.maybeStart(tick, eligible, suspect, x, y, z, yaw,
+                (gx, gy, gz) -> decoySpotOk(gx, gy, gz, dev.augur.probe.DecoyProbe.PLAYER), this::ghostBearingClear,
+                transactions::sentSeq, ghostSender);
+    }
+
+    /** No other entity within 8 blocks stands within {@code clear-angle-degrees} of this bearing (a human may aim there). */
+    private boolean ghostBearingClear(double bearing) {
+        for (int i = 0; i < entities.size(); i++) {
+            TrackedEntity e = entities.at(i);
+            if (e.id == selfEntityId() || !e.hasView() || "item".equals(e.type) || "experience_orb".equals(e.type)
+                    || dev.augur.world.EntitySizes.clientSimulated(e.type)) {
+                continue;
+            }
+            double dx = e.viewX() - x;
+            double dz = e.viewZ() - z;
+            if (dx * dx + dz * dz > 64.0) {
+                continue;
+            }
+            double b = Math.toDegrees(Math.atan2(-dx, dz));
+            if (Math.abs(dev.augur.probe.DecoyProbe.wrap(b - bearing)) < ghostClearAngle) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Probe/Decoy in its default mode probes everyone eligible; in {@code suspects} mode, aim suspects. */
     private void tickDecoyProbe() {
         dev.augur.probe.DecoyProbe.Round round = decoyProbe.onMove(yaw);
@@ -505,7 +600,7 @@ public final class PlayerData {
         boolean lagSuspect = tick < lagSuspectUntil;
         boolean eligible = (user == null || user.getEncoderState() == ConnectionState.PLAY) && !exempt && hasPosition
                 && (mode == 0 || mode == 2) && !clientFlying && speed < 0.6 && lastGlideMode == dev.augur.sim.PredictionContext.GLIDE_NONE
-                && (decoyProbe.always() || tick < aimSuspectUntil || lagSuspect);
+                && (decoyProbe.always() || tick < aimSuspectUntil || lagSuspect) && ghostProbe.idle();
         // Lag rounds only with no real player within 6.5 blocks: a fake lag would already hold.
         boolean lagAllowed = !entities.anyPlayerNear(x, y, z, 6.5, 3.0);
         decoyProbe.maybeStart(tick, eligible, tick < aimSuspectUntil || lagSuspect, lagSuspect, lagAllowed, x, y, z, yaw,
@@ -902,6 +997,9 @@ public final class PlayerData {
         if (decoyProbe.enabled()) {
             tickDecoyProbe();
         }
+        if (ghostProbe.enabled()) {
+            tickGhostProbe();
+        }
         if (oreProbe.enabled() && hasPosition) {
             int mode = clientState.latest().gameMode();
             oreProbe.refresh(world, BlockTable.get(), tick, x, y, z, mode == 0 || mode == 2, blockSender);
@@ -1115,7 +1213,7 @@ public final class PlayerData {
     }
 
     // Interpolated positions of nearby players in the previous tick (for its end-of-tick push).
-    private static final int PUSH_TRACK = 8;
+    private static final int PUSH_TRACK = 32;
     private final int[] pushPrevId = new int[PUSH_TRACK];
     private final double[] pushPrev = new double[PUSH_TRACK * 6];
     private int pushPrevCount;
@@ -1235,7 +1333,8 @@ public final class PlayerData {
         sumBothX = sumBothZ = sumCurX = sumCurZ = sumPrvX = sumPrvZ = 0.0;
         for (int i = 0; i < entities.size(); i++) {
             TrackedEntity e = entities.at(i);
-            if (!e.player || !e.hasView() || e.id == selfEntityId()) {
+            // 0.14.0: living mobs push us exactly as players do (EntitySizes.pushesPlayers).
+            if (!e.pusher || (!e.player && !mobPushes) || !e.hasView() || e.id == selfEntityId()) {
                 continue;
             }
             double lx = e.viewX();
@@ -1244,8 +1343,15 @@ public final class PlayerData {
             double ex = e.earlyViewX();
             double ey = e.earlyViewY();
             double ez = e.earlyViewZ();
-            pushOtherHw = Math.max(0.3, e.width / 2.0);
-            pushOtherH = Math.max(1.8, e.height);
+            if (e.player) {
+                pushOtherHw = Math.max(0.3, e.width / 2.0);
+                pushOtherH = Math.max(1.8, e.height);
+            } else {
+                // A mob's box: its type's size times its scale; babies are smaller, so the adult
+                // size only adds candidates (slimes: the largest natural size).
+                pushOtherHw = dev.augur.world.EntitySizes.pushWidth(e.type, e.width) / 2.0;
+                pushOtherH = e.height;
+            }
             double reach = 1.4 + pushSelfHw + pushOtherHw;
             if (Math.min(Math.abs(lx - pushOx), Math.abs(ex - pushOx)) > reach || Math.min(Math.abs(lz - pushOz), Math.abs(ez - pushOz)) > reach) {
                 continue;
@@ -1277,8 +1383,40 @@ public final class PlayerData {
                 prv = segmentPushes(pushPrev[o + 3], pushPrev[o + 4], pushPrev[o + 5],
                         pushPrev[o], pushPrev[o + 1], pushPrev[o + 2], pushPrv);
             }
-            // Most likely first (both pushes from the closest points), then the rest.
             pusherMinX = pusherMaxX = pusherMinZ = pusherMaxZ = 0.0;
+            if (!e.player) {
+                // 0.14.0: a mob pushes us once per tick, from its own aiStep: with last tick's view
+                // if it ticked after us (the usual order: mobs join the client's entity list after
+                // the local player), or with this tick's if it ticked before. Players push twice
+                // (their aiStep and ours); a mob is never pushed by our own pushEntities.
+                for (int a = 0; a < Math.max(cur, prv); a++) {
+                    if (a < prv) {
+                        candidate(p, pushPrv[2 * a], pushPrv[2 * a + 1]);
+                    }
+                    if (a < cur) {
+                        candidate(p, pushCur[2 * a], pushCur[2 * a + 1]);
+                    }
+                }
+                if (cur > 0 || prv > 0) {
+                    double cx = cur > 0 ? pushCur[0] : pushPrv[0];
+                    double cz = cur > 0 ? pushCur[1] : pushPrv[1];
+                    double px = prv > 0 ? pushPrv[0] : pushCur[0];
+                    double pz = prv > 0 ? pushPrv[1] : pushCur[1];
+                    sumBothX += px;
+                    sumBothZ += pz;
+                    sumCurX += cx;
+                    sumCurZ += cz;
+                    sumPrvX += px;
+                    sumPrvZ += pz;
+                    p.pushers++;
+                    p.crowdMinX += pusherMinX;
+                    p.crowdMaxX += pusherMaxX;
+                    p.crowdMinZ += pusherMinZ;
+                    p.crowdMaxZ += pusherMaxZ;
+                }
+                continue;
+            }
+            // Most likely first (both pushes from the closest points), then the rest.
             for (int a = 0; a < Math.max(cur, prv); a++) {
                 if (a < cur && a < prv) {
                     candidate(p, pushPrv[2 * a] + pushCur[2 * a], pushPrv[2 * a + 1] + pushCur[2 * a + 1]);
@@ -1309,6 +1447,31 @@ public final class PlayerData {
                 sumCurZ += 2.0 * cz;
                 sumPrvX += 2.0 * px;
                 sumPrvZ += 2.0 * pz;
+                p.pushers++;
+                p.crowdMinX += pusherMinX;
+                p.crowdMaxX += pusherMaxX;
+                p.crowdMinZ += pusherMinZ;
+                p.crowdMaxZ += pusherMaxZ;
+            }
+        }
+        double[] ghost = ghostProbe.ghostPosition();
+        if (ghost != null) {
+            // 0.14.0: an invisible ghost (Probe/Ghost) is a player on the client and pushes like one.
+            pushOtherHw = 0.3;
+            pushOtherH = 1.8;
+            int n = segmentPushes(ghost[0], ghost[1], ghost[2], ghost[0], ghost[1], ghost[2], pushCur);
+            pusherMinX = pusherMaxX = pusherMinZ = pusherMaxZ = 0.0;
+            for (int a = 0; a < n; a++) {
+                candidate(p, pushCur[2 * a], pushCur[2 * a + 1]);
+                candidate(p, 2.0 * pushCur[2 * a], 2.0 * pushCur[2 * a + 1]);
+            }
+            if (n > 0) {
+                sumBothX += 2.0 * pushCur[0];
+                sumBothZ += 2.0 * pushCur[1];
+                sumCurX += 2.0 * pushCur[0];
+                sumCurZ += 2.0 * pushCur[1];
+                sumPrvX += 2.0 * pushCur[0];
+                sumPrvZ += 2.0 * pushCur[1];
                 p.pushers++;
                 p.crowdMinX += pusherMinX;
                 p.crowdMaxX += pusherMaxX;
@@ -1586,6 +1749,7 @@ public final class PlayerData {
                 // so does a lag spike). Only schedules lag rounds; the evidence is the probe's.
                 lagSuspectUntil = tick + lagSuspectTicks;
             }
+            ghostProbe.onPong(transactions.ackedSeq(), now);
             dev.augur.probe.DecoyProbe.Round decoyRound = decoyProbe.onPong(transactions.ackedSeq(), now, rtt, medianBefore);
             if (decoyRound != null) {
                 dispatchDecoyRound(decoyRound);
@@ -2148,11 +2312,13 @@ public final class PlayerData {
         pendingServerTeleports++;
         totemProbe.abort();
         decoyProbe.abort();
+        ghostProbe.abort();
         resetChecks();
     }
 
     public void onWorldChange() {
         decoyProbe.abort();
+        ghostProbe.abort();
         useActive = false;
         useEnded = true;
         entities.clear();

@@ -728,6 +728,79 @@ class ClientBypassTest {
         assertTrue(sink2.count("Simulation/Offset") >= 3, sink2.details.toString());
     }
 
+    /** Vanilla Entity.push from a mob of half width {@code hw} at (ox, oz), applied once per tick (the mob's aiStep). */
+    private void vanillaMobPush(double ox, double oz, double hw) {
+        double dx = ox - s.x;
+        double dz = oz - s.z;
+        addVx = 0.0;
+        addVz = 0.0;
+        if (Math.abs(dx) >= 0.3 + hw || Math.abs(dz) >= 0.3 + hw) {
+            return;
+        }
+        double m = Math.max(Math.abs(dx), Math.abs(dz));
+        if (m < (double) 0.01F) {
+            return;
+        }
+        m = Math.sqrt(m);
+        dx /= m;
+        dz /= m;
+        double g = Math.min(1.0, 1.0 / m);
+        addVx = -dx * g * 0.05000000074505806;
+        addVz = -dz * g * 0.05000000074505806;
+    }
+
+    @Test
+    void mobPushIsExplained() {
+        // 0.14.0: on the client every living mob pushes the local player (LivingEntity.pushEntities
+        // finds the players its box overlaps); a player beside a cow was unexplained before.
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        d.entities.spawn(7, "cow", false, 0.9, 1.4, 1.1, 64.0, 0.5);
+        in.forward = 0;
+        walk(d, 10);
+        for (int i = 0; i < 40; i++) {
+            vanillaMobPush(1.1, 0.5, 0.45);
+            tick(d);
+        }
+        addVx = 0.0;
+        addVz = 0.0;
+        assertEquals(0, sink.count("Simulation/Offset"),
+                sink.details.stream().filter(v -> v.startsWith("Simulation")).toList().toString());
+    }
+
+    @Test
+    void batsDoNotPushAndSpeedNearACowIsCaught() {
+        // A bat never pushes a player (Bat.doPush and pushEntities do nothing): no candidate for it.
+        Sink sink = new Sink();
+        PlayerData d = player(sink);
+        d.entities.spawn(7, "bat", false, 0.5, 0.9, 0.9, 64.0, 0.5);
+        in.forward = 0;
+        walk(d, 10);
+        for (int i = 0; i < 20; i++) {
+            vanillaMobPush(0.9, 0.5, 0.25);
+            tick(d);
+        }
+        addVx = 0.0;
+        addVz = 0.0;
+        assertTrue(sink.count("Simulation/Offset") >= 3, sink.details.toString());
+
+        // "Collide" speed beside a cow: the cow's push is a candidate, the extra 0.08 is not.
+        Sink sink2 = new Sink();
+        PlayerData e = player(sink2);
+        e.entities.spawn(7, "cow", false, 0.9, 1.4, 1.2, 64.0, 0.5);
+        in.forward = 1;
+        walk(e, 10);
+        for (int i = 0; i < 12; i++) {
+            e.entities.get(7).setPosition(s.x + 0.6, 64.0, s.z);
+            vanillaMobPush(s.x + 0.6, s.z, 0.45);
+            addVz += 0.08;
+            tick(e);
+        }
+        addVx = 0.0;
+        addVz = 0.0;
+        assertTrue(sink2.count("Simulation/Offset") >= 3, sink2.details.toString());
+    }
+
     // ---- BadPackets/Teleport: cancelled teleport confirms (a public bypass report) -------------
 
     @Test

@@ -78,6 +78,89 @@ public final class EntitySizes {
         m.put("strider", new double[] {0.9F, 1.7F});
         m.put("boat", new double[] {1.375F, 0.5625F});
         m.put("chest_boat", new double[] {1.375F, 0.5625F});
+        m.put("cow", new double[] {0.9F, 1.4F});
+        m.put("sheep", new double[] {0.9F, 1.3F});
+        m.put("chicken", new double[] {0.4F, 0.7F});
+        m.put("slime", new double[] {0.52F, 0.52F});
         return m;
+    }
+
+    /**
+     * Living entity types of 1.21.1 (LivingEntity subclasses), the built-in list; {@link #load}
+     * replaces it with the server's own (Bukkit's entity classes) when the plugin starts.
+     */
+    private static volatile java.util.Set<String> living = java.util.Set.of(
+            "allay", "armadillo", "armor_stand", "axolotl", "bat", "bee", "blaze", "bogged", "breeze", "camel", "cat",
+            "cave_spider", "chicken", "cod", "cow", "creeper", "dolphin", "donkey", "drowned", "elder_guardian",
+            "ender_dragon", "enderman", "endermite", "evoker", "fox", "frog", "ghast", "giant", "glow_squid", "goat",
+            "guardian", "hoglin", "horse", "husk", "illusioner", "iron_golem", "llama", "magma_cube", "mooshroom", "mule",
+            "ocelot", "panda", "parrot", "phantom", "pig", "piglin", "piglin_brute", "pillager", "player", "polar_bear",
+            "pufferfish", "rabbit", "ravager", "salmon", "sheep", "shulker", "silverfish", "skeleton", "skeleton_horse",
+            "slime", "sniffer", "snow_golem", "spider", "squid", "stray", "strider", "tadpole", "trader_llama",
+            "tropical_fish", "turtle", "vex", "villager", "vindicator", "wandering_trader", "warden", "witch", "wither",
+            "wither_skeleton", "wolf", "zoglin", "zombie", "zombie_horse", "zombie_villager", "zombified_piglin");
+
+    /**
+     * Living entities that never push a player (0.14.0): a bat's and an armor stand's
+     * {@code pushEntities}/{@code doPush} do nothing to players, a parrot's {@code doPush} skips
+     * players, and a vex or the ender dragon has {@code noPhysics} set, which {@code Entity.push}
+     * refuses.
+     */
+    private static final java.util.Set<String> NO_PUSH = java.util.Set.of("bat", "armor_stand", "parrot", "vex",
+            "ender_dragon");
+
+    /**
+     * 0.14.0: whether an entity of this type pushes the local player on the client. In vanilla
+     * 1.21.1 every living entity's {@code aiStep} calls {@code pushEntities}, which on the client
+     * finds the players its box overlaps ({@code EntitySelector.pushableBy}: only the local one) and
+     * applies {@code Entity.push(Entity)} to it; the local player's own {@code pushEntities} only
+     * looks for players. So mobs push the player exactly as other players do.
+     */
+    public static boolean pushesPlayers(String type) {
+        return type != null && living.contains(type) && !NO_PUSH.contains(type);
+    }
+
+    /**
+     * Width a pusher of this type may have on the client, at least its registry width: slimes and
+     * magma cubes grow with their size (up to 4 when spawned naturally, 2.08 blocks), so the largest
+     * natural box is assumed (an extra candidate costs nothing; a missing one is a false offset).
+     */
+    public static double pushWidth(String type, double width) {
+        if ("slime".equals(type) || "magma_cube".equals(type)) {
+            return Math.max(width, 0.52 * 4.0);
+        }
+        return width;
+    }
+
+    /** Refreshes the living-type list from the server's entity classes (Bukkit). */
+    public static void loadLiving(Logger logger) {
+        try {
+            Class<?> bukkitType = Class.forName("org.bukkit.entity.EntityType");
+            Class<?> livingCls = Class.forName("org.bukkit.entity.LivingEntity");
+            Method getClassM = bukkitType.getMethod("getEntityClass");
+            Method keyM = bukkitType.getMethod("getKey");
+            java.util.Set<String> out = new java.util.HashSet<>();
+            for (Object t : bukkitType.getEnumConstants()) {
+                Class<?> c = (Class<?>) getClassM.invoke(t);
+                if (c == null || !livingCls.isAssignableFrom(c)) {
+                    continue;
+                }
+                Object key;
+                try {
+                    key = keyM.invoke(t);
+                } catch (java.lang.reflect.InvocationTargetException e) {
+                    continue; // UNKNOWN has no key
+                }
+                String k = key.toString();
+                int colon = k.indexOf(':');
+                out.add(colon >= 0 ? k.substring(colon + 1) : k);
+            }
+            if (out.size() > 20) {
+                living = java.util.Set.copyOf(out);
+                logger.info("Living entity types: " + out.size() + " from the server");
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            logger.warning("Could not read living entity types (" + e + "); using the built-in list");
+        }
     }
 }

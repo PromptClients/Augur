@@ -152,6 +152,10 @@ public abstract class Check {
     public void onDecoyProbeRound(dev.augur.probe.DecoyProbe.Round round) {
     }
 
+    /** A ghost-probe round finished (see {@link dev.augur.probe.GhostProbe}). */
+    public void onGhostProbeRound(dev.augur.probe.GhostProbe.Round round) {
+    }
+
     /** A totem-probe round finished (see {@link dev.augur.probe.TotemProbe}). */
     public void onTotemProbeRound(dev.augur.probe.TotemProbe.Round round) {
     }

@@ -197,6 +197,7 @@ checks:
     threshold: 0.003        # blocks; vanilla clients match to ~1e-9, harness bots (prismarine physics) less exactly
     strong-offset: 0.1      # offsets above this add a full VL point per tick
     push-tolerance: 0.01    # extra blocks allowed on ticks explained by a vanilla entity push (pusher interpolation)
+    mob-pushes: true        # 0.14.0: living mobs push players as players do (false: players only, the 0.13.0 engine)
     fluid-physics: true     # predict water and lava (1.21 clients); older clients through ViaVersion stay exempt there
     telemetry-every: 20
     trace: false            # every movement packet (incl. exempt ticks) to telemetry, for debugging
@@ -565,6 +566,28 @@ checks:
     max-bet: 0.8
     warmup-bet: 0.3
     alpha: 1.0e-6
+  probe-ghost:              # Probe/Ghost (0.14.0): show this client alone an INVISIBLE player in front of it, left or
+    enabled: true           # right of its view by a coin. Vanilla draws nothing of it, so a human's aim cannot follow
+    mode: always            # the coin; auras and aim assists without an invisibility filter turn to it.
+    alert-vl: 1.0           # always: everyone eligible (nothing is visible); suspects: aim/combat suspects only
+    decay-per-second: 0.005
+    spacing-min-ticks: 60   # movement packets between rounds (one round every 3-6 s)
+    spacing-max-ticks: 120
+    suspect-spacing-min-ticks: 30
+    suspect-spacing-max-ticks: 60
+    side-angle-min: 35.0    # degrees off the player's yaw (left or right, by the coin)
+    side-angle-max: 55.0
+    distance-min: 2.2       # blocks in front of the player
+    distance-max: 3.2
+    zone-margin-degrees: 8.0  # the round ends when the view comes this close to either spot's box (a human never meets it)
+    clear-angle-degrees: 30.0 # both spots this far in bearing from every other entity within 8 blocks
+    near-distance: 1.4      # ... or when the player comes this close to either spot
+    window-moves: 16        # movement packets after the client provably processed the ghost
+    min-turn-degrees: 1.0   # a net turn below this at the window's end is no response
+    pong-timeout-ticks: 100
+    max-bet: 0.8
+    warmup-bet: 0.3
+    alpha: 1.0e-6           # anytime-valid false-positive bound of the whole session
   probe-totem:              # Probe/Totem: show this client alone an empty offhand (nothing changes on the
     enabled: true           # server); an AutoTotem refills it on its next tick, a hand cannot in ~150 ms
     mode: suspects          # suspects: only players an automation check alerted on (for suspect-seconds); always: anyone eligible

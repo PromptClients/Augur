@@ -31,6 +31,11 @@ public final class TrackedEntity {
 
     public final int id;
     public final boolean player;
+    /**
+     * 0.14.0: pushes the local player when their boxes overlap (players and living mobs, see
+     * {@link dev.augur.world.EntitySizes#pushesPlayers}).
+     */
+    public final boolean pusher;
     /** Entity type key without namespace ("player", "end_crystal", ...). */
     public final String type;
     /** Hitbox at scale 1 (the type's dimensions). */
@@ -153,6 +158,7 @@ public final class TrackedEntity {
         this.id = id;
         this.type = type;
         this.player = player;
+        this.pusher = player || dev.augur.world.EntitySizes.pushesPlayers(type);
         this.baseWidth = width;
         this.baseHeight = height;
         this.width = width;
