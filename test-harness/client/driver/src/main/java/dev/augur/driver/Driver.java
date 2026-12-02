@@ -1006,6 +1006,12 @@ public final class Driver {
             if (p == self || p.isSpectator() || p.isDead()) {
                 continue;
             }
+            // A person cannot notice a player the game does not draw (0.14.0: Probe/Ghost shows
+            // invisible players; vanilla renders nothing of one without equipment).
+            if (p.isInvisibleTo(self)) {
+                seenSince.remove(p.getUuid());
+                continue;
+            }
             if (!targetName.isEmpty() && !p.getName().getString().equals(targetName)) {
                 continue;
             }

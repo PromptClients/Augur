@@ -1,0 +1,25 @@
+{
+ "note": "Round 15 (0.14.0): Probe/Ghost on Wurst's Killaura limited to a 120-degree field of view (the behind-the-back decoy cannot reach FOV-limited auras; Wurst's Killaura does not filter invisible entities by default, its AimAssist does). Windows Sandbox only.",
+ "clients": [
+  {
+   "name": "w_ka_fov",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"
+   ],
+   "mode": "wander",
+   "opponent": false,
+   "chat": [
+    ".setslider killaura fov 120",
+    ".t killaura"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [
+    "Probe/Ghost"
+   ],
+   "scenario": "Wurst Killaura limited to a 120-degree FOV (no invisibility filter by default), wandering alone"
+  }
+ ]
+}

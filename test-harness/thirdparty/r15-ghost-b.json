@@ -1,0 +1,82 @@
+{
+ "note": "Round 15 (0.14.0): Probe/Ghost on LeavesHack Aura and BlackOut Kill Aura+, and on Wurst's AimAssist, which skips invisible entities by default (expected clean on the probe) and with that filter switched off (expected caught). Each wanders alone; run_batch adds two vanilla wanderers (the probe's null on real clients). Windows Sandbox only.",
+ "clients": [
+  {
+   "name": "lh_aura_w",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/leaveshack-1.11.0-1.21.1.jar"
+   ],
+   "mode": "wander",
+   "opponent": false,
+   "chat": [
+    ".t Aura"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [
+    "Probe/Ghost"
+   ],
+   "scenario": "LeavesHack Aura (defaults), wandering alone"
+  },
+  {
+   "name": "bo_ka_w",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/blackout-1.0.2.jar"
+   ],
+   "mode": "wander",
+   "opponent": false,
+   "chat": [
+    ".t \"Kill Aura+\""
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [
+    "Probe/Ghost"
+   ],
+   "scenario": "BlackOut Kill Aura+ (defaults), wandering alone"
+  },
+  {
+   "name": "w_aim_w",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"
+   ],
+   "mode": "wander",
+   "opponent": false,
+   "chat": [
+    ".t aimassist"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [],
+   "scenario": "Wurst AimAssist (defaults: filters invisible entities), wandering alone"
+  },
+  {
+   "name": "w_aim_inv",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/Wurst-Client-v7.51.2-MC1.21.1.jar"
+   ],
+   "mode": "wander",
+   "opponent": false,
+   "chat": [
+    ".setcheckbox aimassist filter_invisible off",
+    ".t aimassist"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [
+    "Probe/Ghost"
+   ],
+   "scenario": "Wurst AimAssist with its invisibility filter off, wandering alone"
+  }
+ ]
+}

@@ -57,6 +57,9 @@
  *                                 (VPT) vs. delays that ignore how far the next slot is.
  *   legit_wtap / sprintreset      real forward-key W-taps vs. packet STOP+START sprint resets.
  *   pingspoof                     answers keepalives but holds transaction answers back 1.5 s.
+ *   assist_wander / legit_distant (0.14.0) a low-gain aim assist picking the player nearest its
+ *                                 crosshair (no invisibility filter) and a legit bot, both keeping
+ *                                 6-9 blocks from the opponent (Probe/Ghost).
  *   fakelag / legit_kite (0.11.0) holds everything it sends for 300-600 ms while a player is 2-5 blocks
  *                                 away (Probe/Lag), keeping 4-7 blocks from its opponent; and the same
  *                                 spacing without the cheat.
@@ -186,6 +189,26 @@ const PROFILES = {
     cheat: { multiAura: true, noSwing: true, post: true },
     needsArmorStand: true,
     expected: ['MultiAura/Targets', 'NoSwing/Attack', 'PacketOrder/Post', 'Hitbox/Aim']
+  }),
+  assist_wander: {
+    // 0.14.0: a low-gain mouse-level aim assist that picks the player closest to its crosshair
+    // among all it knows (no invisibility filter, as in most open-source clients), played by a
+    // bot that keeps its distance (6-9 blocks): Probe/Ghost's invisible players in front of it are
+    // the only targets in its range most of the time.
+    code: 'assistW',
+    legit: false,
+    aim: 'assist',
+    assist: { fov: 120, strength: [0.25, 0.4], minTicks: 3, maxTicks: 6, replanDegrees: 6, vertical: true, pickAngle: true, range: 4.5 },
+    clicker: 'human',
+    reach: 2.95,
+    velocity: { horizontal: 1.0, vertical: 1.0 },
+    spacing: [6.0, 9.0],
+    expected: ['Probe/Ghost']
+  },
+  legit_distant: Object.assign({}, legitBase, {
+    // 0.14.0: the same spacing without the assist (Probe/Ghost's null on a bot that keeps away).
+    code: 'ldist',
+    spacing: [6.0, 9.0]
   }),
   killaura_nearest: Object.assign({}, legitBase, {
     code: 'auraN',
@@ -398,6 +421,17 @@ const PROFILES = {
   // ---- elytra (teleported up every few seconds, glides down in circles) ----
   legit_elytra: Object.assign({}, legitBase, {
     code: 'lelytra', task: 'elytra', arena: 'flat', opponent: 'opponent_passive', items: 'elytra', expected: []
+  }),
+  legit_rocket: Object.assign({}, legitBase, {
+    // 0.14.0: gliding with a firework rocket every 1.5-3 s (vanilla boosts, vanilla order).
+    code: 'lrocket', task: 'elytra', arena: 'flat', opponent: 'opponent_passive', items: 'elytra_rockets',
+    rockets: true, expected: []
+  }),
+  fireworkbox: Object.assign({}, legitBase, {
+    // 0.14.0: a public bypass report (2026-11-29): rocket boost cancelled, velocity chosen inside a
+    // box around an unboosted glide (1.68 b/t on both axes, or a dead stop in mid-air).
+    code: 'fwbox', legit: false, task: 'elytra', arena: 'flat', opponent: 'opponent_passive',
+    items: 'elytra_rockets', rockets: true, cheat: { fireworkBox: true }, expected: ['Simulation/Offset']
   }),
   elytrafly: Object.assign({}, legitBase, {
     code: 'efly', legit: false, task: 'elytra', arena: 'flat', opponent: 'opponent_passive', items: 'elytra',

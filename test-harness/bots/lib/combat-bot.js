@@ -207,6 +207,13 @@ class CombatBot {
       if ((type === 0 || type === 3) && packet.affectedBlockOffsets) packet.affectedBlockOffsets = []
     })
     bot.on('physicsTick', () => this._afterPhysics())
+    // 0.14.0: firework rockets attached to this bot (Mineflayer detects them from the rocket's
+    // metadata); they boost a glide until the server removes them.
+    this.rockets = new Set()
+    this.prevRockets = 0
+    this.prevLook = null
+    bot.on('usedFirework', (id) => this.rockets.add(id))
+    bot.on('entityGone', (e) => { if (e) this.rockets.delete(e.id) })
   }
 
   /** Runs the bot's per-tick logic before prismarine's physics step, like a vanilla client tick. */
@@ -262,6 +269,10 @@ class CombatBot {
         forked.sneakSpeed = 0.2
         state.control.sneak = true
       }
+      // Rockets that existed at the end of last tick boost with last tick's look (vanilla order);
+      // FireworkBox (a public bypass report) cancels the boost and picks its own velocity.
+      state.rocketBoosts = this.active && this.cheat.fireworkBox ? 0 : this.prevRockets
+      state.rocketLook = this.prevLook
       let result
       try {
         result = simulate(state, world)
@@ -271,6 +282,8 @@ class CombatBot {
           state.control.sneak = false
         }
       }
+      this.prevRockets = state.elytraFlying ? this.rockets.size : 0
+      this.prevLook = geo.lookVector(this.sendYaw, this.sendPitch)
       try {
         this._tamperMovement(state, world, before, simulate)
         if (this.active) this._afterSimulate(state, before)
@@ -668,8 +681,20 @@ class CombatBot {
     let assistYaw = 0
     if (this.assist) {
       const ty = v.y + 1.0 + this.assistAimY
-      const target = { yaw: geo.yawTo(v.x - ex, v.z - ez), pitch: geo.pitchTo(v.x - ex, ty - ey, v.z - ez) }
-      const a = this.assist.update(cur, target, engaged)
+      let target = { yaw: geo.yawTo(v.x - ex, v.z - ez), pitch: geo.pitchTo(v.x - ex, ty - ey, v.z - ez) }
+      let assistActive = engaged
+      if (this.profile.assist.pickAngle) {
+        // 0.14.0: like real aim assists, aim at the player in range closest to the crosshair among
+        // every player the client knows (no invisibility filter); the opponent is one of them.
+        const picked = this._pickAssistTarget(cur, ex, ey, ez, opp)
+        assistActive = picked !== null
+        if (picked && picked !== opp) {
+          const p = picked.position
+          target = { yaw: geo.yawTo(p.x - ex, p.z - ez), pitch: geo.pitchTo(p.x - ex, p.y + 1.0 - ey, p.z - ez) }
+          this.stats.cheatTicks++
+        }
+      }
+      const a = this.assist.update(cur, target, assistActive)
       dYaw += a.dYaw
       dPitch += a.dPitch
       assistYaw = a.dYaw
@@ -998,6 +1023,31 @@ class CombatBot {
   _tamperMovement (state, world, before, simulate) {
     if (!this.active) return
     const c = this.cheat
+    if (c.fireworkBox && state.elytraFlying && this.rockets.size > 0) {
+      // FireworkBox (a public bypass report, 2026-11-29): the client cancels the rocket's
+      // velocity update and moves anywhere inside a box the targeted anticheat allows around an
+      // unboosted glide: 1.68 blocks/tick on both horizontal axes (diagonal speed), or a dead stop.
+      const l = geo.lookVector(this.sendYaw, this.sendPitch)
+      this.fwPhase = ((this.fwPhase || 0) + 1) % 40
+      if (this.fwPhase < 8) {
+        state.pos.x = before.x
+        state.pos.y = before.y
+        state.pos.z = before.z
+        state.vel.x = 0
+        state.vel.y = 0
+        state.vel.z = 0
+      } else {
+        const sx = l.x >= 0 ? 1 : -1
+        const sz = l.z >= 0 ? 1 : -1
+        state.vel.x = 1.68 * sx
+        state.vel.z = 1.68 * sz
+        state.vel.y = Math.max(-1.7, Math.min(1.7, l.y * 1.5))
+        state.pos.x = before.x + state.vel.x
+        state.pos.y = before.y + state.vel.y
+        state.pos.z = before.z + state.vel.z
+      }
+      this.stats.cheatTicks++
+    }
     if (c.elytraFly && state.elytraFlying) {
       // ElytraFly (control mode): no sinking, constant cruise speed along the look direction.
       const l = geo.lookVector(this.sendYaw, 0)
@@ -1207,6 +1257,25 @@ class CombatBot {
     this.stats.clicks++
     this.ticksSinceReset = 0
     this.bot.swingArm()
+  }
+
+  /** Aim-assist target: the player within range closest to the crosshair, inside the assist's FOV. */
+  _pickAssistTarget (cur, ex, ey, ez, opp) {
+    const range = this.profile.assist.range ?? 4.5
+    let best = null
+    let bestAngle = (this.profile.assist.fov ?? 70) / 2
+    for (const id in this.bot.entities) {
+      const e = this.bot.entities[id]
+      if (e === this.bot.entity || e.type !== 'player') continue
+      const p = e === opp ? this.view : e.position
+      if (Math.hypot(p.x - ex, p.y + 0.9 - ey, p.z - ez) > range) continue
+      const angle = geo.angleTo(cur.yaw, cur.pitch, ex, ey, ez, p.x, p.y + 0.9, p.z)
+      if (angle < bestAngle) {
+        bestAngle = angle
+        best = e
+      }
+    }
+    return best
   }
 
   /** Multi-aura: also hit the nearest other entity (the arena's armor stand) in the same tick. */

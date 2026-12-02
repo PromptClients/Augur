@@ -1,0 +1,83 @@
+{
+ "note": "Round 15 (0.14.0): Probe/Ghost against real auras and aim assists that pick targets from every player the client knows. Each client wanders alone (no opponent), so the probe's invisible players are the only targets in range. Default settings unless noted. Windows Sandbox only.",
+ "clients": [
+  {
+   "name": "m_ka_w",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar"
+   ],
+   "mode": "wander",
+   "opponent": false,
+   "chat": [
+    ".t kill-aura"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [
+    "Probe/Ghost"
+   ],
+   "scenario": "Meteor KillAura (defaults), wandering alone"
+  },
+  {
+   "name": "rj_aim_w",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/meteor-client-0.5.8.jar",
+    "client/thirdparty/jars/meteor-rejects-addon-0.3.jar"
+   ],
+   "mode": "wander",
+   "opponent": false,
+   "chat": [
+    ".t aim-assist"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [
+    "Probe/Ghost"
+   ],
+   "scenario": "Meteor Rejects AimAssist (defaults), wandering alone"
+  },
+  {
+   "name": "th_aura_w",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/thunderhack-1.7.jar"
+   ],
+   "mode": "wander",
+   "opponent": false,
+   "chat": [
+    "@module Aura Enabled true"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [
+    "Probe/Ghost"
+   ],
+   "scenario": "ThunderHack Aura (defaults, FOV 180), wandering alone"
+  },
+  {
+   "name": "th_assist_w",
+   "mods": [
+    "client/thirdparty/jars/fabric-api-0.116.18+1.21.1.jar",
+    "client/thirdparty/jars/thunderhack-1.7.jar"
+   ],
+   "mode": "wander",
+   "opponent": false,
+   "chat": [
+    "@module AimBot Mode AimAssist",
+    "@module AimBot Enabled true"
+   ],
+   "driver": {
+    "chatDelayTicks": 400
+   },
+   "expected": [
+    "Probe/Ghost"
+   ],
+   "scenario": "ThunderHack AimBot in AimAssist mode (per-frame camera pull), wandering alone"
+  }
+ ]
+}

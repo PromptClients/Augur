@@ -602,6 +602,18 @@ class Tasks {
       m.move(this.rng.gaussian(0, 0.5), (5 - m.pitch) * 0.2, 4, this.rng)
     }
     cb._applyRotation(state, m.yaw, m.pitch)
+    if ((gliding || state.elytraFlying) && this.cb.profile.rockets) {
+      // 0.14.0: a rocket every 1.5-3 s while gliding (the rockets are in the selected hotbar slot),
+      // used with this tick's rotation (vanilla: the use and the movement packet share it).
+      this.rocketWait = (this.rocketWait ?? this.rng.int(10, 30)) - 1
+      if (this.rocketWait <= 0) {
+        this.rocketWait = this.rng.int(30, 60)
+        this.seq = (this.seq || 0) + 1
+        cb._write('use_item', { hand: 0, sequence: this.seq, rotation: { x: Math.fround(m.yaw), y: Math.fround(m.pitch) } })
+        cb._write('arm_animation', { hand: 0 })
+        this.stats.rockets = (this.stats.rockets || 0) + 1
+      }
+    }
     return true
   }
 

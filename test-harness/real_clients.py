@@ -512,6 +512,35 @@ def arena_commands(index: int, kind: str) -> list[str]:
                  f"summon minecraft:boat {x0 - 3}.0 {y} -9.0 {{Type:\"birch\"}}",
                  f"summon minecraft:chest_boat {x0}.5 {y} 13.5 {{Type:\"spruce\"}}",
                  f"summon minecraft:shulker {x0 + 11} {y} 8 {{NoAI:1b,Peek:0b}}"]
+    if kind == "mobs":
+        # 0.14.0: mobs push players on the client exactly as players do (every living entity's
+        # aiStep pushes the players its box overlaps); the engine modelled only players before.
+        # A fenced pen with wandering animals (two-wide openings), a packed villager hall (no AI),
+        # standing mobs of other sizes (a size-2 slime, an iron golem, a horse, a baby zombie), and
+        # a parrot and an armor stand, which never push.
+        r = random.Random(index * 13 + 5)
+        cmds += [f"kill @e[type=!minecraft:player,x={x0 - 22},y={y - 2},z=-22,dx=44,dy=14,dz=44]"]
+        cmds += [f"fill {x0 + 2} {y} {2} {x0 + 14} {y} {2} oak_fence",
+                 f"fill {x0 + 2} {y} {14} {x0 + 14} {y} {14} oak_fence",
+                 f"fill {x0 + 2} {y} {2} {x0 + 2} {y} {14} oak_fence",
+                 f"fill {x0 + 14} {y} {2} {x0 + 14} {y} {14} oak_fence",
+                 f"fill {x0 + 7} {y} {2} {x0 + 8} {y} {2} air",
+                 f"fill {x0 + 2} {y} {7} {x0 + 2} {y} {8} air",
+                 f"fill {x0 + 14} {y} {9} {x0 + 14} {y} {10} air"]
+        for i in range(14):
+            t = ["cow", "sheep", "pig", "chicken", "goat", "llama", "mooshroom"][i % 7]
+            cmds += [f"summon minecraft:{t} {x0 + r.uniform(3.5, 13.5):.2f} {y} {r.uniform(3.5, 13.5):.2f}"]
+        # Villager hall: 3 x 3 of villagers 0.7 apart (crowd pushes), west of the spawn.
+        for i in range(3):
+            for j in range(3):
+                cmds += [f"summon minecraft:villager {x0 - 8 + i * 0.7:.2f} {y} {-6 + j * 0.7:.2f} {{NoAI:1b}}"]
+        cmds += [f"summon minecraft:slime {x0 - 4.5} {y} {6.5} {{NoAI:1b,Size:1}}",
+                 f"summon minecraft:iron_golem {x0 - 9.5} {y} {6.5} {{NoAI:1b}}",
+                 f"summon minecraft:horse {x0 + 5.5} {y} {-8.5} {{NoAI:1b}}",
+                 f"summon minecraft:zombie {x0 + 9.5} {y} {-5.5} {{NoAI:1b,IsBaby:1b}}",
+                 f"summon minecraft:husk {x0 + 11.5} {y} {-9.5} {{NoAI:1b}}",
+                 f"summon minecraft:parrot {x0 - 12.5} {y} {-10.5} {{NoAI:1b}}",
+                 f"summon minecraft:armor_stand {x0 - 14.5} {y} {-10.5}"]
     if kind == "loot":
         x, y0, z = loot_chest(index)
         cmds += [f"setblock {x} {y0} {z} chest{{Items:[{loot_items(random.Random(index))}]}} replace"]
@@ -644,6 +673,7 @@ def main() -> int:
     p.add_argument("--third-party", default="", help="json file describing third-party client tests")
     p.add_argument("--memory", default="3G")
     p.add_argument("--sim-trace", action="store_true", help="log every movement packet's prediction to telemetry")
+    p.add_argument("--no-mob-pushes", action="store_true", help="the 0.13.0 engine's pushes (players only), for comparisons")
     p.add_argument("--jail", action="store_true",
                    help="run every client inside its own AppContainer and job object (files, network, "
                         "clipboard, processes); the game reaches the server only through a pipe relay")
@@ -677,6 +707,11 @@ def main() -> int:
         text = cfg.read_text(encoding="utf-8")
         text = text.replace("    trace: false            # every movement packet", "    trace: true             # every movement packet")
         cfg.write_text(text, encoding="utf-8")
+    if args.no_mob_pushes:
+        cfg = rt.SERVER_DIR / "plugins" / "Augur" / "config.yml"
+        text = cfg.read_text(encoding="utf-8")
+        assert "    mob-pushes: true" in text
+        cfg.write_text(text.replace("    mob-pushes: true", "    mob-pushes: false", 1), encoding="utf-8")
     if args.record:
         cfg = rt.SERVER_DIR / "plugins" / "Augur" / "config.yml"
         text = cfg.read_text(encoding="utf-8")
@@ -690,17 +725,26 @@ def main() -> int:
         for key in ("vehicle-speed:", "vehicle-fly:"):
             text = text.replace(f"  {key}", f"  {key}\n    trace: true", 1)
         cfg.write_text(text, encoding="utf-8")
-    if args.animals:
-        # Mounts are animals: vanilla discards every animal each tick while spawn-animals is off.
+    mobs = "mobs" in args.scenario
+    if args.animals or mobs:
+        # Mounts are animals: vanilla discards every animal each tick while spawn-animals is off
+        # (and every villager while spawn-npcs is off: the mobs scenario's hall).
         props = rt.SERVER_DIR / "server.properties"
-        props.write_text(props.read_text(encoding="utf-8").replace("spawn-animals=false", "spawn-animals=true"),
-                         encoding="utf-8")
+        text = props.read_text(encoding="utf-8").replace("spawn-animals=false", "spawn-animals=true")
+        if mobs:
+            text = text.replace("spawn-npcs=false", "spawn-npcs=true")
+        props.write_text(text, encoding="utf-8")
     server = rt.Server(java, args.memory)
     server.start()
     server.wait_ready(240)
-    if args.animals:
+    if args.animals or mobs:
         server.command("gamerule doMobSpawning false")
+        server.command("gamerule doTraderSpawning false")
+        server.command("gamerule doPatrolSpawning false")
         server.command("kill @e[type=!minecraft:player]")
+    if mobs:
+        # Peaceful removes hostile mobs (the scenario's zombie, husk and slime have no AI).
+        server.command("difficulty normal")
     if "riptide" in args.scenario:
         server.command("weather rain 1000000")
     if "crystal" in args.scenario or args.third_party:
@@ -796,6 +840,13 @@ def main() -> int:
         for i in range(4):
             specs.append((f"solid_{i}", {"augur.driver.mode": "wander", "augur.driver.seed": str(rng.randrange(1 << 30))},
                           [], {"legit": True, "scenario": "solid", "arena": arena, "kind": "solid"}))
+        arena += 1
+    if "mobs" in scenarios:
+        # 0.14.0: mob pushes (see arena_commands). Teleports rotate through the pen, the villager
+        # hall and the standing mobs.
+        for i in range(4):
+            specs.append((f"mobs_{i}", {"augur.driver.mode": "wander", "augur.driver.seed": str(rng.randrange(1 << 30))},
+                          [], {"legit": True, "scenario": "mobs", "arena": arena, "kind": "mobs"}))
         arena += 1
     if "loot" in scenarios:
         # 0.13.0: Inventory/Fitts. Legit hands take every item of a scattered loot chest, each move
@@ -1022,6 +1073,17 @@ def main() -> int:
                         sx, sy, sz = spots[(kind + sum(map(ord, name))) % len(spots)]
                         server.command(f"tp {name} {sx:.3f} {sy} {sz:.3f}")
                         continue
+                    if m.get("kind") == "mobs":
+                        # Into the pen, onto the villager hall, beside the slime, golem, horse or
+                        # husk, beside the parrot, or anywhere in the arena.
+                        x0 = m["arena"] * 200
+                        spots = [(x0 + rng.uniform(4, 12), -60, rng.uniform(4, 12)), (x0 - 7.3, -60, -5.3),
+                                 (x0 - 7.6, -60, -4.6), (x0 - 4.5, -60, 5.6), (x0 - 9.5, -60, 5.4),
+                                 (x0 + 5.5, -60, -7.3), (x0 + 11.5, -60, -9.0), (x0 - 12.5, -60, -10.0),
+                                 (x0 + rng.uniform(-12, 12), -60, rng.uniform(-12, 12))]
+                        sx, sy, sz = spots[(kind + sum(map(ord, name))) % len(spots)]
+                        server.command(f"tp {name} {sx:.3f} {sy} {sz:.3f}")
+                        continue
                     if m.get("kind") == "loot":
                         continue  # looters walk to their chest themselves
                     if m.get("kind") == "tunnel":
@@ -1052,6 +1114,14 @@ def main() -> int:
         shutil.copytree(rec, OUT_DIR / "recordings", ignore=shutil.ignore_patterns("salt.txt"))
     alerts = rt.SERVER_DIR / "plugins" / "Augur" / "alerts.jsonl"
     shutil.copy2(alerts, OUT_DIR / "alerts.jsonl") if alerts.exists() else None
+    telemetry = rt.SERVER_DIR / "plugins" / "Augur" / "telemetry.jsonl"
+    if telemetry.exists():
+        # 0.14.0: the probes' rounds (Probe/Ghost match rates on real clients); the rest is too large.
+        with open(telemetry, encoding="utf-8", errors="replace") as src, \
+                open(OUT_DIR / "probe-telemetry.jsonl", "w", encoding="utf-8") as dst:
+            for line in src:
+                if '"source":"Probe/' in line:
+                    dst.write(line)
     result = summarize(OUT_DIR / "alerts.jsonl", meta, {c.name: c.joined.is_set() for c in clients})
     (OUT_DIR / "summary.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
     legit_flagged = [n for n, r in result.items() if r["legit"] and r["alerted"]]

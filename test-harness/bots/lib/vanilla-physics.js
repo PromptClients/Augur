@@ -991,15 +991,17 @@ function Physics (mcData, world) {
     // levitation shortcuts stay prismarine's: no legit harness profile unequips an elytra mid-glide.
     entity.elytraFlying = entity.elytraFlying && entity.elytraEquipped && !entity.levitation
 
-    if (entity.fireworkRocketDuration > 0) {
-      if (!entity.elytraFlying) {
-        entity.fireworkRocketDuration = 0
-      } else {
-        const { lookDir } = getLookingVector(entity)
-        vel.x += lookDir.x * 0.1 + (lookDir.x * 1.5 - vel.x) * 0.5
-        vel.y += lookDir.y * 0.1 + (lookDir.y * 1.5 - vel.y) * 0.5
-        vel.z += lookDir.z * 0.1 + (lookDir.z * 1.5 - vel.z) * 0.5
-        --entity.fireworkRocketDuration
+    // Vanilla FireworkRocketEntity.tick (0.14.0): every rocket attached to the player boosts it at
+    // the end of the previous tick, with that tick's look, for as long as the rocket entity exists
+    // on the client (the server removes it); prismarine boosted with the current look for a
+    // duration of its own guessing. The harness sets rocketBoosts and rocketLook per tick.
+    entity.fireworkRocketDuration = 0
+    if (entity.rocketBoosts > 0 && entity.elytraFlying && entity.rocketLook) {
+      const l = entity.rocketLook
+      for (let i = 0; i < entity.rocketBoosts; i++) {
+        vel.x += l.x * 0.1 + (l.x * 1.5 - vel.x) * 0.5
+        vel.y += l.y * 0.1 + (l.y * 1.5 - vel.y) * 0.5
+        vel.z += l.z * 0.1 + (l.z * 1.5 - vel.z) * 0.5
       }
     }
 

@@ -75,6 +75,8 @@ const ITEMS = {
   crystal: ['hotbar.0 with minecraft:end_crystal 64'],
   shield: ['weapon.offhand with minecraft:shield'],
   elytra: ['armor.chest with minecraft:elytra'],
+  // 0.14.0: rockets in the slot the bot holds (hotbar 0, selected at spawn).
+  elytra_rockets: ['armor.chest with minecraft:elytra', 'hotbar.0 with minecraft:firework_rocket 64'],
   mine: ['hotbar.1 with minecraft:diamond_pickaxe[minecraft:enchantments={levels:{"minecraft:efficiency":5}}]'],
   sword: ['hotbar.0 with minecraft:iron_sword'],
   // Mace PvP (0.9.0): see lib/mace.js for the hotbar layout. Consumables first (refilled).

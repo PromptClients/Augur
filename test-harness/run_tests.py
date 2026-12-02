@@ -78,13 +78,17 @@ DEFAULT_PROFILES = ["legit", "legit_timed", "reach", "aimassist", "aimassist_str
                     # round 11: NoSlow behind an ordinary-looking transaction delay (a public bypass report)
                     "noslow_lag",
                     # 0.11.0: plants with a render offset (exempt before 0.11.0)
-                    "legit_meadow", "speed_meadow", "fly_meadow"]
+                    "legit_meadow", "speed_meadow", "fly_meadow",
+                    # 0.14.0: rocket gliding, and a firework-box bypass report (2026-11-29)
+                    "legit_rocket", "fireworkbox"]
 # Probe sessions: the randomized probes (and Inventory/Fitts) collect evidence over minutes, not seconds. Run them on
 # their own with a longer duration (--profiles legit,aimlock,aimassist_strong,legit_miner,xray
 # --duration 240); not part of the 60 s pass/fail gate.
 PROBE_PROFILES = ["legit_miner", "xray", "autototem_still", "legit_totemswap", "killaura_nearest", "fakelag", "legit_kite",
                   # 0.13.0: Inventory/Fitts needs about 18 scattered chests of evidence
-                  "legit_fitts", "stealer_tick", "stealer_ms"]
+                  "legit_fitts", "stealer_tick", "stealer_ms",
+                  # 0.14.0: Probe/Ghost (an aim assist that keeps its distance, and its legit twin)
+                  "assist_wander", "legit_distant"]
 # Run on request only (not part of the pass/fail gate): techniques Augur does not separate reliably.
 RESEARCH_PROFILES = ["clicker_lognormal", "jumpreset"]
 IS_WINDOWS = os.name == "nt"
