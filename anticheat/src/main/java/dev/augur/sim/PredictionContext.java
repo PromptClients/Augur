@@ -64,6 +64,11 @@ public final class PredictionContext {
      * fluid physics differ (older versions through a protocol translator): those ticks are exempted.
      */
     public boolean fluidPhysics = true;
+    /**
+     * A 1.21.2+ client (0.15.0; newer clients join the 1.21.1 server through ViaVersion): its
+     * movement follows the 1.21.2+ rules ({@link Simulator#setModern}).
+     */
+    public boolean modern;
     public String exemptReason;
 
     /**

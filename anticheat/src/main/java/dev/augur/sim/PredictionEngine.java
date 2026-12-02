@@ -156,6 +156,8 @@ public final class PredictionEngine {
     private static final int CRAWL_EITHER = 2;
     private int crawlMode;
     private boolean crawlNow;
+    /** Walking in the fall-flying pose a glide left (0.6 box, slowed like a crawl; 0.15.0). */
+    private boolean glidePoseSlow;
     private boolean bestCrawl;
 
     // Per-tick environment around the start position.
@@ -275,6 +277,7 @@ public final class PredictionEngine {
         // ---- gather the world around the player once for every hypothesis ----
         sim.clearFluidCache();
         sim.setFluidPhysics(c.fluidPhysics);
+        sim.setModern(c.modern);
         wetTick = false;
         double maxH = Math.max(Math.abs(state.vx), Math.abs(state.vz));
         double minVy = state.vy;
@@ -442,6 +445,10 @@ public final class PredictionEngine {
                 // Vanilla (1e-7) and pre-1.13 / prismarine (0.001) contact tolerances.
                 addStuck(hc, cs.stuckAt(sx - hw, sy, sz - hw, sx + hw, sy + bh, sz + hw, 1.0E-7));
                 addStuck(hc, cs.stuckAt(sx - hw, sy, sz - hw, sx + hw, sy + bh, sz + hw, 0.001));
+                if (c.modern) {
+                    // 1.21.2+ Entity.tickBlockCollision shrinks the box by 1e-5F.
+                    addStuck(hc, cs.stuckAt(sx - hw, sy, sz - hw, sx + hw, sy + bh, sz + hw, (double) 1.0E-5F));
+                }
             }
         }
         r.stuck = anyStuck;
@@ -1030,12 +1037,20 @@ public final class PredictionEngine {
                             boolean normalOpt = state.swimming || crawlMode != CRAWL_FORCED;
                             boolean lowOpt = !state.swimming && (c.glideBoxPossible || c.spinBoxPossible);
                             boolean crawlOpt = !state.swimming && crawlMode != CRAWL_NONE;
-                            for (int ho = 0; ho < 3; ho++) {
-                                if ((ho == 0 && !normalOpt) || (ho == 1 && !lowOpt) || (ho == 2 && !crawlOpt)) {
+                            // 0.15.0: walking in the fall-flying pose left from a glide (the flag is
+                            // off, the pose follows at the tick end) is crawling to vanilla:
+                            // LivingEntity.isInSwimmingPose counts FALL_FLYING without the flag, so
+                            // shouldSlowDown slows the input as sneaking does (and 1.21.2+ clients stop
+                            // sprinting for it).
+                            boolean glideLeftOpt = !state.swimming && c.glideBoxPossible;
+                            for (int ho = 0; ho < 4; ho++) {
+                                if ((ho == 0 && !normalOpt) || (ho == 1 && !lowOpt) || (ho == 2 && !crawlOpt)
+                                        || (ho == 3 && !glideLeftOpt)) {
                                     continue;
                                 }
                                 heightOverride = state.swimming || ho >= 1 ? sim.heightLow() : 0.0;
                                 crawlNow = ho == 2;
+                                glidePoseSlow = ho == 3;
                                 double off = searchNormal(c, twoViews, tx, ty, tz);
                                 if (off < 1.0E-9 && !trackFits) {
                                     return off;
@@ -1050,6 +1065,7 @@ public final class PredictionEngine {
             state.eyeWater = eye0;
             heightOverride = 0.0;
             crawlNow = false;
+            glidePoseSlow = false;
             riptideNow = false;
         }
         return bestOffset;
@@ -1202,7 +1218,7 @@ public final class PredictionEngine {
                                 // reads the pose): no sneak slowdown even with shift held; out of water
                                 // the crawl slows instead (swimPose), in water nothing does (0.11.0, real
                                 // clients wading under a carpet over shallow water).
-                                boolean sneakSlow = !crawlNow
+                                boolean sneakSlow = !crawlNow && !glidePoseSlow
                                         && (crouchMode == CROUCH_FORCED || (ki == 0 ? c.shiftPrevious : !c.shiftPrevious));
                                 int hc = sneakSlow ? 1 : 0;
                                 int stuckN = relaxStuck ? 1 : stuckCount[hc];
@@ -1239,7 +1255,7 @@ public final class PredictionEngine {
                                                         input.yaw = c.yaw;
                                                         input.pitch = c.pitch;
                                                         input.sprintBase = curSprintBase;
-                                                        input.swimPose = state.swimming || crawlNow;
+                                                        input.swimPose = state.swimming || crawlNow || glidePoseSlow;
                                                         input.crawl = crawlNow;
                                                         input.riptide = riptideNow;
                                                         setStuck(input, stuckMode, p);

@@ -14,6 +14,10 @@ import dev.augur.data.PlayerData;
  * shift. So within one tick a sprint toggle is never followed by an attack, two sprint toggles never
  * happen, and sneak never precedes sprint. Packet sprint-resets (STOP+START sprinting around the
  * hit to reset the sprint knockback bonus) produce exactly these orders.</p>
+ *
+ * <p>1.21.2+ clients (0.15.0; through ViaVersion) send the shift key from {@code LocalPlayer.tick}
+ * right after the player ticks, before {@code sendPosition}: for them shift comes first and the
+ * sprint state second, so the order to flag is sprint then sneak.</p>
  */
 public final class SprintOrder extends SameTickCheck {
     private boolean sprintSeen;
@@ -31,16 +35,19 @@ public final class SprintOrder extends SameTickCheck {
 
     @Override
     protected void observe(int kind) {
+        boolean modern = data.modernClient();
         if (kind == PacketKind.SPRINT) {
             if (sprintSeen) {
                 candidate(json.begin().put("order", "sprint-twice").end());
-            } else if (sneakSeen) {
+            } else if (sneakSeen && !modern) {
                 candidate(json.begin().put("order", "sneak-then-sprint").end());
             }
             sprintSeen = true;
         } else if (kind == PacketKind.SNEAK) {
             if (sneakSeen) {
                 candidate(json.begin().put("order", "sneak-twice").end());
+            } else if (sprintSeen && modern) {
+                candidate(json.begin().put("order", "sprint-then-sneak").end());
             }
             sneakSeen = true;
         } else if (PacketKind.tickBound(kind) && (sprintSeen || sneakSeen)) {

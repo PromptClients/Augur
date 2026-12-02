@@ -207,6 +207,49 @@ class NewChecksTest {
         assertEquals(1, sink.count("SprintReset/Order"), sink.violations.toString());
     }
 
+    /**
+     * 0.15.0: 1.21.2+ clients send the shift key from {@code LocalPlayer.tick}, before
+     * {@code sendPosition} sends the sprint state. Real 1.21.4 clients through ViaVersion got
+     * SprintReset/Order violations (and one alert) for that order under the 1.21.1 rule.
+     */
+    @Test
+    void newerClientsSendShiftBeforeSprint() {
+        for (int protocol : new int[] {767, 769}) {
+            Sink sink = new Sink();
+            PlayerData d = player(sink);
+            d.setClientProtocol(protocol);
+            warmUp(d);
+            for (int i = 0; i < 8; i++) {
+                tick(d, () -> {
+                    d.handleSneak(true);
+                    d.handleSprint(true);
+                });
+                tick(d, () -> {
+                    d.handleSneak(false);
+                    d.handleSprint(false);
+                });
+            }
+            int expected = protocol >= 768 ? 0 : 1;
+            assertEquals(expected > 0, sink.count("SprintReset/Order") > 0, "protocol " + protocol + ": " + sink.violations);
+            // And the reverse order is the one a 1.21.2+ client never produces.
+            Sink sink2 = new Sink();
+            PlayerData d2 = player(sink2);
+            d2.setClientProtocol(protocol);
+            warmUp(d2);
+            for (int i = 0; i < 8; i++) {
+                tick(d2, () -> {
+                    d2.handleSprint(true);
+                    d2.handleSneak(true);
+                });
+                tick(d2, () -> {
+                    d2.handleSprint(false);
+                    d2.handleSneak(false);
+                });
+            }
+            assertEquals(protocol >= 768, sink2.count("SprintReset/Order") > 0, "protocol " + protocol + ": " + sink2.violations);
+        }
+    }
+
     @Test
     void attackInTheTickTheShieldIsLoweredFlags() {
         Sink sink = new Sink();

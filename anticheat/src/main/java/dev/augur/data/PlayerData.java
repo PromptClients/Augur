@@ -1058,10 +1058,44 @@ public final class PlayerData {
         return nativeFluids == 1;
     }
 
+    private int modernClient = -1;
+
+    /**
+     * The client's protocol version when there is no live connection to ask (tests, and replays of
+     * recordings, which store it): 768 and up is 1.21.2+.
+     */
+    public void setClientProtocol(int protocol) {
+        if (protocol > 0) {
+            modernClient = protocol >= 768 ? 1 : 0;
+        }
+    }
+
+    /**
+     * A 1.21.2+ client (0.15.0), as the protocol translator reports it: newer clients join the
+     * 1.21.1 server through ViaVersion, and from 1.21.2 on they move by slightly different rules
+     * (Simulator#setModern) and send the shift key before the sprint state in a tick.
+     */
+    public boolean modernClient() {
+        if (modernClient < 0) {
+            boolean modern = false;
+            try {
+                if (user != null && user.getClientVersion() != null && user.getClientVersion().getProtocolVersion() > 0) {
+                    modern = user.getClientVersion().isNewerThanOrEquals(
+                            com.github.retrooper.packetevents.protocol.player.ClientVersion.V_1_21_2);
+                }
+            } catch (RuntimeException e) {
+                modern = false;
+            }
+            modernClient = modern ? 1 : 0;
+        }
+        return modernClient == 1;
+    }
+
     private PredictionResult predict(boolean positionChanged, boolean teleport, boolean gap, long now) {
         PredictionContext p = pctx;
         p.resetTick();
         p.fluidPhysics = fluidPhysics && nativeFluidPhysics();
+        p.modern = modernClient();
         p.world = world;
         p.table = BlockTable.get();
         p.tick = tick;
@@ -1845,6 +1879,13 @@ public final class PlayerData {
         if (glideOffTag >= 0L && transactions.ackedSeq() < glideOffTag + 1L) {
             // A pending clear may be processed before or after this start.
             glideUncertainUntil = tick + rttTicks() + 10L;
+        } else if (selfGlideOffSeq >= 0L && transactions.ackedSeq() < selfGlideOffSeq + 1L) {
+            // 0.15.0: the server sent our flags (glide off) before this start reached it, and the
+            // client had not processed them when it set its own flag: processing them clears the
+            // client's flag again until the server's answer to this start sets it (real 1.21.4
+            // clients: the echo of a sprint restart right before opening the elytra).
+            glideOffTag = selfGlideOffSeq;
+            glideUncertainUntil = tick + rttTicks() + 10L;
         }
         glideLocal = true;
         glideStartThisTick = true;
@@ -2389,8 +2430,14 @@ public final class PlayerData {
         return tick - spinOffTick <= 1L;            // the pose follows at the next tick end
     }
 
+    /** Transaction tag of the last self shared-flags metadata with the glide bit off, or -1 (0.15.0). */
+    private long selfGlideOffSeq = -1L;
+
     public void onSelfFlags(boolean sprintFlag, boolean fallFlyingFlag) {
         selfFlagsTag = transactions.sentSeq();
+        if (!fallFlyingFlag) {
+            selfGlideOffSeq = transactions.sentSeq();
+        }
         clientState.onSelfSprintMetadata(sprintFlag, transactions.sentSeq());
         // Self entity data replaces the client's own shared flags when processed.
         if (!fallFlyingFlag && (glideLocal || glideOnTag >= 0L)) {

@@ -22,6 +22,9 @@ import dev.augur.world.BlockTable;
  * (their entity-dependent collision, the powder-snow multiplier, climb and freezing slowdown) and
  * bubble columns are simulated too. Riding and creative flight are outside this model; the engine
  * detects those and does not predict them.</p>
+ *
+ * <p>Since 0.15.0 the rules of 1.21.2+ clients (newer clients joining the 1.21.1 server through
+ * ViaVersion) are available with {@link #setModern}: see {@link #modern}.</p>
  */
 public final class Simulator {
     /** {@code (double) 0.3F}: half of the 0.6F player width, as vanilla's float dimensions produce. */
@@ -70,6 +73,28 @@ public final class Simulator {
     private final CollisionSpace.FluidScan moveScan = new CollisionSpace.FluidScan();
     private boolean steppedFlag;
 
+    /**
+     * 1.21.2+ client rules (0.15.0), read from the decompiled 1.21.4 client:
+     * <ul>
+     * <li>{@code LivingEntity.jumpFromGround} keeps a larger upward speed:
+     * {@code max(jumpPower, vy)} instead of {@code jumpPower}.</li>
+     * <li>{@code Entity.move} also applies a tiny move (below 1e-7 squared) that collisions did not
+     * shorten.</li>
+     * <li>{@code Entity.move} no longer calls {@code fall} for players: the client never accumulates the
+     * local player's fall distance (only the server does), so powder snow never shows its falling
+     * shape, the sneak edge test runs with a fall distance of 0, and there is no water re-check at the
+     * moved position.</li>
+     * <li>Block effects moved from the end of {@code Entity.move} to {@code Entity.tickBlockCollision}
+     * at the end of {@code LivingEntity.aiStep}, after travel's friction and gravity: the stepped-on
+     * block (slime slowdown, from the velocity after gravity), then the inside effects (bubble
+     * columns; honey slides, which undo and redo gravity and drag themselves) of the blocks the
+     * end-of-tick box shrunk by 1e-5 overlaps, x fastest, or for a move of a block or more also every
+     * cell along the path.</li>
+     * </ul>
+     */
+    private boolean modern;
+    private final java.util.LinkedHashSet<Long> pathCells = new java.util.LinkedHashSet<>();
+
     private int posX;
     private int posY;
     private int posZ;
@@ -86,6 +111,15 @@ public final class Simulator {
 
     public void setFluidPhysics(boolean enabled) {
         this.fluidPhysics = enabled;
+    }
+
+    /** Simulate a 1.21.2+ client (see {@link #modern}). */
+    public void setModern(boolean modern) {
+        this.modern = modern;
+    }
+
+    public boolean modern() {
+        return modern;
     }
 
     /**
@@ -201,10 +235,16 @@ public final class Simulator {
     }
 
     public void tick(SimState s, TickInput in, PhysicsParams p, CollisionSpace cs, double height) {
+        double fromX = s.x;
+        double fromY = s.y;
+        double fromZ = s.z;
         if (fluidPhysics && (cs.envFlags & (BlockTable.WATER | BlockTable.LAVA)) != 0) {
             FluidEnv env = fluidEnv(cs, s.x, s.y, s.z, height);
             if (env.wet()) {
                 fluidTick(s, in, p, cs, height, env);
+                if (modern) {
+                    tickBlockCollision(s, in, cs, height, fromX, fromY, fromZ);
+                }
                 return;
             }
         }
@@ -241,7 +281,7 @@ public final class Simulator {
         if (in.jump && s.onGround) {
             float power = (float) p.jumpStrength * 1.0F * jumpFactor(s, cs, t) + p.jumpBoostPower();
             if (power > 1.0E-5F) {
-                vy = power;
+                vy = modern ? Math.max(power, vy) : power;
                 if (in.sprint) {
                     float f1 = in.yaw * Mth.DEG_TO_RAD;
                     vx += (double) (-Mth.sin(f1)) * 0.2;
@@ -265,8 +305,11 @@ public final class Simulator {
         }
         float xxa = left * 0.98F;
         float zza = fwd * 0.98F;
-        moveWaterCheck = true;
+        moveWaterCheck = !modern;
         landTravel(s, in, p, cs, height, vx, vy, vz, xxa, zza);
+        if (modern) {
+            tickBlockCollision(s, in, cs, height, fromX, fromY, fromZ);
+        }
     }
 
     /**
@@ -278,8 +321,9 @@ public final class Simulator {
     public void riptideLift(SimState s, TickInput in, PhysicsParams p, CollisionSpace cs, double height,
                             boolean touchingWater) {
         boolean water = moveWaterCheck;
-        // LivingEntity.fall re-checks water after the move unless the player already touches it.
-        moveWaterCheck = !touchingWater;
+        // LivingEntity.fall re-checks water after the move unless the player already touches it
+        // (1.21.1; 1.21.2+ clients do not call fall for the local player).
+        moveWaterCheck = !touchingWater && !modern;
         entityMove(s, in, p, cs, height, s.vx, s.vy, s.vz, 0.0, (double) 1.1999999F, 0.0);
         moveWaterCheck = water;
         s.vx = ovx;
@@ -426,7 +470,7 @@ public final class Simulator {
                     if (s.onGround || bl && g <= swimHeight) {
                         float power = (float) p.jumpStrength * 1.0F * jumpFactor(s, cs, t) + p.jumpBoostPower();
                         if (power > 1.0E-5F) {
-                            vy = power;
+                            vy = modern ? Math.max(power, vy) : power;
                             if (in.sprint) {
                                 float f1 = in.yaw * Mth.DEG_TO_RAD;
                                 vx += (double) (-Mth.sin(f1)) * 0.2;
@@ -473,7 +517,7 @@ public final class Simulator {
         s.climbing = false;
         s.climbableAfter = false;
         s.powderClimbAfter = false;
-        moveWaterCheck = !touchingWater;
+        moveWaterCheck = !touchingWater && !modern;
         if (touchingWater) {
             double startY = s.y;
             float f = in.sprint ? 0.9F : 0.8F;
@@ -701,7 +745,8 @@ public final class Simulator {
         double cx = collided[0];
         double cy = collided[1];
         double cz = collided[2];
-        if (cx * cx + cy * cy + cz * cz > 1.0E-7) {
+        double movedSq = cx * cx + cy * cy + cz * cz;
+        if (movedSq > 1.0E-7 || modern && mx * mx + my * my + mz * mz - movedSq < 1.0E-7) {
             s.x += cx;
             s.y += cy;
             s.z += cz;
@@ -729,8 +774,8 @@ public final class Simulator {
                 s.fallDistance = 0.0F;
             }
         }
-        // checkFallDamage
-        if (below) {
+        // checkFallDamage (1.21.2+ clients keep no fall distance for the local player)
+        if (below || modern) {
             s.fallDistance = 0.0F;
         } else if (cy < 0.0) {
             s.fallDistance -= (float) cy;
@@ -757,7 +802,7 @@ public final class Simulator {
                 vy = 0.0;
             }
         }
-        if (s.onGround && (landedFlags & BlockTable.SLIME) != 0) {
+        if (!modern && s.onGround && (landedFlags & BlockTable.SLIME) != 0) {
             double ay = Math.abs(vy);
             if (ay < 0.1 && !in.shiftDown) {
                 double e = 0.4 + ay * 0.2;
@@ -769,7 +814,7 @@ public final class Simulator {
         // (HoneyBlock.entityInside); bubble columns push the velocity up or down (0.11.0,
         // BubbleColumnBlock.entityInside: onAboveBubbleCol with air above the cell, otherwise
         // onInsideBubbleColumn), once per overlapped cell.
-        if ((cs.envFlags & (BlockTable.HONEY | BlockTable.BUBBLE_COLUMN)) != 0) {
+        if (!modern && (cs.envFlags & (BlockTable.HONEY | BlockTable.BUBBLE_COLUMN)) != 0) {
             setBox(box2, s.x, s.y, s.z, height);
             int x0 = Mth.floor(box2[0] + 1.0E-7);
             int x1 = Mth.floor(box2[3] - 1.0E-7);
@@ -834,6 +879,9 @@ public final class Simulator {
      */
     public void glideTick(SimState s, TickInput in, PhysicsParams p, CollisionSpace cs, double height,
                           float pitch, int boosts, float prevYaw, float prevPitch) {
+        double fromX = s.x;
+        double fromY = s.y;
+        double fromZ = s.z;
         double vx = s.vx;
         double vy = s.vy;
         double vz = s.vz;
@@ -873,7 +921,7 @@ public final class Simulator {
         if (in.jump && s.onGround) {
             float power = (float) p.jumpStrength * 1.0F * jumpFactor(s, cs, cs.table()) + p.jumpBoostPower();
             if (power > 1.0E-5F) {
-                vy = power;
+                vy = modern ? Math.max(power, vy) : power;
                 if (in.sprint) {
                     float f1 = in.yaw * Mth.DEG_TO_RAD;
                     vx += (double) (-Mth.sin(f1)) * 0.2;
@@ -918,11 +966,237 @@ public final class Simulator {
         s.climbing = false;
         s.climbableAfter = false;
         s.powderClimbAfter = false;
-        moveWaterCheck = true;
+        moveWaterCheck = !modern;
         entityMove(s, in, p, cs, height, vx, vy, vz);
         s.vx = ovx;
         s.vy = ovy;
         s.vz = ovz;
+        if (modern) {
+            tickBlockCollision(s, in, cs, height, fromX, fromY, fromZ);
+        }
+    }
+
+    /**
+     * 1.21.2+ {@code Entity.tickBlockCollision} at the end of the tick (see {@link #modern}): the
+     * stepped-on block, then the inside effects of every cell the end-of-tick box (shrunk by 1e-5)
+     * overlaps, preceded by the cells along the path for a move of a block or more
+     * ({@code BlockView.collectCollisionsBetween}). Each cell once, in that order.
+     */
+    private void tickBlockCollision(SimState s, TickInput in, CollisionSpace cs, double height,
+                                    double fromX, double fromY, double fromZ) {
+        BlockTable t = cs.table();
+        if (s.onGround) {
+            // SlimeBlock.stepOn, from the landing position (getOnPos(0.2F)).
+            onPos(s, 0.2F, cs, t);
+            if ((t.flags(cs.id(posX, posY, posZ)) & BlockTable.SLIME) != 0 && !in.shiftDown) {
+                double ay = Math.abs(s.vy);
+                if (ay < 0.1) {
+                    double e = 0.4 + ay * 0.2;
+                    s.vx *= e;
+                    s.vz *= e;
+                }
+            }
+        }
+        if ((cs.envFlags & (BlockTable.HONEY | BlockTable.BUBBLE_COLUMN)) == 0) {
+            return;
+        }
+        double inset = (double) 1.0E-5F;
+        double minX = s.x - hw + inset;
+        double minY = s.y + inset;
+        double minZ = s.z - hw + inset;
+        double maxX = s.x + hw - inset;
+        double maxY = s.y + height - inset;
+        double maxZ = s.z + hw - inset;
+        double dx = s.x - fromX;
+        double dy = s.y - fromY;
+        double dz = s.z - fromZ;
+        pathCells.clear();
+        float fast = 0.99999F;
+        if (dx * dx + dy * dy + dz * dz >= (double) (fast * fast)) {
+            collectPath(minX - dx, minY - dy, minZ - dz, minX, minY, minZ,
+                    maxX - minX, maxY - minY, maxZ - minZ);
+        }
+        int x0 = Mth.floor(minX);
+        int y0 = Mth.floor(minY);
+        int z0 = Mth.floor(minZ);
+        int x1 = Mth.floor(maxX);
+        int y1 = Mth.floor(maxY);
+        int z1 = Mth.floor(maxZ);
+        if (pathCells.isEmpty()) {
+            // BlockPos.betweenClosed: x fastest, then y, then z.
+            for (int bz = z0; bz <= z1; bz++) {
+                for (int by = y0; by <= y1; by++) {
+                    for (int bx = x0; bx <= x1; bx++) {
+                        insideEffect(s, cs, t, bx, by, bz);
+                    }
+                }
+            }
+            return;
+        }
+        for (int bz = z0; bz <= z1; bz++) {
+            for (int by = y0; by <= y1; by++) {
+                for (int bx = x0; bx <= x1; bx++) {
+                    pathCells.add(cellKey(bx, by, bz));
+                }
+            }
+        }
+        for (long key : pathCells) {
+            insideEffect(s, cs, t, cellX(key), cellY(key), cellZ(key));
+        }
+    }
+
+    /** {@code BlockPos.asLong}'s packing: x in 26 bits, z in 26, y in 12, each sign-extended back. */
+    static long cellKey(int x, int y, int z) {
+        return ((long) x & 0x3FFFFFFL) << 38 | ((long) z & 0x3FFFFFFL) << 12 | ((long) y & 0xFFFL);
+    }
+
+    static int cellX(long key) {
+        return (int) (key >> 38);
+    }
+
+    static int cellY(long key) {
+        return (int) (key << 52 >> 52);
+    }
+
+    static int cellZ(long key) {
+        return (int) (key << 26 >> 38);
+    }
+
+    /** One cell's inside effect at the end of a 1.21.2+ tick: bubble columns and honey slides. */
+    private void insideEffect(SimState s, CollisionSpace cs, BlockTable t, int bx, int by, int bz) {
+        int cellFlags = t.flags(cs.id(bx, by, bz));
+        if ((cellFlags & BlockTable.BUBBLE_COLUMN) != 0) {
+            boolean down = (cellFlags & BlockTable.BUBBLE_DOWN) != 0;
+            if ((t.flags(cs.id(bx, by + 1, bz)) & BlockTable.AIR) != 0) {
+                s.vy = down ? Math.max(-0.9, s.vy - 0.03) : Math.min(1.8, s.vy + 0.1);
+            } else {
+                s.vy = down ? Math.max(-0.3, s.vy - 0.03) : Math.min(0.7, s.vy + 0.06);
+            }
+            s.bubble = true;
+            return;
+        }
+        if ((cellFlags & BlockTable.HONEY) == 0 || s.onGround || s.y > (double) by + 0.9375 - 1.0E-7) {
+            return;
+        }
+        // HoneyBlock (1.21.2+): the velocity before this tick's gravity and drag decides, and the
+        // slide speed is given gravity and drag again.
+        double pre = s.vy / (double) 0.98F + 0.08;
+        if (pre >= -0.08) {
+            return;
+        }
+        double ddx = Math.abs((double) bx + 0.5 - s.x);
+        double ddz = Math.abs((double) bz + 0.5 - s.z);
+        double lim = 0.4375 + hw;
+        if (ddx + 1.0E-7 > lim || ddz + 1.0E-7 > lim) {
+            if (pre < -0.13) {
+                double k = -0.05 / pre;
+                s.vx *= k;
+                s.vz *= k;
+            }
+            s.vy = (-0.05 - 0.08) * (double) 0.98F;
+            s.honeySlide = true;
+        }
+    }
+
+    /**
+     * {@code BlockView.collectCollisionsBetween} for one box corner moving from {@code (ox, oy, oz)}
+     * to {@code (nx, ny, nz)}: every voxel the corner's segment enters, each widened to the cells the
+     * box covers from the entry point.
+     */
+    private void collectPath(double ox, double oy, double oz, double nx, double ny, double nz,
+                             double lx, double ly, double lz) {
+        double vx = nx - ox;
+        double vy = ny - oy;
+        double vz = nz - oz;
+        int i = Mth.floor(ox);
+        int j = Mth.floor(oy);
+        int k = Mth.floor(oz);
+        int l = (int) Math.signum(vx);
+        int m = (int) Math.signum(vy);
+        int n = (int) Math.signum(vz);
+        double d = l == 0 ? Double.MAX_VALUE : l / vx;
+        double e = m == 0 ? Double.MAX_VALUE : m / vy;
+        double f = n == 0 ? Double.MAX_VALUE : n / vz;
+        double g = d * (l > 0 ? 1.0 - frac(ox) : frac(ox));
+        double h = e * (m > 0 ? 1.0 - frac(oy) : frac(oy));
+        double o = f * (n > 0 ? 1.0 - frac(oz) : frac(oz));
+        int p = 0;
+        double eps = (double) 1.0E-5F;
+        while (g <= 1.0 || h <= 1.0 || o <= 1.0) {
+            if (g < h) {
+                if (g < o) {
+                    i += l;
+                    g += d;
+                } else {
+                    k += n;
+                    o += f;
+                }
+            } else if (h < o) {
+                j += m;
+                h += e;
+            } else {
+                k += n;
+                o += f;
+            }
+            if (p++ > 16) {
+                break;
+            }
+            double hit = entry(i, j, k, i + 1, j + 1, k + 1, ox, oy, oz, vx, vy, vz);
+            if (Double.isNaN(hit)) {
+                continue;
+            }
+            double q = Mth.clamp(ox + hit * vx, i + eps, i + 1.0 - eps);
+            double r = Mth.clamp(oy + hit * vy, j + eps, j + 1.0 - eps);
+            double w0 = Mth.clamp(oz + hit * vz, k + eps, k + 1.0 - eps);
+            int tx = Mth.floor(q + lx);
+            int ty = Mth.floor(r + ly);
+            int tz = Mth.floor(w0 + lz);
+            for (int a = i; a <= tx; a++) {
+                for (int b = j; b <= ty; b++) {
+                    for (int c = k; c <= tz; c++) {
+                        pathCells.add(cellKey(a, b, c));
+                    }
+                }
+            }
+        }
+    }
+
+    private static double frac(double v) {
+        return v - Math.floor(v);
+    }
+
+    /** {@code Box.raycast}: the fraction where the segment enters the box through a face, or NaN. */
+    static double entry(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                        double sx, double sy, double sz, double dx, double dy, double dz) {
+        double best = 1.0;
+        if (dx > 1.0E-7) {
+            best = face(best, dx, dy, dz, minX, minY, maxY, minZ, maxZ, sx, sy, sz);
+        } else if (dx < -1.0E-7) {
+            best = face(best, dx, dy, dz, maxX, minY, maxY, minZ, maxZ, sx, sy, sz);
+        }
+        if (dy > 1.0E-7) {
+            best = face(best, dy, dz, dx, minY, minZ, maxZ, minX, maxX, sy, sz, sx);
+        } else if (dy < -1.0E-7) {
+            best = face(best, dy, dz, dx, maxY, minZ, maxZ, minX, maxX, sy, sz, sx);
+        }
+        if (dz > 1.0E-7) {
+            best = face(best, dz, dx, dy, minZ, minX, maxX, minY, maxY, sz, sx, sy);
+        } else if (dz < -1.0E-7) {
+            best = face(best, dz, dx, dy, maxZ, minX, maxX, minY, maxY, sz, sx, sy);
+        }
+        return best < 1.0 ? best : Double.NaN;
+    }
+
+    /** One face of {@code Box.traceCollisionSide}: its hit fraction if nearer than {@code best}. */
+    private static double face(double best, double da, double db, double dc, double begin, double minB,
+                               double maxB, double minC, double maxC, double sa, double sb, double sc) {
+        double d = (begin - sa) / da;
+        double e = sb + d * db;
+        double f = sc + d * dc;
+        if (0.0 < d && d < best && minB - 1.0E-7 < e && e < maxB + 1.0E-7 && minC - 1.0E-7 < f && f < maxC + 1.0E-7) {
+            return d;
+        }
+        return best;
     }
 
     /**

@@ -40,6 +40,7 @@ import org.junit.jupiter.api.Test;
  */
 class RecordingReplayTest {
     private static final Pattern SELF = Pattern.compile("\"selfId\":(-?\\d+)");
+    private static final Pattern PROTOCOL = Pattern.compile("\"protocol\":(-?\\d+)");
     private static final Pattern LABEL = Pattern.compile("\"label\":\"([^\"]*)\"");
     private static final Pattern PLAYER = Pattern.compile("\"player\":\"([^\"]*)\"");
 
@@ -144,6 +145,11 @@ class RecordingReplayTest {
                     Matcher m = SELF.matcher(line);
                     if (m.find()) {
                         d.setTestEntityId(Integer.parseInt(m.group(1)));
+                    }
+                    Matcher pr = PROTOCOL.matcher(line);
+                    if (pr.find()) {
+                        // 0.15.0: 1.21.2+ clients move by slightly different rules.
+                        d.setClientProtocol(Integer.parseInt(pr.group(1)));
                     }
                     Matcher l = LABEL.matcher(line);
                     if (l.find()) {

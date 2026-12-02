@@ -73,6 +73,10 @@ class ContextBlockTest {
         PhysicsParams params = PhysicsParams.DEFAULT;
         /** A second params version the engine also gets (a change in flight), or null. */
         PhysicsParams pendingParams;
+        /** 0.15.0: the client moves by the 1.21.2+ rules. */
+        boolean clientModern;
+        /** 0.15.0: the engine is told the client is 1.21.2+. */
+        boolean engineModern;
 
         /** The player's own scale attribute, on the client and as the engine learns it. */
         void scale(double v) {
@@ -104,11 +108,13 @@ class ContextBlockTest {
             in.sneakSlow = shiftPrev;
             in.powderWalk = boots;
             double h = in.sneakSlow ? sim.heightCrouching() : sim.heightStanding();
-            int stuck = cs.stuckAt(s.x - hw, s.y, s.z - hw, s.x + hw, s.y + h, s.z + hw, 1.0E-7);
+            int stuck = cs.stuckAt(s.x - hw, s.y, s.z - hw, s.x + hw, s.y + h, s.z + hw,
+                    clientModern ? (double) 1.0E-5F : 1.0E-7);
             in.stuckX = stuck == CollisionSpace.STUCK_POWDER ? (double) 0.9F : 0.0;
             in.stuckY = stuck == CollisionSpace.STUCK_POWDER ? 1.5 : 0.0;
             in.stuckZ = in.stuckX;
             in.sprintModifier = in.sprint;
+            sim.setModern(clientModern);
             sim.tick(s, in, params, cs, h);
             if (cheat != null) {
                 cheat.accept(s);
@@ -131,6 +137,7 @@ class ContextBlockTest {
 
         PredictionResult send() {
             ctx.resetTick();
+            ctx.modern = engineModern;
             if (engineSeesSolids) {
                 for (int i = 0; i < solidCount; i++) {
                     int o = i * 6;
@@ -250,7 +257,7 @@ class ContextBlockTest {
         assertTrue(cheat.flagged > 20, "fast climb flagged " + cheat.flagged);
     }
 
-    private static ClientWorld bubbleWorld(int column) {
+    static ClientWorld bubbleWorld(int column) {
         ClientWorld w = TestWorlds.flat(2, STONE);
         // A 1x1 water column, y 64..71, walled in stone with a 3-high doorway, open at the top.
         for (int y = 64; y <= 71; y++) {
@@ -427,7 +434,7 @@ class ContextBlockTest {
         assertTrue(worst < 1.0E-9, "worst " + worst);
     }
 
-    private static ClientWorld powderWorld() {
+    static ClientWorld powderWorld() {
         ClientWorld w = TestWorlds.flat(2, STONE);
         // A 5x5 pit of powder snow two deep in front of the spawn (floor at 63 -> snow 64..65 in a
         // dug pit: the floor below the pit is lowered by placing air at 63).
