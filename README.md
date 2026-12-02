@@ -10,7 +10,21 @@ reproducible test harness: one command starts a Paper server, makes scripted leg
 mine and glide under simulated latency, and scores detection rate, time to flag and false
 positives.
 
-> **Latest: v0.14.0, Probe/Ghost; mob pushes simulated; a rocket-box report.**
+> **Latest: v0.15.0, newer clients through ViaVersion; new addons tested.**
+> Servers on 1.21.1 let newer players in through ViaVersion, and until now every one of them was
+> judged with 1.21.1 physics. Real vanilla 1.21.4 clients ran through ViaVersion in every real-client
+> arena for the first time: with the 0.14.0 engine 5 of 33 were flagged (every client among bubble
+> columns, powder snow and slime blocks, and one riptide client on a packet-order rule). From the
+> decompiled 1.21.4 client, the engine now applies 1.21.2+ rules for those players (a jump keeps a
+> larger upward speed, the client keeps no fall distance of its own, block effects come at the end of
+> the tick, the shift key is sent before sprint): 0 of 33 flagged, at the same per-tick rate as 1.21.1
+> clients. Two elytra rules the newer clients exposed hold for 1.21.1 too and are fixed. 189/189
+> cheat sessions caught on both seeds with 0/303 legit sessions flagged; tianyi's aura, crit spoof,
+> hover, elytra trick and mace swap and CapyAddon's HitboxDesync caught on real clients in Windows
+> Sandbox. Clients from 1.21.5 on are not modelled yet.
+> [Newer clients and new addons](docs/research/newer-clients.md) · [Changelog](CHANGELOG.md) · [devlog](docs/devlog.md)
+>
+> v0.14.0, Probe/Ghost; mob pushes simulated; a rocket-box report.
 > Aim assists and "legit" auras turn toward targets in front of the player, slowly, so the
 > behind-the-back decoy (and its ~100 ms reaction bound) cannot test them. **Probe/Ghost** shows a
 > client alone an *invisible* player in front of it, left or right by a coin. Vanilla draws nothing of
@@ -114,8 +128,12 @@ fails on *any* alert.
 
 | version | seed | cheat sessions caught | within 30 s | legit sessions flagged |
 |---|---|---|---|---|
-| **0.14.0** | 1337 | **189/189** | 186/189 (mean 6.7 s, max 46.2 s) | **0/303** alerts |
-| **0.14.0** | 9001 | 188/189 | 186/189 (mean 6.7 s, max 41.6 s) | 1/303 alerts |
+| **0.15.0** | 1337 | **189/189** | 186/189 (mean 6.9 s, max 46.0 s) | **0/303** alerts |
+| **0.15.0** | 9001 | **189/189** | 186/189 (mean 6.8 s, max 39.5 s) | **0/303** alerts |
+| 0.15.0 slow group, 360 s | 1337 / 9001 | 9/12 · 9/12 (`assist_wander` 0/3) | (stealers 69-306 s, Probe/Ghost 94-194 s) | 1/36 · 1/36 (bot artifacts) |
+| 0.15.0 real 1.21.4 clients via ViaVersion | all arenas | (legit only) | | **0/33** (0.14.0 engine: 5/33) |
+| 0.14.0 | 1337 | 189/189 | 186/189 (mean 6.7 s, max 46.2 s) | 0/303 alerts |
+| 0.14.0 | 9001 | 188/189 | 186/189 (mean 6.7 s, max 41.6 s) | 1/303 alerts |
 | 0.14.0 slow group, 360 s | 1337 | 9/12 (`assist_wander` 0/3) | (stealers 68-212 s, Probe/Ghost 79-153 s) | 0/36 alerts |
 | 0.13.0 | 1337 | 186/186 | 183/186 (mean 6.7 s, max 41.0 s) | **0/294** alerts |
 | 0.13.0 | 9001 | 186/186 | 182/186 (mean 6.9 s, max 42.8 s) | **0/294** alerts |
@@ -272,7 +290,8 @@ closest point with a one-degree dead band, inside the aim probe's shifts), movem
 boat, an opening shulker box or a moving piston, a single chest robbed by a humanised stealer
 (Inventory/Fitts needs about a dozen), and movement
 correction judged by its keys alone when the camera follows the same target (experimental
-Input/MoveFix). Older clients through ViaVersion stay exempt in fluids. Details in
+Input/MoveFix). Older clients through ViaVersion stay exempt in fluids; newer ones are simulated
+with their own rules up to 1.21.4, and clients from 1.21.5 on are not modelled yet. Details in
 [docs/limitations.md](docs/limitations.md).
 
 ## Quick start
@@ -289,7 +308,7 @@ A full run takes about 35 minutes (3 phases × 51 profiles × 2 bots). `--accept
 [docs/harness.md](docs/harness.md).
 
 To build only the plugin: `cd anticheat && ./gradlew test shadowJar`, which produces
-`build/libs/Augur-0.14.0.jar`. Put it in a Paper 1.21.1 server's `plugins/` folder; PacketEvents is
+`build/libs/Augur-0.15.0.jar`. Put it in a Paper 1.21.1 server's `plugins/` folder; PacketEvents is
 shaded in, so nothing else is needed. Configuration is in `plugins/Augur/config.yml`. Alerts go to the
 console, to staff with `augur.alerts`, and to `alerts.jsonl`. Punishments are off by default.
 

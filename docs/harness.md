@@ -201,7 +201,7 @@ a tempo that shifts by 3–9% between combos (0.3.0 used 16–24% with no shift)
 
 ## Real clients
 
-`real_clients.py` runs real Minecraft 1.21.1 clients (Fabric, headless through HeadlessMC) against
+`real_clients.py` runs real Minecraft clients (1.21.1, or 1.21.4 through ViaVersion since 0.15.0; Fabric, headless through HeadlessMC) against
 the same server: duels, an obstacle course, a crowd teleported onto one spot, and replays of
 recorded real players' inputs, with test teleports every 20 s. A small input-driver mod
 (`client/driver`) presses keys and moves the mouse through the real mouse pipeline; it refuses
@@ -344,6 +344,17 @@ husk), plus a parrot and an armor stand, which never push; four wandering client
 the pen, onto the villager hall and beside the others. Specs `r15-ghost-a.json`, `r15-ghost-b.json`,
 `r15-ghost-c.json` run auras and aim assists alone (`"opponent": false`, driver `wander`), so
 Probe/Ghost's invisible players are the only targets in range.
+
+Newer clients (0.15.0): `--mc-version 1.21.4` launches 1.21.4 clients instead of 1.21.1 and puts
+ViaVersion 5.12.3 (official release, pinned by its SHA-256 digest; `run_tests.ensure_viaversion`)
+in the server's plugins, so they join the 1.21.1 server through it as on a real server; every
+scenario works the same. The driver builds for that version with `gradlew build -Pmc=1.21.4`
+(`real_clients.py` does it; output in `client/driver/build-mc1214/`): one source tree, plus a
+`Compat` class per version under `src/mc<version>/java` for the calls whose names changed. Chat
+commands may contain non-ASCII text (module names in Chinese, round 16): the runner passes each such
+character as `%uXXXX`, which the driver decodes. Specs `r16-tianyi-a.json`, `r16-tianyi-b.json` and
+`r16-capy-ps.json` run meteor_tianyi, CapyAddon and PathSeeker (round 16 store additions,
+`thirdparty/fetch-r16.json`).
 
 Looting and scale (0.13.0): `--scenario loot` gives two clients a chest each with 11-17 items
 scattered over its 27 slots (a new layout every 2 s, their inventories emptied); the driver's `loot`

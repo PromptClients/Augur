@@ -1,0 +1,56 @@
+phase   bot              profile          result   TTF s  alerts (first, s)                                    bot stats
+------------------------------------------------------------------------------------------------------------------------
+50ms    lfitts_50        legit_fitts      FP           -  BadPackets/DuplicateRotation@343.1                   hits 0, >3.0 0, kb 0
+50ms    opp_lfitts_50    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+50ms    stealt_50        stealer_tick     SLOW     184.3  ChestStealer/Reaction@40.1, Inventory/Fitts@184.3    hits 0, >3.0 0, kb 0, cheat 1343
+50ms    opp_stealt_50    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+50ms    stealm_50        stealer_ms       SLOW     118.9  Inventory/Fitts@118.9                                hits 0, >3.0 0, kb 0, cheat 1270
+50ms    opp_stealm_50    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+50ms    lloot_50         legit_loot       clean        -  none                                                 hits 0, >3.0 0, kb 0
+50ms    opp_lloot_50     opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+50ms    linv_50          legit_inv        clean        -  none                                                 hits 520, >3.0 0, kb 276, sprint-hits 10
+50ms    opp_linv_50      opponent         clean        -  none                                                 hits 684, >3.0 0, kb 207, sprint-hits 3
+50ms    assistW_50       assist_wander    MISS         -  none                                                 hits 0, >3.0 0, kb 29, cheat 481
+50ms    opp_assistW_50   opponent         clean        -  none                                                 hits 54, >3.0 0, kb 0
+50ms    ldist_50         legit_distant    clean        -  none                                                 hits 0, >3.0 0, kb 21
+50ms    opp_ldist_50     opponent         clean        -  none                                                 hits 35, >3.0 0, kb 0
+50ms    auraN_50         killaura_nearest PASS       1.0  Aim/Sensitivity@8.2, Aim/Smooth@18.6, KeepSprint/Slowdown@50.7, Probe/Decoy@126.7, Probe/Ghost@94.5, Reach/A@1.0 hits 765, >3.0 0, kb 204, sprint-hits 6, cheat 4392
+50ms    opp_auraN_50     opponent         clean        -  none                                                 hits 501, >3.0 0, kb 422, sprint-hits 7
+120ms   lfitts_120       legit_fitts      clean        -  none                                                 hits 0, >3.0 0, kb 0
+120ms   opp_lfitts_120   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+120ms   stealt_120       stealer_tick     SLOW     183.2  ChestStealer/Reaction@55.1, Inventory/Fitts@183.2    hits 0, >3.0 0, kb 0, cheat 1347
+120ms   opp_stealt_120   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+120ms   stealm_120       stealer_ms       SLOW     114.4  Inventory/Fitts@114.4                                hits 0, >3.0 0, kb 0, cheat 1269
+120ms   opp_stealm_120   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+120ms   lloot_120        legit_loot       clean        -  none                                                 hits 0, >3.0 0, kb 0
+120ms   opp_lloot_120    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+120ms   linv_120         legit_inv        clean        -  none                                                 hits 497, >3.0 0, kb 293, sprint-hits 7
+120ms   opp_linv_120     opponent         clean        -  none                                                 hits 713, >3.0 0, kb 186, sprint-hits 3
+120ms   assistW_120      assist_wander    MISS         -  none                                                 hits 0, >3.0 0, kb 53, cheat 476
+120ms   opp_assistW_120  opponent         clean        -  none                                                 hits 128, >3.0 0, kb 0
+120ms   ldist_120        legit_distant    clean        -  none                                                 hits 0, >3.0 0, kb 53
+120ms   opp_ldist_120    opponent         clean        -  none                                                 hits 115, >3.0 0, kb 0, sprint-hits 2
+120ms   auraN_120        killaura_nearest PASS       0.3  Aim/Sensitivity@8.2, Aim/Smooth@18.1, KeepSprint/Slowdown@32.1, Probe/Decoy@357.6, Probe/Ghost@163.2, Reach/A@0.3 hits 686, >3.0 0, kb 219, sprint-hits 15, cheat 4284
+120ms   opp_auraN_120    opponent         clean        -  none                                                 hits 476, >3.0 0, kb 395, sprint-hits 7
+200ms   lfitts_200       legit_fitts      clean        -  none                                                 hits 0, >3.0 0, kb 0
+200ms   opp_lfitts_200   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+200ms   stealt_200       stealer_tick     SLOW     190.1  ChestStealer/Reaction@21.1, Inventory/Fitts@190.1    hits 0, >3.0 0, kb 0, cheat 1307
+200ms   opp_stealt_200   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+200ms   stealm_200       stealer_ms       SLOW     121.9  Inventory/Fitts@121.9                                hits 0, >3.0 0, kb 0, cheat 1207
+200ms   opp_stealm_200   opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+200ms   lloot_200        legit_loot       clean        -  none                                                 hits 0, >3.0 0, kb 0
+200ms   opp_lloot_200    opponent         clean        -  none                                                 hits 0, >3.0 0, kb 0
+200ms   linv_200         legit_inv        clean        -  none                                                 hits 549, >3.0 0, kb 278, sprint-hits 16
+200ms   opp_linv_200     opponent         clean        -  none                                                 hits 586, >3.0 0, kb 190, sprint-hits 4
+200ms   assistW_200      assist_wander    MISS         -  none                                                 hits 8, >3.0 0, kb 101, cheat 453
+200ms   opp_assistW_200  opponent         clean        -  none                                                 hits 298, >3.0 0, kb 3, sprint-hits 2
+200ms   ldist_200        legit_distant    clean        -  none                                                 hits 0, >3.0 0, kb 100
+200ms   opp_ldist_200    opponent         clean        -  none                                                 hits 311, >3.0 0, kb 0, sprint-hits 1
+200ms   auraN_200        killaura_nearest PASS       0.3  Aim/Sensitivity@8.1, Aim/Smooth@18.4, KeepSprint/Slowdown@15.4, Probe/Ghost@192.5, Reach/A@0.3 hits 676, >3.0 0, kb 202, sprint-hits 22, cheat 4239
+200ms   opp_auraN_200    opponent         clean        -  none                                                 hits 544, >3.0 0, kb 370, sprint-hits 12
+
+Detection rate : 9/12 (75%), 3/12 within 30s
+Time-to-flag   : mean 101.6s, max 190.1s
+False positives: 1/36 legit sessions (2.8%), 0.02 alerts/min, 80 sub-threshold violations
+Guards         : 3/12 cheat sessions had packets refused, 0/36 legit sessions
+OVERALL        : FAIL

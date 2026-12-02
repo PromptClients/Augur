@@ -3,6 +3,70 @@
 How Augur got built, round by round: what was tried, what broke, and what the numbers said. The
 [changelog](../CHANGELOG.md) lists the changes; this file explains them.
 
+## Round 16: 2026-12-01, the clients real servers actually get (v0.15.0)
+
+**Goal.** Keep improving toward 0.15: new clients and modules, ideas against bypasses, more data, the
+limitations list; download new clients into the VM; commit and push at the end. The user mentioned
+Windows Defender might need turning off: it did not (round 14 showed it never removed an open-source
+client on the host, and it does not run inside Windows Sandbox, where the clients are fetched).
+
+**The limitation nobody had measured.** Augur runs on Paper 1.21.1, and real servers on an older
+version run ViaVersion so newer players can join. Every one of those players was judged with 1.21.1
+physics, and the limitations list said so: no newer client had ever been tested. The recent public
+bypass reports were all already covered, and the open-source addon index mostly offered builds for
+newer versions, which pointed the same way. So the harness learned to launch 1.21.4 clients through
+ViaVersion (the input driver now builds per game version), and a survey of every real-client arena
+followed: the environment arena (bubble columns, powder snow, slime, honey) alerted all four 1.21.4
+clients, 528 violations, and a riptide client got a SprintReset/Order alert. Everything else looked
+like 1.21.1.
+
+**Reading the diff.** Fabric Loom decompiled both clients with the same names, and the movement path
+was diffed method by method. Travel in air, water, lava and while gliding is unchanged. What changed
+in 1.21.2: a jump keeps a larger upward speed; tiny moves are applied; the client no longer tracks its
+own fall distance at all (the server does it from the packets), which removes powder snow's falling
+shape and the post-move water check; and block effects moved from the end of the move to the end of
+the tick, after friction and gravity. Mojang compensated honey for the new order (it undoes and
+redoes gravity and drag), but not bubble columns or slime. The shift key is now sent before the
+sprint state. Each rule became a branch in the simulator for clients the translator reports at
+1.21.2 or newer, with a unit test that checks it both ways.
+
+**Back on real clients.** With the new rules every 1.21.4 client in every arena was clean, 0 of 33,
+at the per-tick rate of 1.21.1 clients run the same way as a regression check (0 of 29): swimming
+alone went from 31 ticks over the threshold to 2, the environment arena from 523 to 2. One arena
+stayed high, Ely Bounce, and the clients' own traces explained it: a 0.0294 extra push on landing
+jumps, exactly 0.1 x 0.3 x 0.98, and a glide that switched off for one tick right after it started.
+Both are vanilla rules that hold in 1.21.1 too. A pose left over from gliding counts as crawling
+(0.3x input) until it updates at the tick end, and the engine offered that box unslowed; newer
+clients also drop sprint on that tick, which makes the landing jump lose its boost and brings a
+sprint restart, whose flags echo then crosses the next elytra start and clears the client's own
+glide flag for a tick. The engine only tracked echoes sent while it knew the client glided. Both
+fixed: 12 ticks over the threshold became 1 in 9,000.
+
+**New addons.** An index of 940 open-source Meteor addons gave three for 1.21.1 worth running:
+meteor_tianyi (a PvP addon with Chinese module names, written with AI assistants per its authors),
+CapyAddon and PathSeeker. All were fetched, sealed and audited in the networked sandbox. Typing the
+Chinese module names needed one more harness fix (non-ASCII text survives the Windows command line
+only as escapes), and two more after the run (the runner and the batch summary crashed printing it,
+skipping the monitor report). Six tianyi modules and CapyAddon's HitboxDesync were caught in 0.7-44
+s; the crit spoof is the interesting one, two position packets 0.00042 blocks down and back, which
+Timer/Drift catches by their count. AutoBurrow turned out to do nothing at all (its handler is
+never registered), PathSeeker needs a Baritone build the store does not have, and the monitor's one
+"malicious-looking" verdict was Baritone extracting its own pathfinding library.
+
+**Numbers.** The bot gate, which only has 1.21.1 clients, is where 0.14.0 left it: 189/189 caught
+on both seeds (186 within 30 s, the slower three the known `aimassist`) and 0/303 legit sessions
+alerted on either. The 360 s slow group caught the stealers and the nearest-target aura again and had
+one legit alert in each of two runs, both bot artifacts this round did not touch: a hit along a
+grazing ray at 3.30 blocks (bots attack by closest-point distance), and a looting bot's duplicate
+rotation packets on a seed the group had never run. Real 1.21.4 clients through ViaVersion: 0 of 33
+alerted (5 of 33 before). 224 unit tests.
+
+**Left open.** Clients from 1.21.5 on: their input vector, collision epsilons, trigonometry and
+velocity precision change again, judging by another anticheat's version branches; not run, not
+modelled. PathSeeker with Baritone's API build. The weak ThunderHack responses to Probe/Ghost: its
+Aura's ray test only counts hits on its current target, so a removed ghost blocks the next one for
+two ticks, which does not explain them all.
+
 ## Round 15: 2026-12-01, a ghost nobody can see, and the mobs nobody modelled (v0.14.0)
 
 **Goal.** Keep improving: new clients and modules, new ideas against bypasses, more data, the

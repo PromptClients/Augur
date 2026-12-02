@@ -124,7 +124,11 @@ hypotheses leave different velocities (pressing into a wall triggers the 0.3 jum
 pressing does not), the other end state is kept and tried if the next tick fails. Ties in
 position prefer the ground state the client reports. Older clients behind a protocol translator
 have different fluid physics and stay exempt there (`simulation.fluid-physics`). Bubble columns
-are still exempt.
+are simulated since 0.11.0. Newer clients (1.21.2-1.21.4, through ViaVersion) move by slightly
+different rules, which the simulator applies when the protocol translator reports such a client
+(`Simulator.setModern`, 0.15.0): a jump keeps a larger upward speed, tiny moves are applied, the
+client keeps no fall distance of its own, and slime, honey and bubble-column effects come at the end
+of the tick (see [research/newer-clients.md](research/newer-clients.md)).
 
 Against real 1.21.1 clients every one of 554 water cells they swam through got the same surface
 height and flow vector as the client's own, and holding jump in still water settles at the 0.135

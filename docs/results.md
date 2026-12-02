@@ -10,7 +10,82 @@ profiles (120 and 204), 0.6.0 four more (132 and 216), 0.7.0 five more (141 and 
 cheat profiles (153 and 249), 0.9.0 seven cheat profiles and one legit (174 and 276), 0.10.0 one cheat profile (177 and 279),
 0.10.0 round 11 one more (180 and 282), 0.11.0 two cheat profiles and one legit among plants (186 and 294),
 0.12.0 and 0.13.0 the same (186 and 294), 0.14.0 one cheat and one legit
-rocket profile (189 and 303).
+rocket profile (189 and 303), 0.15.0 the same (189 and 303).
+
+## 0.15.0 (2026-12-02)
+
+### Bot harness
+
+The same gated profiles as 0.14.0 (189 cheat sessions and 303 legit sessions per run); the bots are
+1.21.1 clients, so this checks that the 1.21.2+ rules left 1.21.1 judgement alone. Default
+configuration, phases in two batches, the final jar.
+
+| seed | cheat sessions caught | within 30 s | time to flag | legit sessions with an alert | legit sessions with a refused packet |
+|---|---|---|---|---|---|
+| 1337 | **189/189** | 186/189 | mean 6.9 s, max 46.0 s | **0/303** (72 sub-threshold violations) | **0/303** |
+| 9001 | **189/189** | 186/189 | mean 6.8 s, max 39.5 s | **0/303** (49 sub-threshold violations) | **0/303** |
+
+The three slower sessions on each seed are `aimassist` (37-46 s: AutoClicker's 400-click
+stationarity requirement, by design). Guards refused packets in 22 and 19 cheat sessions.
+
+### Slow-evidence sessions (360 s per phase)
+
+`--profiles legit_fitts,stealer_tick,stealer_ms,legit_loot,legit_inv,assist_wander,legit_distant,killaura_nearest
+--duration 360`, seed 1337 and, as a second run, seed 9001:
+
+| profile | run 1 (1337): 50 / 120 / 200 ms | run 2 (9001): 50 / 120 / 200 ms |
+|---|---|---|
+| `stealer_tick` | Inventory/Fitts 305.7 / 114.7 / 96.0 s | 184.3 / 183.2 / 190.1 s |
+| `stealer_ms` | Inventory/Fitts 73.8 / 68.8 / 86.4 s | 118.9 / 114.4 / 121.9 s |
+| `killaura_nearest` | Reach/A at once; Probe/Ghost 94.1 / 97.8 / 193.7 s | Reach/A at once; Probe/Ghost 94.5 / 163.2 / 192.5 s |
+| `assist_wander` | not caught (as in 0.14.0) | not caught |
+| legit sessions | 1/36: `opp_linv_120` Reach/A at 172.5 s | 1/36: `lfitts_50` BadPackets/DuplicateRotation at 343.1 s |
+
+Both legit alerts are bot artifacts in code this round did not touch. In run 1 an opponent bot hit
+along its look ray at 3.30 blocks (closest point of the box 2.79): Mineflayer bots attack when the
+closest point is within 3.0, a vanilla client only what its ray reaches within 3.0 (the grazing-ray
+class of the 0.6.0 notes). In run 2, on a seed the slow group had not used before, the looting bot
+sent rotation-only packets with an unchanged rotation around its loot windows (vanilla never
+sends those), slowly enough that they reached the alert level only after 343 s.
+
+### Real clients: 1.21.4 through ViaVersion
+
+Every real-client arena, vanilla clients driven by the input driver, 240 s per batch, every movement
+packet's prediction traced; the same seed for every version and engine. "Over" counts traced ticks
+over the 0.003-block threshold (nearly all single re-anchor tails far below an alert).
+
+| arena (clients) | 1.21.4, 0.14.0 engine | 1.21.4, 0.15.0 engine | 1.21.1, 0.15.0 engine |
+|---|---|---|---|
+| duel (2) | 2 / 11,288 | 0 / 11,278 | 0 / 11,412 |
+| environment (4) | **4/4 alerted**, 523 / 20,166 | 2 / 20,374 | 10 / 20,452 |
+| swim (4) | 31 / 23,874 | 2 / 23,412 | 4 / 23,442 |
+| Ely Bounce (2) | 8 / 9,647 | 1 / 9,000 (12 / 9,556 before the elytra fixes) | 1 / 8,994 |
+| crawl (2) | 3 / 9,856 | 2 / 9,877 | 6 / 9,869 |
+| solid (4) | 10 / 23,460 | 2 / 23,194 | 2 / 22,985 |
+| mobs (4) | 3 / 20,255 | 5 / 20,259 | 0 / 20,322 |
+| crystal (2) | 5 / 10,267 | 1 / 10,466 | 0 / 9,820 |
+| mace (2) | 1 / 10,863 | 3 / 10,972 | 1 / 10,820 |
+| riptide (3) | **1 alerted** (SprintReset/Order), 3 / 15,066 | 4 / 15,117 | 5 / 15,040 |
+| replayed VPT players (4) | 1 / 15,410 | 1 / 15,414 | not run |
+| alerted clients | **5 of 33** | **0 of 33** | **0 of 29** |
+
+### Real clients: new addons (Windows Sandbox)
+
+Meteor 0.5.8 with meteor_tianyi 0.1.0, CapyAddon 1.0.7 or PathSeeker 1.0.8, default settings, 300 s
+(the weapon swap retest 240 s); fighting clients against a vanilla opponent, the others alone with two
+vanilla wanderers. Every vanilla client was clean.
+
+| client, module | first alert after the module went on |
+|---|---|
+| tianyi KillAura+ | Reach/A 21.0 s |
+| tianyi primed-crit-spoof | Timer/Drift 43.9 s |
+| tianyi Criticals+++ / SmartCriticals | Simulation/Offset 1.1 s |
+| tianyi hover | GroundSpoof/NoGround 1.8 s |
+| tianyi ElytraDurabilityFreeze | BadPackets/FallFlying 0.7 s |
+| tianyi WeaponSwapAttack (mace) | PacketOrder/Post 1.7 s |
+| CapyAddon HitboxDesync (24 toggles) | Simulation/Offset 2.0 s |
+| CapyAddon AutoBurrow | never acts (no event annotation on its tick handler) |
+| PathSeeker ElytraFlyPlusPlus | not run (crashes without Baritone's API build) |
 
 ## 0.14.0 (2026-12-01)
 

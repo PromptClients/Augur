@@ -4,6 +4,61 @@ All notable changes to Augur. Format: [Keep a Changelog](https://keepachangelog.
 Each release lists the harness results it was validated with. The full scorecards are in
 [docs/results.md](docs/results.md), and the story of each round is in [docs/devlog.md](docs/devlog.md).
 
+## [0.15.0] - 2026-12-02: 1.21.2-1.21.4 clients through ViaVersion; new addons tested
+
+Validated: seed 1337: 189/189 cheat sessions caught (186 within 30 s, mean 6.9 s), 0/303 legit
+sessions alerted, 0/303 with a refused packet; seed 9001: 189/189 (186 within 30 s, mean 6.8 s), 0/303,
+0/303 refused (the slower three on each seed are the known `aimassist`, 37-46 s). Slow-evidence group
+(360 s, two runs): stealers 12/12 (69-306 s), `killaura_nearest` 6/6 (Probe/Ghost 94-194 s),
+`assist_wander` 0/6 (as in 0.14.0), and one legit session alerted per run, both bot artifacts in code
+this round did not touch (a bot hit along a grazing ray at 3.30 blocks; a looting bot's duplicate
+rotation packets on a seed the group had not used before). Real 1.21.4 clients through ViaVersion in
+every real-client arena: 0/33 alerted (5/33 with the 0.14.0 engine); 1.21.1 clients re-run the same
+way: 0/29. New addons in Windows Sandbox: seven modules caught in 0.7-44 s. 224 unit tests. See
+docs/results.md and docs/research/newer-clients.md.
+
+### Added
+- **1.21.2-1.21.4 clients are simulated with their own rules.** Real servers on 1.21.1 run
+  ViaVersion, and up to 0.14.0 every newer client was judged with 1.21.1 movement physics. Real
+  vanilla 1.21.4 clients through ViaVersion 5.12.3 were run in every real-client arena for the
+  first time: with the 0.14.0 engine all four clients in the environment arena (bubble columns,
+  powder snow, slime, honey, scaffolding, plants) were alerted, 528 Simulation violations, and
+  SprintReset/Order alerted on a riptide client. From the decompiled 1.21.4 client, for clients
+  PacketEvents reports at 1.21.2 or newer: a jump keeps a larger upward speed (`max(jump, vy)`);
+  tiny unobstructed moves are applied; the client keeps no fall distance for itself (powder snow has
+  no falling shape, sneak edges test with 0, no water check at the moved position); block effects
+  run at the end of the tick after friction and gravity (slime slowdown from the speed after
+  gravity, bubble columns undamped, honey unchanged), from the end box shrunk by 1e-5 or, for a
+  block or more per tick, the swept path; and the shift key is sent before the sprint state.
+  With them, 0 of 33 real 1.21.4 clients alerted in the same arenas and the traced ticks over the
+  threshold fell from 590 of 170,152 to 34 of 169,919 (12 of them Ely Bounce ticks the fixes below
+  removed), the 1.21.1 rate (29 of 153,746; the 1.21.1
+  clients were re-run as a regression check, 0 of 29 alerted). Clients from 1.21.5 on are not modelled
+  yet (see limitations).
+- Harness: `real_clients.py --mc-version 1.21.4` (ViaVersion on the server, pinned by digest); the
+  input driver builds per game version (`-Pmc=1.21.4`, a small `Compat` class per version); chat
+  commands carry non-ASCII text (module names in Chinese) as `%uXXXX` escapes; recording replays use
+  the recorded protocol.
+- Client store: PathSeeker 1.0.8, CapyAddon 1.0.7 and meteor_tianyi 0.1.0 (official releases, pinned,
+  fetched and sealed in the networked sandbox, audited; specs r16-*.json). In Windows Sandbox: tianyi KillAura+ (Reach/A 21 s), its primed crit
+  spoof (Timer/Drift 44 s), Criticals+++ (1.1 s), hover (1.8 s), elytra durability trick
+  (BadPackets/FallFlying 0.7 s) and mace weapon swap (PacketOrder/Post 1.7 s), and CapyAddon's
+  HitboxDesync (Simulation/Offset 2.0 s) caught; CapyAddon's AutoBurrow never acts (its tick handler
+  has no event annotation) and PathSeeker crashes without Baritone's API build. The monitor found
+  only Meteor's own lookup in every addon client, and Baritone's elytra pathfinding DLL.
+
+### Fixed
+- **Walking in the fall-flying pose a glide leaves behind** is slowed as vanilla does it (the pose
+  counts as crawling to `isInSwimmingPose` until it updates at the tick end; 0.3x input). Found on
+  real 1.21.4 Ely Bounce clients, true for 1.21.1 too.
+- **A flags echo crossing an elytra start.** The server's echo of the player's own flags (glide off),
+  sent before START_FALL_FLYING arrived and processed by the client after it set its glide flag,
+  clears the flag for a tick; it is now a pending clear (glide or walk until it resolves).
+- Sandbox runner, analyser and batch summary no longer crash on non-ASCII client output (the
+  monitor report was skipped for two runs); module-on times read from logs that cross midnight.
+- SprintReset/Order expects shift before sprint from 1.21.2+ clients (they send it from
+  `LocalPlayer.tick`), and flags the reverse.
+
 ## [0.14.0] - 2026-12-01: Probe/Ghost; mob pushes simulated; rocket boosts in the harness
 
 Validated: seed 1337: 189/189 cheat sessions caught (186 within 30 s, mean 6.7 s), 0/303 legit

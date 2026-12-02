@@ -273,10 +273,19 @@
 - Reach and WallHit are evaluated against every tracked entity, Hitbox and Backtrack against
   players and (Hitbox, 0.8.0) end crystals; mobs move with other interpolation and are only
   ray-traced by Reach. The plugin supports Paper 1.21.1 /
-  protocol 767 only; 1.21.2+ adds `CLIENT_TICK_END`, which would remove the idle-tick
-  uncertainty. Clients newer than 1.21.1 joining through ViaVersion are judged with 1.21.1 physics
-  (older ones get the pre-1.21 collision rules as an alternative); no newer client has been tested,
-  so a movement change in a later version would show as false positives for those players.
+  protocol 767 servers only.
+- **Newer clients through ViaVersion (0.15.0).** 1.21.2-1.21.4 clients are simulated with their own
+  movement rules (read from the decompiled 1.21.4 client, see
+  [research/newer-clients.md](research/newer-clients.md)) and were tested as real vanilla 1.21.4
+  clients in every real-client arena; 1.21.2 and 1.21.3 were not run separately. **Clients from
+  1.21.5 on are not modelled and were not run**: they are judged with the 1.21.4 rules, and another
+  open-source anticheat's version branches suggest they move differently again (input vector,
+  collision epsilons, trigonometry tables, velocity precision, entity interpolation), so expect
+  false positives from them until a later round models them. Through ViaVersion Augur sees the
+  translated packets, so the newer clients' `PLAYER_INPUT` (movement keys) and `CLIENT_TICK_END`
+  are not available to it. The client version comes from the protocol translator; a client that
+  connects as an older version through a translator of its own (ViaFabricPlus) is judged by that
+  version's physics. Older clients get the pre-1.21 collision rules as an alternative.
 - **Mace automation that looks like a fast hand (0.9.0).** A stun slam spread over two ticks, a
   breach swap that goes back two or more ticks after the hit, and a one-way swap to the mace on the
   click's tick are all within reach of a human hand (recorded players press the hotbar key in the
